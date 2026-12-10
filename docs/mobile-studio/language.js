@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {DRUMS} from './drum-kits.js';
 export const copy = {
+  oneBeat:['beat','vuruş','Schlag'],beatCount:['beats','vuruş','Schläge'],
   ...Object.fromEntries(DRUMS.map(({id,name,tr,de})=>[id,[name,tr,de]])),
   bankSound:['Use bank sound','Banka sesini kullan','Bankklang verwenden'],
   kitTone:['Kit tone','Set tınısı','Schlagzeugklang'],
+  masterLevel:['Master','Ana ses','Gesamt'],
+  partLevel:['Volume','Ses düzeyi','Lautstärke'],
+  rhythm:['Drum sequencer','Davul sekansörü','Drum-Sequenzer'],
+  matchDrums:['Match drum pads','Davul padleriyle eşleştir','Wie Drum-Pads'],
+  mixSounds:['Built-in instruments','Dahili enstrümanlar','Interne Instrumente'],
   padInstrument:['Pad instrument','Pad enstrümanı','Pad-Instrument'],
   localSoundInfo:['Built-in sounds only. MIDI uses the instrument on the receiving track.','Sadece iç sesi değiştirir. MIDI, alıcı kanaldaki enstrümanı çalar.','Nur interne Klänge. MIDI verwendet das Instrument der empfangenden Spur.'],
   trackpad:['Trackpad','Trackpad'],fretted:['Fretted','Perdeli'],fretless:['Fretless','Perdesiz'],

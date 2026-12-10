@@ -1,10 +1,11 @@
-import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs";
-import {SONG_REPERTOIRE,songTempoLabel} from "./song-repertoire.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs";
-import {studioScales} from "./scale-catalog.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs";
-import {createSongTransport} from "./song-player.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs";
+import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.mjs";
+import {SONG_REPERTOIRE,songTempoLabel} from "./song-repertoire.mjs";
+import {studioScales} from "./scale-catalog.mjs";
+import {createSongTransport} from "./song-player.mjs";
+import {initialFingerBank,fingerSteps,mountFingerSets} from "./camera-presets.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.mjs";
 import {createSongDraft,normalizeSongDraft,compileSong,compileRepertoireBank,songID,songStyles,songTunings,songMeters,songNotes,
-  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs";
+  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.mjs";
 
 const pitchNames = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
 const rounded = value => Number(value.toFixed(2));
@@ -18,7 +19,14 @@ function minutes(seconds) {
   return Math.floor(value/60) + ":" + String(value%60).padStart(2,"0");
 }
 
-export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,onConfiguration,onBank,onActive,isBusy,
+// The five fingers are already in playing order. Use each step once with
+// its own duration, leaving the extra wraparound slots for manual playing.
+function compileSet(item,assignments,tempo,steps) {
+  const practicePhrase=steps.map(([,beats],index)=>[index+1,Math.round(beats*96)/96]);
+  return compileRepertoireBank({...item,practicePhrase},assignments,tempo);
+}
+
+export function createSongWorkspace({element,acquireOutput,releaseSetOutput,stopAll,startCamera,onConfiguration,onBank,onActive,isBusy,
   findPiece=id=>SONG_REPERTOIRE.find(item=>item.id===id),
   onAuditionNotes=(source,notes)=>notes,onPiece=()=>{},canStartCamera=()=>true,hasReleaseDebt=()=>false}) {
   const ui = Object.fromEntries([...element.querySelectorAll("[id]")].map(node => [node.id,node]));
@@ -26,7 +34,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
   const songButton = document.getElementById("songWorkspace");
   let active = false, draft = createSongDraft(), song = compileSong(draft);
   const scoreItem=SONG_REPERTOIRE.find(item=>item.id===songID);
-  let piece=scoreItem, loadingPiece=false;
+  let piece=scoreItem, loadingPiece=false, sets=null;
   const isScore=()=>piece.id===songID;
   const heldPitches=new Map();
   let sequencePitches=[];
@@ -145,8 +153,8 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     const index=Number(ui.songEditFinger.value)-1;
     if (isScore()) return updateDraft(setSongChord(draft,ui.songEditBank.value,index+1,definition));
     const bank=[...song.banks.main];bank[index]=definition;
-    song=compileRepertoireBank(piece,bank,song.tempo);
-    chordError="";renderDraft();configureCamera();
+    song=compileSet(piece,bank,song.tempo,sets.steps);
+    chordError="";renderDraft();configureCamera();sets?.refresh();
   }
   function renderEditor() {
     const index=Number(ui.songEditFinger.value)-1;
@@ -263,7 +271,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     if (!ui.songAudition.open) for (const note of auditionNotes.values()) note.release();
   });
 
-  function holdToPlay(button,pitches,source) {
+  function holdToPlay(button,pitches,source,onPress) {
     let pressed=false, generation=0;
     async function down(event) {
       if (event.type === "keydown" && ![" ","Enter"].includes(event.key)) return;
@@ -282,6 +290,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
         output.updateSource("audition:"+source,onAuditionNotes(source,sounding,acquired),{velocity:80,rearticulate:true});
         heldPitches.set(source,sounding);renderSounding();
         button.dataset.pressed="true";
+        onPress?.();
       } catch (problem) {
         if (token!==generation || !pressed) return;
         putCameraText(ui.songStatus,problem.message); pressed=false;
@@ -311,7 +320,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
       notes.textContent=songChordPitches(chord).map(pitchLabel).join(" · ");
       button.append(count,label,notes);
       button.setAttribute("aria-label",count.textContent+" · "+chord.name+". Hold to audition.");
-      bankReleases.push(holdToPlay(button,()=>songChordPitches(chord),"chord-"+index));
+      bankReleases.push(holdToPlay(button,()=>songChordPitches(chord),"chord-"+index,()=>sets?.hit(index)));
       ui.songFingerBank.append(button); bankButtons.push(button);
     }
     if (active) onBank(song.banks[bankId]);
@@ -369,6 +378,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
   }
 
   function seek(tick) {
+    sets?.stop();
     position=Math.max(0,Math.min(song.lengthTicks-1,tick));
     try {
       if (transport) transport.seek(position);
@@ -381,6 +391,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
 
   async function play() {
     if (ui.songPlay.disabled) return;
+    sets?.stop();
     const token=++generation;
     starting=true; refresh();
     try {
@@ -411,6 +422,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
       await stopAll("Stopped.");
       if (active===value || hasReleaseDebt()) return;
       active=value; element.hidden=!value;
+      if (!active) { sets?.destroy();sets=null; }
       freeButton.setAttribute("aria-pressed",String(!value));
       document.body.dataset.workspace=value?"song":"free";
       onActive(value); if (value) onPiece(piece); configureCamera(); refresh();
@@ -484,7 +496,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     ui.songPieceTitle.textContent=cameraLanguage==="tr" && piece.titleTR ? piece.titleTR : piece.title;
     const details=score ? cameraText("Nihavend · Curcuna 10/8 · Rast G · Neva D")
       : [cameraText(piece.country || piece.tradition),cameraText(studioScales[piece.scaleId].label),piece.meter,
-        cameraText(piece.practicePhrase ? "Practice phrase" : "Original five-pad practice pattern")].filter(Boolean).join(" · ");
+        cameraText("Practice phrase")].filter(Boolean).join(" · ");
     ui.songPieceDetails.textContent=details+" · "+songTempoLabel(piece,cameraLanguage);
     ui.stageTips.hidden=score;
     ui.stageTips.textContent=score ? "" : piece.description[cameraLanguage] || piece.description.en;
@@ -496,7 +508,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     if(piece.tempoSource?.url){ui.songTempoSource.href=piece.tempoSource.url;ui.songTempoSource.textContent=cameraText("Tempo source")+" · "+piece.tempoSource.label;}
     else {ui.songTempoSource.removeAttribute("href");ui.songTempoSource.textContent="";}
     for (const field of element.querySelectorAll("[data-score-control]")) field.hidden=!score;
-    putCameraText(ui.songPlay,score ? "Play song" : piece.practicePhrase ? "Play practice phrase" : "Play practice pattern");
+    putCameraText(ui.songPlay,score ? "Play song" : "Practice this set");
     putCameraText(ui.songEditTitle,score ? "Tuning & accompaniment" : "Edit accompaniment");
     const labels=score ? {
       listen:"Listen · melody & accompaniment",melody:"Play melody · automatic accompaniment",
@@ -507,14 +519,49 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     ui.songMode.value=Object.hasOwn(labels,mode) ? mode : score ? "listen" : "chords";
   }
 
+  // The practice transport has a compiled copy of one bank. Stop just that
+  // transport on a bank change and leave the live camera and other hand intact.
+  function stopPractice() {
+    if (!transport && !starting) return;
+    generation++;starting=false;
+    const previous=transport;transport=null;
+    try { previous?.dispose(); }
+    catch (problem) { void stopAll(problem.message,true); }
+    putCameraText(ui.songStatus,"Ready");
+  }
+  function mountSets(setup) {
+    sets?.destroy();sets=null;
+    if (isScore()) return;
+    sets=mountFingerSets(ui.stageSongSets,{song:piece,saved:setup?.handSets,
+      acquireOutput,releaseSetOutput,onAuditionNotes,stopAll,bpm:()=>song.tempo,
+      read:()=>song.banks.main,labels:()=>song.banks.main.map(chord=>chord.name),
+      pitches:index=>songChordPitches(song.banks.main[index]),beforePlay:stopPractice,
+      apply(bank) {
+        stopPractice();
+        song=compileSet(piece,bank,song.tempo,sets.steps);
+        position=0;lastEvent=null;lastBeat=-1;chordError="";error="";
+        renderDraft();
+      },
+      onSound(index,notes) {
+        if (index<0) {
+          heldPitches.delete("sets");renderSounding();
+          putCameraText(ui.songStatus,"Ready");
+          return;
+        }
+        heldPitches.set("sets",notes);
+        renderState({tick:song.accompaniment[index].tick,playing:false});
+        putCameraText(ui.songStatus,"Playing chord sets");
+      }});
+  }
   async function openPiece(item,setup) {
     if (!item || switching || loadingPiece) throw Error("Finish the workspace change and try again.");
     loadingPiece=true;
     try {
       const score=item.id===songID;
       const scoreDraft=score && !setup ? {...draft,tempo:item.bpm} : draft;
-      const next=score ? compileSong(scoreDraft) : compileRepertoireBank(item,
-        setup?.assignments ?? item.chords.map(chord=>({name:chord.label,notes:chord.notes})),setup?.tempo);
+      const next=score ? compileSong(scoreDraft) : compileSet(item,
+        setup && !setup.handSets ? setup.assignments : initialFingerBank(item,setup?.handSets),
+        setup?.tempo,fingerSteps(item,setup?.handSets?.page));
       const changed=piece.id!==item.id;
       if (active || isBusy()) {
         await stopAll("Stopped.");
@@ -531,6 +578,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
       ui.songLoop.replaceChildren(new Option(cameraText(score ? "Whole song" : "Play once"),""),
         ...song.sections.map(section=>new Option(cameraText(section.label),section.id)));
       ui.songLoop.value=loop || "";
+      mountSets(setup);
       renderDraft();
       if (!active) await selectWorkspace(true);
       else { onPiece(piece);configureCamera(); }
@@ -539,11 +587,13 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
   }
   window.addEventListener("tihulu-camera-language",()=>{
     describePiece();
+    sets?.refresh();
     if (active) { renderProgression();renderState(transport?.snapshot || {tick:position,playing:false}); }
   });
   renderDraft();
   return {
     openPiece,
+    hit(index) { sets?.hit(index); },
     editFinger(count) {
       if (!active || isBusy()) return;
       ui.songEditBank.value=currentBank;
@@ -555,7 +605,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     },
     capturePreset() {
       if (blockingError()) throw Error(blockingError());
-      if (!isScore()) return {kind:"repertoire",pieceId:piece.id,assignments:structuredClone(song.banks.main),
+      if (!isScore()) return {kind:"repertoire",pieceId:piece.id,assignments:structuredClone(song.banks.main),handSets:sets?.capture(),
         tempo:song.tempo,mode:ui.songMode.value,otherHand:ui.songOtherHand.value,loop:ui.songLoop.value,metronome:ui.songMetronome.checked};
       return {kind:"song",draft:normalizeSongDraft(draft),mode:ui.songMode.value,otherHand:ui.songOtherHand.value,
         loop:ui.songLoop.value,metronome:ui.songMetronome.checked};
@@ -595,6 +645,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     },
     async stop(message="Stopped · press Play song to continue") {
       generation++;
+      sets?.stop();
       for (const note of auditionNotes.values()) note.release();
       bankReleases.forEach(release => release());
       const previous=transport; transport=null; starting=false; output=null; cameraPitches=[];

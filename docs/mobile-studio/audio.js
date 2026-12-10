@@ -50,7 +50,7 @@ export class SoundEngine extends DrumEngine {
     this._starting = null;
     this._voices = new Set();
     this._players = Array.from({ length: options.playerCount===1 ? 1 : 6 }, () => ({
-      kit: 'studio', volume: .8, controls: freshControls(), voices: new Set(), keys: new Map(), sustained: new Set(), hats: new Set()
+      kit: 'studio', volume: .8, mixLevels: [1, 1], controls: freshControls(), voices: new Set(), keys: new Map(), sustained: new Set(), hats: new Set()
     }));
   }
 
@@ -108,6 +108,7 @@ export class SoundEngine extends DrumEngine {
     }
     for (const player of this._players) {
       player.input = ctx.createGain();
+      player.mixInputs = [];
       player.filter = ctx.createBiquadFilter();
       player.filter.type = 'lowpass';
       player.filter.Q.value = .5;
@@ -177,6 +178,15 @@ export class SoundEngine extends DrumEngine {
     this._smooth(this._masterGain?.gain, this._masterVolume);
   }
 
+  // A tabletop seat has its own level before shared bus effects, independent
+  // of MIDI volume/expression, helper notes and live percussion on that bus.
+  setMixLevel(index, seat, value) {
+    const player = this._players[index];
+    if (!player || (seat !== 0 && seat !== 1) || !Number.isFinite(value)) return;
+    player.mixLevels[seat] = clamp(value, 0, 1);
+    this._smooth(player.mixInputs?.[seat]?.gain, player.mixLevels[seat]);
+  }
+
   setPlayerVolume(index, value) {
     const player = this._players[index];
     if (!player) return;
@@ -230,15 +240,25 @@ export class SoundEngine extends DrumEngine {
     return true;
   }
 
-  _voice(index, kind, key = null, note = null) {
+  _voice(index, kind, key = null, note = null, mixSeat = null) {
     const player = this._players[index];
     if (player?.voices.size >= 48 && !this._makeRoom(player.voices, index, kind)) return null;
     if (this._voices.size >= 160 && !this._makeRoom(this._voices, index, kind)) return null;
     const gain = this.context.createGain();
     gain.gain.value = .0001;
-    const voice = { player: index, kind, key, note, gain, nodes: [gain], sources: [], pitched: [], modulationTargets: [], ended: 0, disposed: false, releasing: false };
-    if (kind==='note') voice.output = this._gain(voice,player.input,1);
-    gain.connect(voice.output || player?.input || this._masterInput);
+    let destination = player?.input || this._masterInput;
+    if (player && (mixSeat === 0 || mixSeat === 1)) {
+      if (!player.mixInputs[mixSeat]) {
+        const stage = this.context.createGain();
+        stage.gain.value = player.mixLevels[mixSeat];
+        stage.connect(player.input);
+        player.mixInputs[mixSeat] = stage;
+      }
+      destination = player.mixInputs[mixSeat];
+    }
+    const voice = { player: index, kind, key, note, gain, destination, nodes: [gain], sources: [], pitched: [], modulationTargets: [], ended: 0, disposed: false, releasing: false };
+    if (kind==='note') voice.output = this._gain(voice,destination,1);
+    gain.connect(voice.output || destination);
     this._voices.add(voice);
     player?.voices.add(voice);
     return voice;
@@ -381,21 +401,21 @@ export class SoundEngine extends DrumEngine {
       if (!c.tapeWow && !c.tapeFlutter && !c.pluckDamping && !c.brassMute) return;
       // Each wet path has a dry counterpart so an individual reset restores
       // the original waveform, even after long tape-speed modulation.
-      voice.output.disconnect(player.input);
+      voice.output.disconnect(voice.destination);
       let input = voice.output;
       const filters = [];
       for (const [action,type,hz,q] of [['pluckDamping','lowpass',820,.7],['brassMute','bandpass',1700,1.8]]) {
-        const sum = this._gain(voice,player.input,1);
+        const sum = this._gain(voice,voice.destination,1);
         const dry = this._gain(voice,sum,1), wet = this._gain(voice,sum,0);
         const filter = ctx.createBiquadFilter();
         filter.type=type; filter.frequency.value=hz; filter.Q.value=q;
         input.connect(dry); input.connect(filter); filter.connect(wet);
         voice.nodes.push(filter);
-        sum.disconnect(player.input);
+        sum.disconnect(voice.destination);
         input = sum;
         filters.push({action,dry,wet});
       }
-      const dry = this._gain(voice,player.input,1), wet = this._gain(voice,player.input,0);
+      const dry = this._gain(voice,voice.destination,1), wet = this._gain(voice,voice.destination,0);
       const delay = ctx.createDelay(.04);
       delay.delayTime.value=.012;
       input.connect(dry); input.connect(delay); delay.connect(wet);
@@ -535,14 +555,14 @@ export class SoundEngine extends DrumEngine {
     }
   }
 
-  noteOn(note, velocity = 100, index = 0, key = String(note), timbre = 'keys') {
+  noteOn(note, velocity = 100, index = 0, key = String(note), timbre = 'keys', mixSeat = null) {
     const player = this._players[index];
     if (!this.ready || !player || !Number.isFinite(Number(note))) return false;
     note = clamp(note, 0, 127);
     if (Number(velocity) <= 0) { this.noteOff(note, index, key); return false; }
     key = String(key);
     if (player.keys.has(key)) this._release(player.keys.get(key), .015);
-    const voice = this._voice(index, 'note', key, note);
+    const voice = this._voice(index, 'note', key, note, mixSeat);
     if (!voice) return false;
     player.keys.set(key, voice);
     const now = this.context.currentTime;

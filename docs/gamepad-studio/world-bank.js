@@ -88,7 +88,8 @@ export function applyBank(player,bank) {
     buttons[i]=notes.length===0?{type:'off'}:notes.length===1?{type:'note',note:notes[0],mode}:{type:'chord',notes,mode};
     if (notes.length && player.buttons[i]?.sound) buttons[i].sound = player.buttons[i].sound;
   }
-  return {...player,worldBank:bank,buttons,padPreset:player.sequence?player.padPreset:'custom'};
+  const {songId, songPage, songEdits, ...settings} = player;
+  return {...settings,worldBank:bank,buttons,padPreset:player.sequence?player.padPreset:'custom'};
 }
 function entries(items,current) {return items.map(([id,label])=>'<option value="'+escape(id)+'"'+(String(current)===String(id)?' selected':'')+'>'+escape(label)+'</option>').join('');}
 const collections = {

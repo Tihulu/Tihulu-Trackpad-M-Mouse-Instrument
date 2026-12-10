@@ -202,6 +202,8 @@ const turkish = {
   "Original five-pad practice pattern":"Beş pad için özgün çalışma örneği",
   "Edit accompaniment":"Eşliği düzenle",
   "Play practice pattern":"Çalışma örneğini çal",
+  "Playing chord sets":"Akor setleri çalınıyor",
+  "Practice this set":"Bu setle çalış",
   "Pads and practice pattern":"Padler ve çalışma örneği",
   "Camera melody":"Kamerayla melodi",
   "Camera finger chords":"Kamerayla parmak akorları",
@@ -791,7 +793,7 @@ const originals = new WeakMap();
 const attributes = new WeakMap();
 // Only application labels belong here. Never translate a musician's entered
 // chord names, imported data, port names or repertoire credits as interface copy.
-const supplied = "#presetChoice,#presetVoices,#presetDescription,#presetSource,#activePreset,#songProgression,#fingerLegend,#songFingerBank,#songCurrentChord,#songNextChord,#scaleSource,#scaleNote,#port option:not([value='']),#keyboardInput option:not([value='']),#device option:not([value='']),#scale option[value^='personal.'],.chordPreview,.pitchName,.fingerChord,input,textarea,script,style";
+const supplied = ".song-sets,#presetChoice,#presetVoices,#presetDescription,#presetSource,#activePreset,#songProgression,#fingerLegend,#songFingerBank,#songCurrentChord,#songNextChord,#scaleSource,#scaleNote,#port option:not([value='']),#keyboardInput option:not([value='']),#device option:not([value='']),#scale option[value^='personal.'],.chordPreview,.pitchName,.fingerChord,input,textarea,script,style";
 function translateNode(node) {
   const previous = originals.get(node);
   const current = node.nodeValue;

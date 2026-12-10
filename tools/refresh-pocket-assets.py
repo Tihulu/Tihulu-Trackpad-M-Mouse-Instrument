@@ -69,6 +69,8 @@ def refreshed(html):
     if html.count(START) != 1 or html.count(END) != 1:
         raise ValueError("Expected a single generated Pocket assets block in the document head")
     head, tail = html.split(START)
+    if '../camera/song-sets.css' in tail:
+        tail = re.sub(r'\.\./camera/song-sets\.css(?:\?v=[^"]*)?', revisioned(DOCS / "camera/song-sets.css"), tail)
     _, tail = tail.split(END)
     html = head + block + tail
     html, count = re.subn(

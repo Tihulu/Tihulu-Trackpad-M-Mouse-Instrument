@@ -29,7 +29,7 @@ function setup(t, options = {}) {
   const wire = [], local = [], steps = [], ports = [], input = [];
   const {clock, advance} = fakeClock();
   const audio = {start: async () => true};
-  for (const method of ['setControl','setMaster','stopPlayer','noteOn','noteOff','glideAir','glideNote','setNoteVibrato','playDrum','panic']) {
+  for (const method of ['setControl','setMaster','setMixLevel','stopPlayer','noteOn','noteOff','glideAir','glideNote','setNoteVibrato','playDrum','panic']) {
     audio[method] = (...args) => local.push([method, ...args]);
   }
   const engine = new MusicEngine({audio, clock, onStep: (...data) => steps.push(data),
@@ -63,6 +63,32 @@ test('two banks audition held chords independently without external MIDI retrigg
   assert.deepEqual(tones(),['tape-choir','tape-choir','tape-choir','kalimba']);
   engine.chordOff('left');engine.chordOff('custom');engine.chordOff('right');
   assert.equal(engine.voices.size,0);
+});
+
+test('mixer levels and sequencer kit are local to each bank and never alter external note velocities', async t=>{
+  const {engine,wire,local,route}=setup(t);
+  await engine.start();route('chords','drums');
+  const start=wire.length;
+  engine.setPartLevel('chords',0);
+  engine.setPartLevel('bass',.3,1);
+  engine.setPartLevel('arp',.5);
+  engine.setPartLevel('rhythm',0,1);
+  engine.setPartLevel('rhythm',NaN);
+  engine.setPartLevel('air',0);
+  engine.setDrumTone('davul',1);
+  engine.setRhythmTone('deep808',1);
+  assert.equal(wire.length,start);
+  assert.deepEqual(local.filter(e=>e[0]==='setMixLevel').map(e=>e.slice(1)),[[0,0,0],[2,1,.3],[1,0,.5],[3,1,0]]);
+  engine.chordOn('first',[60],96);
+  engine.drum('kick',87,'backing',1);
+  engine.drum('snare',98,'live',1);
+  engine.drum('kick',91,'backing',0);
+  engine.setRhythmTone(null,1);
+  engine.drum('kick',90,'backing',1);
+  assert.deepEqual(local.filter(e=>e[0]==='playDrum').map(e=>e.slice(5)),[
+    ['deep808',1,true],['davul',1],['studio',0,true],['davul',1,true]]);
+  assert.ok(isMessage(wire,[0x90,60,96]));
+  assert.ok(isMessage(wire,[0x99,36,87]));
 });
 
 test('bank-specific lanes, percussion tones and recorded custom voices survive repeat without shared GM duplicates', async t=>{

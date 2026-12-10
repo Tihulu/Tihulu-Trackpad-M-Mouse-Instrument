@@ -1,16 +1,104 @@
-import {cameraLanguage, cameraText, putCameraText} from "./camera-language.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs";
-import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs";
-import {matchesSongSearch} from "./song-search.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs";
-import {mountSongImport, readImportedSongs} from "./song-import.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs";
+import {cameraLanguage, cameraText, putCameraText} from "./camera-language.mjs";
+import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.mjs";
+import {matchesSongSearch} from "./song-search.mjs";
+import {mountSongImport, readImportedSongs} from "./song-import.mjs";
+import {normalizeChordSlot} from "./music.mjs";
+import {songPage, readOrder, mountSongSets} from "./song-sets.mjs";
 
 const availableSongs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
 export const findRepertoireSong=id=>availableSongs().find(song=>song.id===id);
-import {studioScales} from "./scale-catalog.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs";
+import {studioScales} from "./scale-catalog.mjs";
 
 const prefix = "tihulu.handStudio.presets.v1.";
 const viewKey = "tihulu.handStudio.view.v1";
 const maximumBytes = 128 * 1024;
 const maximumPresets = 64;
+
+const handBank=chords=>chords.map(({label,notes})=>normalizeChordSlot({name:label,notes}));
+const editKey=(page,index,slot)=>[page,index,slot.name].join(":");
+function savedEdits(saved) {
+  const edits=new Map();
+  for (const entry of Array.isArray(saved?.edits) ? saved.edits : []) {
+    if (!Array.isArray(entry) || typeof entry[0]!=="string") continue;
+    try { edits.set(entry[0],normalizeChordSlot(entry[1])); } catch { /* Ignore obsolete edits. */ }
+  }
+  return edits;
+}
+export function initialFingerBank(song,saved) {
+  const edits=savedEdits(saved),page=saved?.page ?? 0;
+  return handBank(songPage(song,5,page,"hand")).map((slot,index)=>edits.get(editKey(page,index,slot)) ?? slot);
+}
+export function fingerSteps(song,page) {
+  const {rows}=readOrder(song,5,"hand");
+  const start=Number.isSafeInteger(page) && page>=0 && page*5<rows.length ? page*5 : 0;
+  return rows.slice(start,start+5);
+}
+
+// The five editable finger slots belong to the displayed set. Keep just the
+// changed voicings, and never apply them to a different chord after a reorder.
+export function mountFingerSets(element,{song,saved,read,apply,bpm,labels,pitches,beforePlay=()=>{},onSound=()=>{},
+  acquireOutput,releaseSetOutput,onAuditionNotes,stopAll}) {
+  const edits=savedEdits(saved);
+  let page=Number.isSafeInteger(saved?.page) && saved.page>=0 ? saved.page : 0;
+  let baseline=handBank(songPage(song,5,page,"hand"));
+  function remember() {
+    const bank=read();
+    baseline.forEach((slot,index)=>{
+      const current=normalizeChordSlot(bank[index]), id=editKey(page,index,slot);
+      if (JSON.stringify(current)===JSON.stringify(slot)) edits.delete(id);
+      else edits.set(id,current);
+    });
+  }
+  // Give the automatic part its own source so switching sets or stopping it
+  // cannot release a held hand, a manually pressed pad, or the other hand.
+  const source="song:sets";
+  let output=null, generation=0;
+  function release() {
+    const token=++generation;
+    // A tick releases its previous note immediately before starting another.
+    // Only close an idle output after a stop or the end of the queue.
+    queueMicrotask(()=>{ if (token===generation && !control.playing) releaseSetOutput?.(); });
+    const previous=output;output=null;
+    if (!previous) return;
+    onSound(-1,[]);
+    try { onAuditionNotes(source,[]);previous.releaseSource(source); }
+    catch (problem) { void stopAll(problem.message,true); }
+  }
+  async function play(index) {
+    const token=++generation;
+    try {
+      beforePlay();
+      const acquired=await acquireOutput({forSets:true});
+      if (token!==generation) return;
+      if (acquired.audioState && acquired.audioState!=="running") {
+        const ready=await acquired.resumeAudio();
+        if (token!==generation || !ready) return;
+      }
+      output=acquired;
+      const notes=pitches(index);
+      output.updateSource(source,onAuditionNotes(source,notes,output),{velocity:80,rearticulate:true});
+      onSound(index,notes);
+    } catch (problem) {
+      if (token===generation) void stopAll(problem.message,true);
+    }
+  }
+  element.hidden=false;
+  const control=mountSongSets(element,{song,size:5,scope:"hand",page,language:()=>cameraLanguage,bpm,labels,
+    onPage(chords,next) {
+      remember();
+      page=next;baseline=handBank(chords);
+      apply(baseline.map((slot,index)=>edits.get(editKey(page,index,slot)) ?? slot));
+    },
+    onPlay:play,onRelease:release});
+  page=control.page;
+  return {
+    hit:index=>control.hit(index), refresh:()=>control.refresh(), stop:()=>control.stop(),
+    get steps() { return control.steps; },
+    get microtonal() { return [...edits.values(),...song.chords].some(slot=>slot.notes?.some(note=>note.cents)); },
+    capture() { remember();return {id:song.id,page,edits:[...edits]}; },
+    destroy() { control.destroy();release();element.replaceChildren();element.hidden=true; }
+  };
+}
 
 function cleanName(value) {
   const name = typeof value === "string" && value.trim();
@@ -98,12 +186,13 @@ export function mountCameraPresets({ui,capture,apply,locked}) {
       : mine ? cameraText(item.setup.kind==="repertoire" ? cameraText("Saved repertoire bank and performance settings.") : item.setup.kind==="song" ? "Score performance with your tuning and accompaniment banks." : "Saved instrument and chord assignments.")
       : [studioScales[item.scaleId]?.label,item.root,item.meter,songTempoLabel(item,cameraLanguage),
         item.description?.[cameraLanguage] || item.description?.en].filter(Boolean).join(" · ");
-    const chords=item?.chords || item?.setup?.assignments || [];
+    const chords=item?.chords ? initialFingerBank(item) : item?.setup?.assignments || [];
     ui.presetVoices.replaceChildren(...chords.map((chord,index)=>{
       const li=document.createElement("li"); li.textContent=chord.label || chord.name || "Chord "+(index+1); return li;
     }));
-    ui.presetSource.hidden=!item?.source?.url;
-    if(item?.source?.url){ui.presetSource.href=item.source.url; ui.presetSource.textContent=item.source.label;}
+    const source=mine ? findRepertoireSong(item?.setup?.pieceId || item?.setup?.handSets?.id || item?.setup?.draft?.songId)?.source : item?.source;
+    ui.presetSource.hidden=!source?.url;
+    if(source?.url){ui.presetSource.href=source.url; ui.presetSource.textContent=source.label;}
     else {ui.presetSource.removeAttribute("href"); ui.presetSource.textContent="";}
     ui.presetTempoSource.hidden=!item?.tempoSource?.url;
     if(item?.tempoSource?.url){ui.presetTempoSource.href=item.tempoSource.url;ui.presetTempoSource.textContent=cameraText("Tempo source")+" · "+item.tempoSource.label;}

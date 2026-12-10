@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {WORLD_SCALES,getScale} from '../../docs/shared/world-scales.js';
+import {songPage} from '../../docs/camera/song-sets.mjs';
 import {defaultPad} from '../../docs/mobile-studio/pad-bank.js';
 import {PAD_COUNT,DEFAULT_DRUMS,DRUM_KITS,SONG_REPERTOIRE,chordBank,drumBank,readPresets,writePreset,scaleFamily,songBank} from '../../docs/mobile-studio/pad-library.js';
 
@@ -12,7 +13,9 @@ test('factory banks use the source concert octave and preserve cents for every v
   for(const song of SONG_REPERTOIRE){
     const bank=songBank(song);
     assert.equal(bank.tonic,song.tonicMidi);
-    assert.deepEqual(Object.values(bank.pads).map(p=>p.notes),song.chords.map(c=>c.notes.map(n=>n.midi+n.cents/100)));
+    assert.equal(Object.keys(bank.pads).length,16,song.id);
+    assert.deepEqual(Object.values(bank.pads).map(p=>p.notes),songPage(song,16).map(c=>c.notes.map(n=>n.midi+n.cents/100)));
+    assert.deepEqual(chordBank(JSON.parse(JSON.stringify(bank))),bank);
   }
   const finite=getScale('ar.jins-sikah');
   assert.deepEqual(defaultPad(finite,60,15,'single'),[]);

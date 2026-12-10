@@ -35,7 +35,7 @@ export function makeDrumEditor({t, read, assign}) {
   return open;
 }
 
-export function makePadLibrary({t, language, getPart, getBank, getDrumTone, loadBank, loaded, setLoaded}) {
+export function makePadLibrary({t, language, getGroup=()=>0, getPart, getBank, getDrumTone, loadBank, loaded, setLoaded}) {
   const dialog=el('pad-presets'), family=el('library-family'), tradition=el('library-tradition'), scale=el('library-scale'), item=el('library-item'), style=el('library-style');
   let part='chords', personal=[], factory=[];
   const songs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
@@ -119,7 +119,7 @@ export function makePadLibrary({t, language, getPart, getBank, getDrumTone, load
     const row=current();if(!row)return;
     const mine=family.value==='mine';
     const song=!mine && part==='chords';
-    loadBank(part,song?songBank(row):row.bank,{id:mine?row.id:'',name:mine?row.name:language()==='tr'?(row.titleTR||row.title):row.title},song?row.bpm:undefined,row.kit);
+    loadBank(part,song?songBank(row,getGroup()):row.bank,{id:mine?row.id:'',name:mine?row.name:language()==='tr'?(row.titleTR||row.title):row.title},song?row.bpm:undefined,row.kit);
     dialog.close();
   };
   function saveBank(id) {

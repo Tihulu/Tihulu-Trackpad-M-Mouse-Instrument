@@ -96,7 +96,7 @@ export function createPlayer(index = 0) {
 export function rolePreset(role, index = 0, currentConfig) {
   const base = currentConfig ? sanitizePlayer(currentConfig, index) : createPlayer(index);
   const nextRole = enumValue(role, ['drums', 'pads', 'helper'], base.role);
-  const { padPreset: _previousLayout, sequence: _previousSequence, ...routing } = base;
+  const { padPreset: _previousLayout, sequence: _previousSequence, songId, songPage, songEdits, ...routing } = base;
   return { ...routing, role: nextRole, ...(nextRole === 'pads' ? {padPreset: 'notes'} : {}), ...mappings(nextRole) };
 }
 
@@ -124,6 +124,16 @@ function sanitizeButton(value, fallback) {
 }
 
 const maxKits = 24;
+function readSongEdits(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+  const edits = {};
+  for (const [step,edit] of Object.entries(raw)) {
+    if (!/^(0|[1-9]\d{0,3})$/.test(step) || Number(step) >= 2048 || typeof edit?.base !== 'string') continue;
+    const button = sanitizeButton(edit.button,{type:'off'});
+    if (button.type === 'note' || button.type === 'chord') edits[step] = {base:edit.base.slice(0,320),button};
+  }
+  return Object.keys(edits).length ? edits : undefined;
+}
 const kitName = value => text(value, '', 48);
 const nameKey = name => name.normalize('NFC').toLowerCase();
 const userKitId = id => typeof id === 'string' && /^user-(?:[1-9]|1[0-9]|2[0-4])$/.test(id);
@@ -216,6 +226,9 @@ export function sanitizePlayer(raw, index = 0) {
   const preset = mappings(role);
   const padPreset=enumValue(source.padPreset,['notes','dj','chords','bass','bass-seq','synth-seq','custom'],source.buttons?'custom':'notes');
   const part=sequencePart(padPreset);
+  const hasSong = role === 'pads' && (padPreset === 'custom' || part)
+    && typeof source.songId === 'string' && /^[a-zA-Z0-9_.-]{1,129}$/.test(source.songId);
+  const songEdits = hasSong && readSongEdits(source.songEdits);
   const buttons = Object.fromEntries(BUTTONS.map(({ index: button }) => [button,
     sanitizeButton(source.buttons?.[button], preset.buttons[button]),
   ]));
@@ -232,6 +245,8 @@ export function sanitizePlayer(raw, index = 0) {
     id: defaults.id, name: text(source.name, defaults.name, 32) || defaults.name, role,
     noteRange:normalizeNoteRange(source.noteRange) ?? null,
     ...(role === 'pads' ? {padPreset} : {}),
+    ...(hasSong ? {songId:source.songId, songPage:integer(source.songPage,0,4095)} : {}),
+    ...(songEdits ? {songEdits} : {}),
     ...(source.chordPadLatch===true ? {chordPadLatch:true} : {}),
     ...(source.accompaniment ? {accompaniment:normalizeAccompaniment(source.accompaniment,index)} : {}),
     ...(source.worldBank && typeof source.worldBank==='object'?{worldBank:normalizeBank(source.worldBank,index)}:{}),

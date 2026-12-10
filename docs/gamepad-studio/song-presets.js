@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {sanitizePlayer} from './core.js?v=drum-kits-1';
+import {BUTTONS, sanitizePlayer} from './core.js?v=drum-kits-1';
 import {normalizeBank} from './world-bank.js?v=xbox-tuning-1';
 import {getScale, scaleLabel, groupLabel} from '../shared/world-scales.js';
 import {SONG_REPERTOIRE, songTempoLabel} from '../camera/song-repertoire.mjs?v=song-tempos-1';
+import {songPage} from '../camera/song-sets.mjs';
 import {matchesSongSearch} from '../shared/song-search.mjs';
 import {mountSongImport, readImportedSongs} from '../shared/song-import.mjs';
 
@@ -12,11 +13,13 @@ const roles = ['pads', 'drums', 'helper'];
 const cleanName = value => typeof value === 'string' ? value.trim().slice(0, 72) : '';
 
 function musicalSettings(player) {
-  const {role, kit, noteSound, chordSound, transpose, velocity, buttons, axes, padPreset, sequence, worldBank, accompaniment, chordPadLatch} =
+  const {role, kit, noteSound, chordSound, transpose, velocity, buttons, axes, padPreset, sequence, worldBank, accompaniment, chordPadLatch, songId, songPage, songEdits} =
     sanitizePlayer(player, player.id);
   const {scale, tonic, voicing} = normalizeBank(worldBank, player.id);
   return {
     role, kit, noteSound, chordSound, transpose, velocity, buttons, axes, padPreset, scale, tonic, voicing,
+    ...(songId ? {songId, songPage} : {}),
+    ...(songEdits ? {songEdits} : {}),
     ...(chordPadLatch ? {chordPadLatch:true} : {}),
     ...(accompaniment ? {accompaniment:{...accompaniment,source:accompaniment.source===player.id?'self':accompaniment.source}} : {}),
     ...(sequence ? {sequence: {...sequence, source: sequence.source === player.id ? 'self' : sequence.source}} : {})
@@ -29,26 +32,78 @@ export function applyPersonal(player, record) {
   const worldBank = normalizeBank({...normalizeBank(player.worldBank, player.id), scale, tonic, voicing}, player.id);
   return sanitizePlayer({
     ...player, role, kit, transpose, velocity, buttons, axes, padPreset, worldBank, chordPadLatch:record.settings.chordPadLatch===true,
+    songId:record.settings.songId, songPage:record.settings.songPage, songEdits:record.settings.songEdits,
     noteSound:record.settings.noteSound ?? player.noteSound, chordSound:record.settings.chordSound ?? player.chordSound,
     accompaniment:accompaniment && {...accompaniment,source:accompaniment.source==='self'?player.id:accompaniment.source},
     sequence: sequence && {...sequence, source: sequence.source === 'self' ? player.id : sequence.source}
   }, player.id);
 }
 
-export function applyRepertoire(player, song) {
+// Keep View, Menu and the stick switches independent of the song. User-assigned
+// controls such as a sustain pedal also stay put across changes of set.
+export const SONG_BUTTONS = Object.freeze([0,1,2,3,4,5,6,7,12,13,14,15]);
+export const songSlots = player => SONG_BUTTONS.filter(i => player.buttons[i]?.type !== 'control');
+export const songScope = player => 'gamepad-' + player.id;
+
+export function playerSong(player, storage) {
+  if (!player.songId) return null;
+  const songs = player.songId.startsWith('imported-') ? readImportedSongs(storage) : SONG_REPERTOIRE;
+  return songs.find(song => song.id === player.songId) || null;
+}
+
+function chordButton(chord) {
+  const pitches = chord.notes.map(({midi, cents}) => midi + cents / 100);
+  const label = chord.label.slice(0,32);
+  return pitches.length === 1
+    ? {type:'note', note:pitches[0], label}
+    : {type:'chord', notes:pitches, label};
+}
+const fingerprint = button => JSON.stringify([button.label, button.notes ?? button.note]);
+
+// A pencil edit belongs to one step. Changing the chord at that step in
+// Arrange takes precedence. Sound and duration stay with the physical pad.
+export function rememberSongEdits(player, indices, storage, activeChords) {
+  const song = playerSong(player,storage);
+  if (!song) return;
+  const slots = songSlots(player);
+  if (!slots.length) return;
+  const chords = activeChords || songPage(song, slots.length, player.songPage, songScope(player));
+  const edits = player.songEdits || {};
+  for (const index of indices) {
+    const position = slots.indexOf(index), button = player.buttons[index];
+    if (position < 0 || !['note','chord'].includes(button.type)) continue;
+    const step = player.songPage * slots.length + position;
+    const base = fingerprint(chordButton(chords[position]));
+    if (base === fingerprint(button)) delete edits[step];
+    else edits[step] = {base, button:{...button}};
+  }
+  if (Object.keys(edits).length) player.songEdits = edits;
+  else delete player.songEdits;
+}
+
+export function songButtons(player, slots, chords, page = 0, resetDuration = false) {
   const buttons = {...player.buttons};
-  for (const [index, chord] of song.chords.entries()) {
-    const pitches = chord.notes.map(({midi, cents}) => midi + cents / 100);
-    const label = chord.label;
-    buttons[index] = pitches.length === 1
-      ? {type: 'note', note: pitches[0], label, mode: 'hold'}
-      : {type: 'chord', notes: pitches, label, mode: 'hold'};
+  for (const [position, chord] of chords.entries()) {
+    const index = slots[position];
+    const base = chordButton(chord), edit = !resetDuration && player.songEdits?.[page * slots.length + position];
+    const mapping = edit && edit.base === fingerprint(base) ? edit.button : base;
+    const mode = resetDuration ? 'hold' : player.buttons[index]?.mode || 'hold';
+    buttons[index] = {...mapping, mode};
+    delete buttons[index].sound;
     if (player.buttons[index]?.sound) buttons[index].sound = player.buttons[index].sound;
   }
+  return buttons;
+}
+
+export function applyRepertoire(player, song) {
+  const slots = songSlots(player);
+  if (!slots.length) return null;
+  const buttons = songButtons(player, slots, songPage(song, slots.length, 0, songScope(player)), 0, true);
   const worldBank = normalizeBank({
     ...normalizeBank(player.worldBank, player.id), scale: song.scaleId, tonic: song.tonicMidi
   }, player.id);
-  return sanitizePlayer({...player, role:'pads', padPreset:'custom', transpose:0, worldBank, buttons}, player.id);
+  return sanitizePlayer({...player, role:'pads', padPreset:'custom', songId:song.id, songPage:0, songEdits:undefined,
+    transpose:0, worldBank, buttons}, player.id);
 }
 
 function readRecord(storage, key) {
@@ -104,7 +159,6 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
   const slot = player.id + 1;
   const saveLabel = say('Save current setup', 'Mevcut düzeni kaydet');
   const title = say('Song presets', 'Şarkı presetleri');
-  const buttonNames = ['A','B','X','Y','LB','RB','LT','RT'];
   const collectionOf = song => ['turkish','world'].includes(song.category) ? 'world' : song.category;
   const traditionOf = song => song.country || song.tradition || getScale(song.scaleId)?.group;
   const localizedTitle = song => lang==='tr' && song.titleTR ? song.titleTR : song.title;
@@ -196,11 +250,16 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
     name.value = saved?.name ?? '';
     status.textContent = '';
     preview.innerHTML = '';
-    if (!mapped) return;
+    if (!mapped) {
+      if (song) status.textContent = say('Assign at least one musical pad before loading a song.', 'Şarkıyı yüklemeden önce en az bir müzik padi ata.');
+      return;
+    }
     const info = song ? [scaleLabel(getScale(song.scaleId),lang),song.root, song.meter, songTempoLabel(song,lang), song.description?.[lang] || song.description?.en].filter(Boolean).join(' · ') :
       say('Saved assignments, controller gestures and playing settings.', 'Kayıtlı tuş atamaları, kol hareketleri ve çalım ayarları.');
-    const labels = buttonNames.slice(0, song ? song.chords.length : 8).map((button,i) =>
-      '<li><kbd>' + button + '</kbd><span>' + escapeHTML(mappingName(mapped.buttons[i])) + '</span></li>');
+    const sourceSong = song || playerSong(mapped, storage);
+    const slots = sourceSong ? songSlots(mapped) : SONG_BUTTONS.slice(0,8);
+    const labels = slots.map((i, position) =>
+      '<li><kbd>' + (sourceSong ? (position+1) + ' · ' : '') + BUTTONS[i].label + '</kbd><span>' + escapeHTML(mappingName(mapped.buttons[i])) + '</span></li>');
     preview.innerHTML = '<p class="field-help">' + escapeHTML(info) + '</p><ul class="song-grid">' + labels.join('') + '</ul>';
     const microtonal = Object.values(mapped.buttons).some(button => {
       const pitches = button.type === 'chord' ? button.notes : button.type === 'note' ? [button.note] : [];
@@ -215,7 +274,7 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
       );
       preview.append(hint);
     }
-    for (const [info,label] of [[song?.source,say('Source · ', 'Kaynak · ')],[song?.tempoSource,say('Tempo source · ','Tempo kaynağı · ')]]) if (info?.url) {
+    for (const [info,label] of [[sourceSong?.source,say('Source · ', 'Kaynak · ')],[sourceSong?.tempoSource,say('Tempo source · ','Tempo kaynağı · ')]]) if (info?.url) {
       const source = document.createElement('a');
       source.href = info.url;
       source.target = '_blank'; source.rel = 'noopener noreferrer'; source.className = 'field-help';

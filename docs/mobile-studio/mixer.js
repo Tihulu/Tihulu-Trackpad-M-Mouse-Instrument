@@ -494,18 +494,27 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     drawMidi(); drawPair(); parts.forEach(renderRoute);updatePitchTools();
   }
 
+  function paintVolume() {
+    const percent = String(Math.round(volume*100));
+    for (const [id,readout] of [['volume','vol-value'],['global-volume','global-volume-value']]) {
+      $(id).value = percent;
+      $(id).setAttribute('aria-label',tr('volume'));
+      $(id).setAttribute('aria-valuetext',percent+'%');
+      $(readout).textContent = percent+'%';
+    }
+  }
   function render() {
     drawBluetooth();
     for (const el of panel.querySelectorAll('[data-mix-t]')) el.textContent = tr(el.dataset.mixT);
     $('mixer-close').setAttribute('aria-label',tr('close'));
-    $('volume').value = String(Math.round(volume*100));
-    $('vol-value').textContent = $('volume').value + '%';
+    paintVolume();
     parts.forEach(renderRoute); drawMidi(); drawPair();drawProfiles();updatePitchTools();
   }
-  $('volume').oninput = () => {
-    volume = Number($('volume').value) / 100;
-    engine.setVolume(volume); $('vol-value').textContent = Math.round(volume * 100) + '%';
-    persist(); onChange();
+  $('global-volume').oninput = $('volume').oninput = event => {
+    volume = Number(event.currentTarget.value) / 100;
+    engine.setVolume(volume);
+    paintVolume();
+    persist();
   };
   $('mixer-open').onclick = () => { render(); $('mixer').showModal(); };
   $('mixer-close').onclick = () => $('mixer').close();

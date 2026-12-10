@@ -350,6 +350,22 @@ export class Performance {
     this._startGesture(key,gesture,mode,index);
   }
 
+  // Timed song notes have their own owner. A physical hit on the same pad,
+  // the user's latch mode and the performance looper remain independent.
+  songButton(slot, index, down) {
+    const key = `p${slot}:song:${index}`;
+    this._release(key);
+    this.onButton(slot,index,down,'song');
+    if (!down || !this.running) return;
+    const player = this.getPlayers()[slot], mapping = player?.buttons[index];
+    if (!['chord','note'].includes(mapping?.type)) return;
+    const isChord = mapping.type === 'chord';
+    this._startGesture(key,{
+      slot, notes:isChord ? mapping.notes : [mapping.note], isChord,
+      velocity:player.velocity, sound:mapping.sound
+    },'song',null);
+  }
+
   // A recorded gesture retains its fractional pitches but uses its player's
   // current route. Loop owners never enter the capture path a second time.
   replayGesture(owner, gesture) {
@@ -641,9 +657,10 @@ export class Performance {
     if (internal) this.audio.noteOn(note, 92, target, `${key}:n${note}`,padSoundFor(this.getPlayers()[target]));
     this._syncChord(slot,true);
   }
-  releaseBindings(slot, indices) {
+  releaseBindings(slot, indices, {keepHeld = false} = {}) {
     if (indices.includes(this.latchedPads.get(slot)?.index)) {this.latchedPads.delete(slot);this.onSourceLatch?.(slot);}
     for (const [key, record] of this.active) {
+      if (keepHeld && record.mode === 'hold') continue;
       if (record.slot === slot && indices.includes(record.index)) this._release(key, false);
     }
     for (const [key, control] of this.controlButtons) {

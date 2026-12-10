@@ -224,8 +224,8 @@ header nav { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.4rem 1
 .fingerCount { font-size:.74rem; font-weight:600; color:#ccddd2; }
 .fingerChord { text-align:center; font-size:clamp(.65rem,2.3cqw,.9rem); overflow-wrap:anywhere; }
 .fingerChip[data-state="preview"],.fingerChip[data-state="requested"] { outline:2px dashed #9ce2b7; outline-offset:-2px; }
-.fingerChip[data-state="playing"] { color:#082517; background:#adf3c9; border-color:#adf3c9; }
-.fingerChip[data-state="playing"] .fingerCount { color:#17462c; }
+.fingerChip[data-state="playing"],.fingerChip.setPlaying { color:#082517; background:#adf3c9; border-color:#adf3c9; }
+.fingerChip[data-state="playing"] .fingerCount,.fingerChip.setPlaying .fingerCount { color:#17462c; }
 
 .palmPointer { position:absolute; --hand-accent:#a6f5c5; z-index:1; }
 .palmPointer:nth-child(2) { --hand-accent:#ffd5a6; }
@@ -338,6 +338,8 @@ body[data-view=basic] .songExtras,body[data-view=basic] .songPractice,body[data-
 .songHeading h2 { margin:0; }
 body:has(#repertoireStage:not([hidden])) #freeWorkspace { display:inline-flex; }
 #songFingerBank small { display:block; color:#bdcec4; font-size:.76rem; overflow-wrap:anywhere; }
+#stageSongSets .ss-duration input { width:74px; margin:0; }
+#stageSongSets .ss-editor select { width:auto; margin:0; }
 
 body[data-workspace=song] #openStage, body[data-workspace=song] #activePreset[data-personal=false], #activePreset:empty { display:none; }
 @media (max-width:500px) {

@@ -27,7 +27,14 @@ i[data-icon] { display:inline-flex; align-items:center; justify-content:center; 
 .hero { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:36px 0 26px }
 h1,h2,h3,p { margin:0 }h1 { font:600 clamp(52px,5.6vw,82px)/.98 var(--headline); letter-spacing:-1.7px }.word-dot { color:#52866d }
 .hero p { margin-top:10px; color:var(--muted);font-size:15px }
-.transport { border:1px solid var(--line); gap:6px; border-radius:11px; padding:6px; background:#e8eae0; flex-shrink:0 }
+.transport { display:grid; grid-template-columns:auto 1fr auto; border:1px solid var(--line); gap:6px; border-radius:11px; padding:6px; background:#e8eae0; flex-shrink:0 }
+.main-volume,.part-level,.lane-settings label.part-level {display:flex;flex-direction:row;align-items:center;grid-column:1/-1;gap:8px;min-width:0;font-size:12px;color:#415249}
+.main-volume {font-weight:650;padding-inline:4px}
+.main-volume input,.part-level input {flex:1;width:0;min-width:66px;margin:0;min-height:28px;accent-color:var(--slider,#417850);touch-action:pan-y;cursor:pointer}
+.main-volume output,.part-level output {font:600 12px var(--mono);text-align:right;min-width:4ch}
+.arp .part-level {--slider:#7547a5}
+.bass .part-level {--slider:#a7611f}
+.rhythm .part-level,.rhythm-link {--slider:#247472}
 .tempo { display:flex; flex-direction:column; align-items:center; padding:0 6px; line-height:1 }
 .tempo span,.device-label,.pad-degree,.steps-label,.readout { font-family:var(--mono) }
 .tempo span {font-size:9px;letter-spacing:1px;color:#4a584c}.tempo input { width:48px; padding:0; color:var(--ink); font:600 22px/1 var(--headline); text-align:center; border:0;background:transparent;appearance:textfield }
@@ -162,6 +169,27 @@ dialog::backdrop{background:#19211cc4}.modal-heading {position:sticky;top:0;z-in
 #bank-options .instrument-choice select{min-height:29px}
 .lane-settings label.sound-option{grid-column:1/-1;min-width:0}
 .lane-settings .sound-option select{min-width:0;text-overflow:ellipsis}
+#bank-options #chord-level-row {flex:1 1 100%;--slider:var(--mint);color-scheme:dark}
+.lane.rhythm {margin-top:11px}
+.lane.rhythm .lane-top {margin-bottom:9px}
+.lane.rhythm .lane-icon {background:#d4eae5;color:#226864}
+.rhythm-link,.lane-settings label.rhythm-link {grid-column:1/-1;display:flex;flex-direction:row;align-items:center;gap:7px;min-height:26px;font-size:12px;color:#46564a;cursor:pointer}
+.rhythm-link input {margin:0;width:16px;height:16px;accent-color:var(--slider)}
+#part-mix {border-block:1px solid #c9d1c5;padding:14px 0;margin-bottom:18px}
+#mix-rows {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:11px}
+.mix-row {background:#e9eee5;border-radius:8px;padding:10px 12px;min-width:0}
+.mix-sound {display:grid;gap:5px;min-width:0;font-size:13px;font-weight:650}
+.mix-sound select {width:100%;min-width:0;padding:7px 4px;border:1px solid #c5ccbf;background:#fafbf6;border-radius:5px;font-size:13px;font-weight:500;text-overflow:ellipsis}
+.mix-row .part-level {margin-top:5px}
+@media(max-width:520px){
+  #mix-rows {grid-template-columns:minmax(0,1fr);gap:6px}
+  .mix-row {padding:7px 10px}
+  .mix-sound {grid-template-columns:minmax(5rem,2fr) minmax(0,3fr);align-items:center;font-size:12px}
+}
+@media(max-width:690px){
+  .main-volume {font-size:11px;gap:5px;padding-inline:2px}
+  .main-volume output {font-size:11px}
+}
 .instrument-choice optgroup,.sound-option optgroup,#pad-sound optgroup{background:#edf1ea;color:#364836}
 #pad-sound-info{margin:-6px 0 0}
 .padBankDialog .modal-body{display:grid;gap:12px}.padBankDialog label{display:grid;gap:4px;min-width:0;font-size:12px;color:#46564a}.padBankDialog input,.padBankDialog select,.route-tuning input[type=text]{width:100%;min-width:0;padding:7px;border:1px solid #bdc6b8;border-radius:5px;background:#fafbf5;color:#26362c}
@@ -312,8 +340,8 @@ dialog::backdrop{background:#19211cc4}.modal-heading {position:sticky;top:0;z-in
 }
 
 @media (min-width:541px) {
-  /* Make room for the collapsed controller without pushing the bottom seats off the tablet. */
-  .table-playing .table-grid { height:clamp(340px,calc(100svh - 214px),900px); }
+  /* Leave room for the transport, master fader and collapsed MIDI panel. */
+  .table-playing .table-grid { height:clamp(340px,calc(100svh - 248px),900px); }
 }
 
 /* Bluetooth MIDI and DAW routing, shared by standalone and embedded Pocket. */

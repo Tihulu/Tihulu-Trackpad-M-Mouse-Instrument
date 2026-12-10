@@ -191,6 +191,17 @@ button[data-pedal-hold] {touch-action:none; user-select:none; -webkit-user-selec
 .song-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;list-style:none;padding:0;margin:12px 0}
 .song-grid li{display:flex;align-items:center;gap:9px;overflow-wrap:anywhere;color:var(--text);font-size:.88rem}
 .song-grid kbd{min-width:2.1rem;padding:4px 6px;text-align:center;border:1px solid var(--line);border-radius:5px;color:var(--accent)}
+.song-grid kbd {white-space:nowrap}
+#gamepad-song-sets:not(:empty) {margin:0 20px 16px;min-width:0;scroll-margin-top:16px}
+#gamepad-song-sets h3 {font-size:1rem;font-weight:600;overflow-wrap:anywhere;margin:0}
+.song-pads .pad-xbox {display:flex;align-items:center;gap:6px;white-space:nowrap}
+.song-pads .song-position {font-size:.82rem;font-variant-numeric:tabular-nums;color:var(--pad)}
+.song-pads .pad-dot {display:none}
+.song-pads .pad-bottom>span:first-child {overflow-wrap:anywhere}
+@media(max-width:620px),(min-width:851px) and (max-width:960px) {
+  .pad-grid.song-pads {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #gamepad-song-sets:not(:empty) {margin-inline:12px}
+}
 .song-save form{display:grid;gap:10px;padding-top:14px}.song-actions,.control-selection{flex-wrap:wrap}.song-actions{display:flex;gap:8px}
 .song-save [hidden],.song-delete[hidden],.song-delete [hidden]{display:none}
 .song-delete{margin-top:8px}

@@ -21,6 +21,7 @@ export const drumTone = id => toneIds.has(id)?id:'studio';
 const defaults = {chords:'keys',arp:'synth',bass:'bass',trackpad:'keys'};
 export const partSound = (part,id) => isPadSound(id)?id:defaults[part];
 const BUS = {chords: 0, arp: 1, bass: 2, drums: 3, air: 4, helper: 0, trackpad: 5};
+export const MIX_PARTS = Object.freeze(['chords', 'arp', 'bass', 'rhythm']);
 const SEQUENCE_PART = ['arp','arp','bass','bass'];
 const FOLLOWERS = [{source:0, arp:1, bass:2}, {source:3, arp:0, bass:3}];
 const SEQUENCE_SEAT = SEQUENCE_PART.map((part,slot)=>FOLLOWERS.findIndex(lane=>lane[part]===slot));
@@ -55,6 +56,7 @@ export class MusicEngine {
     this.secondDirectChords = true;
     this.sounds = FOLLOWERS.map(()=>({...defaults}));
     this.drumTones = FOLLOWERS.map(()=>'studio');
+    this.rhythmTones = FOLLOWERS.map(()=>null);
     this.drumPatterns = [normalizeDrumPattern(),normalizeDrumPattern()];
     this.chordActive = [false,false];
     this.chordSource = [null,null];
@@ -222,6 +224,10 @@ export class MusicEngine {
   setVolume(value) {
     if (Number.isFinite(value)) this.audio.setMaster(bound(value, 0, 1));
   }
+  setPartLevel(part, value, seat = 0) {
+    if (!MIX_PARTS.includes(part) || !FOLLOWERS[seat] || !Number.isFinite(value)) return;
+    this.audio.setMixLevel(part==='rhythm' ? BUS.drums : BUS[part], seat, bound(value,0,1));
+  }
   setTempo(bpm) { return this.seq.setBpm(bpm); }
   setPartSound(part, id, seat = 0) {
     if (!owns(defaults,part) || !this.sounds[seat] || !isPadSound(id)) return false;
@@ -231,12 +237,15 @@ export class MusicEngine {
     // sustained tails, pad-specific sounds and external MIDI fully independent.
     if (part==='chords') for (const [key,voice] of this.voices) {
       if (voice.local && voice.part===part && voice.seat===seat && !voice.override)
-        this.audio.noteOn(voice.note,voice.velocity,voice.bus,key,id);
+        this.audio.noteOn(voice.note,voice.velocity,voice.bus,key,id,seat);
     }
     return true;
   }
   setDrumTone(id, seat = 0) {
     if (FOLLOWERS[seat] && toneIds.has(id)) this.drumTones[seat]=id;
+  }
+  setRhythmTone(id, seat = 0) {
+    if (FOLLOWERS[seat] && (id===null || toneIds.has(id))) this.rhythmTones[seat]=id;
   }
   setSequence(part, settings = {}, seat = 0) {
     if (!owns(PATTERNS, part) || !FOLLOWERS[seat]) return false;
@@ -317,12 +326,13 @@ export class MusicEngine {
     if (!this.running || !noteInRange(note, this.noteRanges[part])) return;
     const key = keyOf(part, owner, note);
     const timbre = override || this.sounds[seat]?.[part] || 'keys';
+    const mixSeat = MIX_PARTS.includes(part) ? seat : null;
     const held = this.voices.get(key);
     if (held) {
       // Switching latched pads may retain a common note with a new instrument.
       if (held.override !== override) {
         if (held.local && (held.override || this.sounds[seat][part])!==timbre)
-          this.audio.noteOn(note,velocity,held.bus,key,timbre);
+          this.audio.noteOn(note,velocity,held.bus,key,timbre,mixSeat);
         held.override=override;
         held.velocity=velocity;
       }
@@ -330,7 +340,7 @@ export class MusicEngine {
     }
     const route = this.routes[part], bus = BUS[part];
     const local = internal(route), wire = !localOnly && external(route);
-    if (local) this.audio.noteOn(note, velocity, bus, key, timbre);
+    if (local) this.audio.noteOn(note, velocity, bus, key, timbre, mixSeat);
     if (wire && route.tuned) this.tuned.start(key,part,route,note,velocity);
     else if(wire) {
       if(!Number.isInteger(note))this.notice('roundedWire');
@@ -509,7 +519,8 @@ export class MusicEngine {
     const owner = (source==='loop' ? 'loop:drum:' : 'drum:') + note;
     if (internal(route)) {
       const tone=this.drumTones[seat];
-      if (seat===1) this.audio.playDrum(name,velocity,BUS.drums,owner,tone,seat);
+      if (source==='backing') this.audio.playDrum(name,velocity,BUS.drums,owner,this.rhythmTones[seat]??tone,seat,true);
+      else if (seat===1) this.audio.playDrum(name,velocity,BUS.drums,owner,tone,seat);
       else if (tone==='studio') this.audio.playDrum(name,velocity,BUS.drums,owner);
       else this.audio.playDrum(name,velocity,BUS.drums,owner,tone);
     }

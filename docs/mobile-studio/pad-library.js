@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {songPage} from '../camera/song-sets.mjs';
 import {getScale} from '../shared/world-scales.js';
 import {validPad, voicings} from './pad-bank.js';
 import {DRUM_NOTES, drumTone} from './music.js';
@@ -93,13 +94,27 @@ export function chordBank(input) {
     const pad = validPad(input.pads?.[i]);
     if (pad) pads[i] = pad;
   }
-  return {scale:getScale(input.scale).id, tonic:input.tonic, voicing:voicings.includes(input.voicing)?input.voicing:'stack', pads,
+  let songInfo={};
+  if(typeof input.songId==='string' && /^[a-zA-Z0-9_.-]{1,150}$/.test(input.songId)){
+    const songPage=Number.isInteger(input.songPage) && input.songPage>=0 && input.songPage<128 ? input.songPage : 0;
+    const overrides={};
+    for(const [index,item] of Object.entries(input.overrides??{})){
+      const pad=validPad(item?.pad);
+      if(pad && /^\d{1,4}$/.test(index) && Number(index)<2048 && typeof item.base==='string' && item.base.length<320)
+        overrides[index]={pad,base:item.base};
+    }
+    songInfo={songId:input.songId,songPage,overrides};
+  }
+  return {...songInfo,scale:getScale(input.scale).id, tonic:input.tonic, voicing:voicings.includes(input.voicing)?input.voicing:'stack', pads,
     ...(isPadSound(input.sound)?{sound:input.sound}:{})};
 }
 
-export function songBank(song) {
-  return chordBank({scale:song.scaleId, tonic:song.tonicMidi, voicing:'stack',
-    pads:song.chords.map(chord => ({name:chord.label, notes:chord.notes.map(v => v.midi + v.cents/100)}))});
+export const pocketScope=group=>'pocket-'+group;
+export const asSongPad=chord=>validPad({name:chord.label, notes:chord.notes.map(v=>v.midi+v.cents/100)});
+export function songBank(song,group=0) {
+  const chords=songPage(song,PAD_COUNT,0,pocketScope(group));
+  return chordBank({scale:song.scaleId,tonic:song.tonicMidi,voicing:'stack',songId:song.id,
+    pads:chords.map(asSongPad)});
 }
 
 export function scaleFamily(preset) {
