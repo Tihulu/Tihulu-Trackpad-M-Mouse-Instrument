@@ -1,0 +1,214 @@
+import {cameraLanguage} from './camera-language.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs';
+import {Sequencer,SEQUENCE_PATTERNS,transitionSettings} from './accompaniment-clock.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs';
+import {drumsAtStep,normalizeParts,mountPartControls} from './drum-pattern.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs';
+import {drumBanks,drumVoices,resolveDrumHit,populateDrumBanks} from './drums.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs';
+import {performanceTimers} from './performance-timers.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs';
+
+const preference='tihulu.handStudio.accompaniment.v1';
+const names=['accompaniment:arp','accompaniment:bass'];
+const tempo = n => Number.isFinite(n) ? Math.max(30,Math.min(300,Math.round(n))) : 110;
+const validatedKit = id => drumBanks.some(bank=>bank.id===id) ? id : 'studio';
+// One kit may map two different step lanes to the same drum. Strike that
+// instrument once, leaving the optional metronome on its original channel.
+export function kitHitsAtStep(pattern,step,kit) {
+  const hits=new Map();
+  for(const hit of drumsAtStep(pattern,step)) {
+    const mapped=resolveDrumHit(kit,hit);
+    if(!hits.has(mapped.note)||hits.get(mapped.note).velocity<mapped.velocity)hits.set(mapped.note,mapped);
+  }
+  return hits.values();
+}
+export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onError,legato,onLegato}) {
+  let saved;
+  try {saved=JSON.parse(localStorage.getItem(preference));} catch {}
+  let settings=normalizeParts(saved,SEQUENCE_PATTERNS), bpm=tempo(saved?.bpm);
+  let timing=transitionSettings(saved);
+  if (legato && typeof saved?.retriggerCommon!=='boolean') timing={...timing,retriggerCommon:!legato.checked};
+  let grooveMetronome=saved?.grooveMetronome===true;
+  let kit=validatedKit(saved?.kit);
+  let output=null, starting=false, generation=0, editor=null;
+  const held=new Map();
+  const get = id => element.querySelector('#'+id);
+  const fields=get('accompanimentFields'), start=get('accompanimentStart'), stop=get('accompanimentStop'), speed=get('accompanimentBpm');
+  const kitMenu=get('accompanimentKit');
+  const smooth=get('accompanimentSmooth'),tolerance=get('accompanimentTolerance'),retrigger=get('accompanimentRetrigger');
+  const partsEnabled=()=>settings.arp!=='off'||settings.bass!=='off'||settings.drums.enabled;
+  const say=(en,tr)=>cameraLanguage==='tr'?tr:en;
+  // Any failed delivery uses the studio's existing stop/retry path for this port.
+  function deliver(action){
+    try {action();} catch(error) {void onError(error.message);}
+  }
+  const clock=new Sequencer({
+    setTimer:performanceTimers.setTimeout,clearTimer:performanceTimers.clearTimeout,
+    onVoicesChanged(lane,voices){
+      if (!output) return;
+      deliver(()=>{
+        if (!voices.length) {output.releaseSource(names[lane]);return;}
+        const doubled=lane===0 && settings.dry ? new Set([...held.values()].flat()) : null;
+        const pitches=voices.map(({note,velocity})=>({
+          pitch:doubled?.has(note) ? note+(note<=115?12:-12) : note,velocity,
+        }));
+        output.updateSource(names[lane],pitches);
+      });
+    },
+    onGrid(step){
+      deliver(()=>{
+        for(const hit of kitHitsAtStep(settings.drums,step,kit))output?.drumHit(hit);
+        if(grooveMetronome && step%4===0)
+          output?.drumHit({id:'rim',note:76,velocity:step===0?84:65});
+      });
+      editor?.step(step);
+    },
+  });
+  // Chord tones determine the pitched parts; any played note can trigger the drums.
+  const playingSources=new Set();
+  let locked=false, manuallyStopped=false, chordGate=false, noteGate=false;
+  function drumGate(){
+    const d=settings.drums;
+    return d.enabled && (d.trigger==='continuous' || playingSources.size>0 || chordGate || noteGate || (d.latch && locked));
+  }
+  function publishChord(immediate=false){
+    const chord=[...held.values()].at(-1)||[];
+    const options={immediate:immediate || !output};
+    // Keep the original position through a small gap between recognized
+    // grips. Only the backing voices wait. The hand itself remains live.
+    clock.transition(0,chord,timing,notes=>{
+      chordGate=notes.length>0;
+      clock.setChord(0,notes,{gridEnabled:drumGate()});
+      if(!drumGate())editor?.step(-1);
+      if(output)status();
+    },options);
+    // A second hand or USB note can open the drum gate without supplying
+    // harmony. No pitched lane follows slot 1 and this marker never sounds.
+    const rhythmOnly=!chord.length && playingSources.size>0;
+    clock.transition(1,rhythmOnly?[60]:[],timing,notes=>{
+      noteGate=notes.length>0;
+      clock.setGridEnabled(drumGate());
+      if(!drumGate())editor?.step(-1);
+      if(output)status();
+    },options);
+    clock.setGridEnabled(drumGate());
+  }
+  function harmony(source,notes,allNotes=notes,liveOutput=null,immediate=false) {
+    const wasPlaying=playingSources.has(source);
+    if(allNotes.length)playingSources.add(source);else playingSources.delete(source);
+    if(allNotes.length && settings.drums.enabled && settings.drums.trigger==='notes' && settings.drums.latch)locked=true;
+    const previous=held.get(source)||[];
+    const changed=previous.length!==notes.length || previous.some((n,i)=>n!==notes[i]);
+    if(changed) {held.delete(source);if(notes.length)held.set(source,[...notes]);}
+    if(!output && !starting && liveOutput && allNotes.length && settings.drums.enabled && settings.drums.trigger==='notes' && !manuallyStopped){
+      output=liveOutput;configure();clock.start();status();
+    } else if(immediate || changed || wasPlaying!==playingSources.has(source)) {
+      publishChord(immediate);if(output)status();
+    }
+    return output && !settings.dry ? [] : notes;
+  }
+  function configure(){
+    clock.setBpm(bpm);
+    for(const [lane,part,key] of [[0,'synth','arp'],[1,'bass','bass']])
+      clock.configure(lane,{part,pattern:settings[key],enabled:settings[key]!=='off',source:0,follow:true});
+    publishChord(true);
+  }
+  function snapshot(){return {...normalizeParts(settings,SEQUENCE_PATTERNS),bpm,grooveMetronome,kit,...timing};}
+  function save(){try{localStorage.setItem(preference,JSON.stringify(snapshot()));}catch{}}
+  function setTempo(value){
+    bpm=tempo(value);speed.value=String(bpm);clock.setBpm(bpm);save();
+  }
+  function status(){
+    start.disabled=Boolean(output || starting || !partsEnabled());
+    stop.disabled=!output && !starting;
+    get('accompanimentState').textContent=starting?say('Opening output…','Çıkış açılıyor…'):
+      output && settings.drums.enabled && settings.drums.trigger==='notes' && !drumGate()?say('Waiting for a note or chord.','Nota veya akor bekleniyor.'):
+      output && locked && !playingSources.size && !chordGate && !noteGate?say('Drums latched. Uncheck Latch or press Stop.','Davul kilitli. Kilidi kaldır veya Durdur’a bas.'):
+      output?say('Accompaniment playing.','Eşlik çalıyor.'):
+      settings.drums.enabled && settings.drums.trigger==='notes' && !manuallyStopped?say('Play a note or chord to start the drums.','Davulu başlatmak için nota veya akor çal.'):
+      say('Choose a part and start.','Bir eşlik seçip başlat.');
+  }
+  function syncTiming(){
+    smooth.checked=timing.smooth;
+    tolerance.disabled=!timing.smooth;
+    tolerance.value=String(timing.toleranceMs);
+    retrigger.checked=timing.retriggerCommon;
+    if(legato)legato.checked=!timing.retriggerCommon;
+    onLegato?.(!timing.retriggerCommon);
+  }
+  function updateTiming(change){
+    const next=transitionSettings({...timing,...change});
+    if(next.smooth!==timing.smooth || next.toleranceMs!==timing.toleranceMs) {
+      clock.flushTransition(0);
+      clock.flushTransition(1);
+    }
+    timing=next;
+    syncTiming();save();
+  }
+  smooth.onchange=()=>updateTiming({smooth:smooth.checked});
+  tolerance.onchange=()=>updateTiming({toleranceMs:tolerance.valueAsNumber});
+  retrigger.onchange=()=>updateTiming({retriggerCommon:retrigger.checked});
+  legato?.addEventListener('change',()=>updateTiming({retriggerCommon:!legato.checked}));
+  function render(){
+    get('accompanimentTitle').textContent=say('Accompaniment','Eşlik');
+    get('accompanimentSmoothLabel').textContent=say('Smooth changes','Yumuşak geçiş');
+    get('accompanimentToleranceLabel').textContent=say('Tolerance (ms)','Tolerans (ms)');
+    get('accompanimentRetriggerLabel').textContent=say('Re-strike common notes','Ortak notaları yeniden çal');
+    get('accompanimentTimingHelp').textContent=say(
+      'Keep the rhythm through small gaps. Re-striking shared chord notes turns off legato.',
+      'Kısa aralarda ritim sürer. Ortak notaları yeniden çalmayı seçersen legato kapanır.');
+    syncTiming();
+    get('accompanimentKitLabel').textContent=say('Drum kit','Davul seti');
+    populateDrumBanks(kitMenu,cameraLanguage,kit);
+    get('grooveMetronome').checked=grooveMetronome;
+    get('grooveMetronomeLabel').textContent=say('Drum sequencer metronome','Davul sekansörü metronomu');
+    get('accompanimentTempo').textContent=say('Tempo (BPM)','Tempo (BPM)');
+    start.textContent=say('Start accompaniment','Eşliği başlat');stop.textContent=say('Stop accompaniment','Eşliği durdur');
+    editor=mountPartControls(fields,{value:settings,patterns:SEQUENCE_PATTERNS,lang:cameraLanguage,
+      soundLabel:(id,original)=>{
+        const mapped=resolveDrumHit(kit,{id});
+        return mapped.id===id ? original : drumVoices[mapped.id]?.name[cameraLanguage==='tr'?1:0] ?? original;
+      },onChange:value=>{
+      if(value.drums.enabled!==settings.drums.enabled || value.drums.trigger!==settings.drums.trigger)manuallyStopped=false;
+      settings=value;
+      if(!settings.drums.enabled || !settings.drums.latch || settings.drums.trigger!=='notes')locked=false;
+      else if(playingSources.size)locked=true;
+      save();configure();status();
+    }});speed.value=String(bpm);status();
+  }
+  function release() {
+    generation++;starting=false;locked=false;chordGate=false;noteGate=false;
+    clock.stop();
+    const current=output;output=null;
+    editor?.step(-1);status();
+    current?.releaseDrums();
+  }
+  start.addEventListener('click',async()=>{
+    if(start.disabled)return;
+    const request=++generation;starting=true;status();
+    try {
+      const acquired=await acquireOutput();
+      if(request!==generation)return;
+      if(acquired.audioState && acquired.audioState!=='running')await acquired.resumeAudio();
+      if(request!==generation)return;
+      output=acquired;manuallyStopped=false;configure();clock.start();
+    }catch(error){if(request===generation)void onError(error.message);}
+    finally {if(request===generation){starting=false;status();}}
+  });
+  stop.addEventListener('click',()=>{try{manuallyStopped=true;release();void releaseIdle();}catch(error){void onError(error.message);}});
+  get('grooveMetronome').addEventListener('change',event=>{grooveMetronome=event.target.checked;save();});
+  kitMenu.addEventListener('change',()=>{
+    kit=validatedKit(kitMenu.value);
+    editor.set(settings.drums,cameraLanguage);
+    save();
+  });
+  speed.addEventListener('change',()=>setTempo(speed.valueAsNumber));
+  window.addEventListener('tihulu-camera-language',render);render();
+  return {
+    get active(){return Boolean(output || starting);},harmony,stop(){held.clear();playingSources.clear();release();},
+    snapshot,setTempo,
+    restore(raw){
+      if(!raw)return;
+      locked=false;manuallyStopped=false;settings=normalizeParts(raw,SEQUENCE_PATTERNS);bpm=tempo(raw.bpm);
+      timing=transitionSettings({...timing,...raw});
+      kit=validatedKit(raw.kit);
+      grooveMetronome=raw.grooveMetronome===true;save();configure();render();
+    },
+  };
+}

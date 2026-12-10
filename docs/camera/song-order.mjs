@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A preset is a palette, not a list of pad assignments. Keep pitch and spelling
 // together and only reference the palette by index in the editable arrangement.
-import {chordVoicing, normalizeChordSymbol, tuneVoicing} from './song-import-core.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs';
-import {studioScales} from './scale-catalog.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs';
+import {chordVoicing, normalizeChordSymbol, tuneVoicing} from './song-import-core.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs';
+import {studioScales} from './scale-catalog.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs';
 
-import {popEvents} from './pop-events.mjs';
-import {standardEvents} from './standard-events.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs';
-import {makamEvents} from './makam-events.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs';
-import {jazzStudyEvents} from './jazz-study-events.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs';
-import {easternEvents} from './eastern-events.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs';
-import {hymnEvents} from './hymn-events.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs';
-import {worldEvents} from './world-events.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs';
+import {popEvents} from './pop-events.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs';
+import {standardEvents} from './standard-events.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs';
+import {makamEvents} from './makam-events.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs';
+import {jazzStudyEvents} from './jazz-study-events.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs';
+import {easternEvents} from './eastern-events.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs';
+import {hymnEvents} from './hymn-events.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs';
+import {worldEvents} from './world-events.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs';
 
 const reviewed = {
   ...popEvents,...standardEvents,...makamEvents,...jazzStudyEvents,...easternEvents,...hymnEvents,...worldEvents,
