@@ -10,9 +10,15 @@ import sys
 STUDIO = Path(__file__).resolve().parents[1]
 SOURCE = STUDIO / 'Resources/scale-piano/sound-bank.json'
 OUTPUT = STUDIO / 'Sources/NoSpeakerCore/ScaleSoundCatalogue.swift'
-LEGACY_IDS = ['grand-piano', 'electric-piano', 'drawbar-organ', 'baglama', 'oud',
-              'kanun-sampled', 'kanun', 'ney', 'tanbur', 'kemence', 'mey',
-              'analog-lead', 'warm-pad', 'pulse-keys', 'sub-bass']
+LEGACY_IDS = [
+    'grand-piano', 'electric-piano', 'drawbar-organ', 'baglama', 'oud', 'kanun-sampled', 'kanun',
+    'ney', 'tanbur', 'kemence', 'mey', 'analog-lead', 'warm-pad', 'pulse-keys', 'sub-bass',
+    'bright-piano', 'upright-piano', 'reed-electric-piano', 'clavinet', 'harpsichord', 'church-organ',
+    'reed-organ', 'accordion', 'nylon-guitar', 'steel-guitar', 'muted-guitar', 'harp', 'mandolin',
+    'violin', 'viola', 'cello', 'string-ensemble', 'flute', 'clarinet', 'oboe', 'bassoon', 'trumpet',
+    'french-horn', 'trombone', 'marimba', 'vibraphone', 'glockenspiel', 'tubular-bell', 'celesta',
+    'finger-bass', 'picked-bass', 'acoustic-bass', 'glass-pad', 'soft-lead', 'saw-pad',
+]
 NUMBERS = ['cutoff', 'pair', 'noise', 'air', 'naturalDecay', 'brightnessDecay', 'gain']
 
 
@@ -86,7 +92,11 @@ def generate(data):
     for group in data['groups']:
         lines.append('        .init(id: ' + quoted(group['id']) + ', englishName: ' + quoted(group['name']['en'])
                      + ', turkishName: ' + quoted(group['name']['tr']) + '),')
-    lines += ['    ]', '    public static let patches: [ScaleSoundPatch] = [']
+    # Keep each initializer a separate type-checking expression even as
+    # instruments are appended. This runs once when the bank is loaded.
+    lines += ['    ]', '    public static let patches: [ScaleSoundPatch] = {',
+              '        var result: [ScaleSoundPatch] = []',
+              f'        result.reserveCapacity({len(data["presets"])})']
     for patch in data['presets']:
         fields = ['id: ' + quoted(patch['id']), 'group: ' + quoted(patch['group']),
                   'englishName: ' + quoted(patch['name']['en']), 'turkishName: ' + quoted(patch['name']['tr']),
@@ -94,8 +104,8 @@ def generate(data):
                   'ratios: ' + array(patch['ratios']), 'adsr: ' + array(patch['adsr'])]
         fields += [key + ': ' + number(patch[key]) for key in NUMBERS]
         fields += ['sampleBank: ' + (quoted(patch['sampleBank']) if patch['sampleBank'] else 'nil')]
-        lines.append('        .init(' + ', '.join(fields) + '),')
-    lines += ['    ]', '    public static let samples: [String: [ScaleSoundSampleReference]] = [']
+        lines.append('        result.append(.init(' + ', '.join(fields) + '))')
+    lines += ['        return result', '    }()', '    public static let samples: [String: [ScaleSoundSampleReference]] = [']
     for bank, references in data['sampleBanks'].items():
         lines.append('        ' + quoted(bank) + ': [')
         for reference in references:

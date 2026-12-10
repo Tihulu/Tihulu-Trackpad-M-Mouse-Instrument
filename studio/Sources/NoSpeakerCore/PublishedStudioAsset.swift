@@ -38,6 +38,7 @@ public struct PublishedStudioAsset: Equatable, Sendable {
         "mobile-studio/pad-editor.js",
         "mobile-studio/pad-library.js",
         "mobile-studio/pad-presets.js",
+        "mobile-studio/pad-sounds.js",
         "mobile-studio/peer.js",
         "mobile-studio/performance-loop.mjs",
         "mobile-studio/performance-timers.mjs",

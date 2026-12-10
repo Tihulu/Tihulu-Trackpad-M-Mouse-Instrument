@@ -1,6 +1,6 @@
 # Scale Piano sound banks
 
-Scale Piano has 50 built-in sounds in ten banks. The browser, native Mac
+This Scale Piano preview has 96 built-in sounds in 14 banks. The browser, native Mac
 player and Scale Piano AU/VST3 use one recipe catalogue,
 `studio/Resources/scale-piano/sound-bank.json`. Tuning remains independent
 of timbre: changing a sound does not change the selected scale, per-key
@@ -10,27 +10,39 @@ offsets or the tuned frequency of a new note.
 
 | Bank | Count | Sounds |
 | --- | ---: | --- |
-| Pianos & keys | 7 | Grand piano, Electric piano, Bright piano, Upright piano, Reed electric piano, Clavinet, Harpsichord |
-| Organs & reeds | 4 | Drawbar organ, Church organ, Reed organ, Accordion |
-| Turkish instruments | 8 | Baglama, Oud, Kanun recorded, Kanun modeled, Ney, Tanbur, Kemence, Mey |
+| Pianos & keys | 10 | Grand piano, Electric piano, Bright piano, Upright piano, Reed electric piano, Clavinet, Harpsichord, Felt grand piano, Tack piano, FM keys |
+| Organs & reeds | 6 | Drawbar organ, Church organ, Reed organ, Accordion, Harmonica, Bandoneon |
+| Turkish instruments | 16 | Bağlama, Oud, Kanun · recorded, Kanun · modeled, Ney, Tanbur, Kemençe, Mey, Cura, Divan sazı, Cümbüş, Kabak kemane, Yaylı tanbur, Kaval, Zurna, Tulum |
 | Plucked strings | 5 | Nylon-string guitar, Steel-string guitar, Muted guitar, Harp, Mandolin |
-| Bowed strings | 4 | Violin, Viola, Cello, String ensemble |
-| Woodwinds | 4 | Flute, Clarinet, Oboe, Bassoon |
-| Brass | 3 | Trumpet, French horn, Trombone |
+| Bowed strings | 6 | Violin, Viola, Cello, String ensemble, Pizzicato strings, Bowed double bass |
+| Woodwinds | 8 | Flute, Clarinet, Oboe, Bassoon, Piccolo, Alto saxophone, Tenor saxophone, Bass clarinet |
+| Brass | 5 | Trumpet, French horn, Trombone, Muted trumpet, Tuba |
 | Mallets & bells | 5 | Marimba, Vibraphone, Glockenspiel, Tubular bell, Celesta |
 | Bass | 4 | Sub bass, Fingered electric bass, Picked electric bass, Acoustic bass |
 | Synth leads & pads | 6 | Analog lead, Warm pad, Pulse keys, Glass pad, Soft lead, Saw ensemble pad |
+| World strings | 8 | Sitar, Sarod, Warm bouzouki, Charango, Koto, Shamisen, Balalaika, Santur |
+| Electric guitars | 6 | Clean electric guitar, Mellow jazz guitar, Funk guitar, Chorus guitar, Overdrive guitar, Fuzz guitar |
+| Voices & choirs | 5 | Choir · Ah, Choir · Oo, Chamber choir, Breathy voice, Vocoder pad |
+| Tuned percussion | 6 | Bright kalimba, Handpan, Steel pan, Music box, Wood block, Crystal bowl |
 
-The recorded Kanun retains the existing 18 FLAC recordings and recalibrates
-their reference pitches, with
+The recorded Kanun retains the existing 18 calibrated FLAC recordings, with
 attribution in `studio/Resources/scale-piano/samples/CREDITS.md`. The other
-49 sounds are synthesized instrument models. A model is not a multisampled
+95 sounds are synthesized instrument models. A model is not a multisampled
 recording or a claim of acoustic indistinguishability from a real instrument.
 The selectors describe recorded and modeled sounds explicitly.
 
+## Finding a sound
+
+On the web and in the embedded browser, search across banks by name in English
+or Turkish, even without accents. The play button auditions one local voice
+without changing the selection or sending MIDI. Closing the dialog cancels
+pending sample playback. Stars persist with local keyboard preferences.
+The native Mac selector uses bank submenus. Keyboard patch IDs stay distinct
+from older chord-only sounds with similar names.
+
 ## Review of every Turkish sound
 
-The focused review covers all eight Turkish choices at MIDI 53.17, 60.25 and
+The focused review covers all sixteen Turkish choices at MIDI 53.17, 60.25 and
 69.25. It measures rendered audio, including attack, held-note decay,
 harmonic balance and broadband breath/bow energy. This distinguishes recipe
 and label mistakes from the remaining limits of synthesized models.
@@ -42,9 +54,17 @@ and label mistakes from the remaining limits of synthesized models.
 | `kanun-sampled` | Kanun recorded | Real short plucks; all 18 decoded recordings, calibrated fractional playback and wheel bend |
 | `kanun` | Kanun modeled | Explicit model label, bright multi-string character and a longer tail than Oud |
 | `ney` | Ney | Gradual breath attack, lower upper-harmonic energy and sustained air component |
-| `tanbur` | Tanbur | Distinct plectrum spectrum and the longest held decay among the four modeled Turkish plucks |
+| `tanbur` | Tanbur | Distinct plectrum spectrum and the longest held decay among the seven modeled Turkish plucks |
 | `kemence` | Kemence | Sustained bowed character with even and odd harmonics and bow noise |
 | `mey` | Mey | Sustained reed character with strong odd harmonics, distinct from Ney's airy tone |
+| `cura` | Cura | Bright, short paired-string pluck with a faster decay than Divan sazı |
+| `divan-sazi` | Divan sazı | Darker plucked body and a longer decay than Cura |
+| `cumbus` | Cümbüş | Bright attack with more high-frequency energy than Divan sazı and a longer ring than Cura |
+| `kabak-kemane` | Kabak kemane | Sustained bowed sound with a stronger third harmonic than Kemençe |
+| `yayli-tanbur` | Yaylı tanbur | Sustained, gradual bow attack distinct from the plucked Tanbur |
+| `kaval` | Kaval | Sustained air with a stronger second harmonic than Ney |
+| `zurna` | Zurna | Fast reed attack and more high-frequency energy than Tulum |
+| `tulum` | Tulum | Sustained paired reed tone with a prominent third harmonic |
 
 The tests also compare the measured spectra instead of merely requiring
 different catalogue arrays. The recorded and modeled Kanun have comparable
@@ -72,7 +92,7 @@ balance together: [Degirmenli's oud/tanbur/kanun study](https://dergipark.org.tr
 [the Qanun envelope and harmonic study](https://turkishstudies.net/turkishstudies?makale_id=21982&mod=makale_tr_ozet),
 [the Ministry's description of Mey](https://yakegm.ktb.gov.tr/TR-259120/traditional-craftsmanship-and-performing-of-mey.html),
 and [Yildiz Technical University's Kemence spectrum thesis](https://avesis.yildiz.edu.tr/yonetilen-tez/535e2ab1-bd11-4e76-9dc5-7fc8abd0f0c8/kemence-tinisinin-spektrum-analizi-yontemiyle-incelenmesi).
-These are references for the review criteria; the seven synthesized Turkish
+These are references for the review criteria; the fifteen synthesized Turkish
 recipes are not measured replicas of the instruments in those studies.
 They do not include measured body formants, alternate playing articulations
 or recorded velocity layers. The Kanun recording has one short pluck per
@@ -100,27 +120,39 @@ Kanun choice; it does not silently substitute a different sound.
 
 ## Selection, saved state and MIDI
 
-The original fifteen stable sound IDs and their catalogue order are retained.
+The first 50 stable sound IDs and their catalogue order are retained.
 New sounds append to the catalogue. Browser preferences, native preferences
 and plugin state resolve stable IDs instead of relying on grouped menu row
 positions. A missing or invalid saved sound recovers to Grand piano. An
 inconsistent browser bank filter recovers to All sounds while preserving a
 valid saved sound.
 
-The browser's **Built-in sound** selector controls its local audio. In
+The browser's **Find a sound** panel searches across banks and lets a player
+mark favorites. The **Built-in sound** selector controls its local audio. In
 **MIDI only**, the receiving DAW instrument supplies the sound and the local
 bank controls are disabled. **Built-in sound + MIDI** explains that the MIDI
 destination chooses its own patch. Choosing a local sound sends no MIDI
 Program Change or Bank Select. Existing explicit MIDI-panel program controls
 remain a separate operation.
 
-The native player preserves its selected sound independently of tuning and
-releases only the notes belonging to its active session when it changes.
-The plugin appends a sound parameter without renaming existing parameters;
-sound identity is distinct from the scale catalogue ID. Old projects without
-a sound parameter start on Grand piano. Plugin host programs select timbre
-and preserve tuning and panel state. Already sounding plugin voices retain
-the recipe they began with when the host automates another sound.
+The native Mac player organizes sounds in bank submenus. The current
+selection has a checkmark. Changing the sound preserves tuning and releases
+only the notes belonging to the active session.
+
+The plugin editor offers **All banks** and individual filters. Browsing a
+bank leaves the current sound unchanged. A host choice outside the selected
+filter restores the full list. Host programs 0–49 keep their previous order,
+and programs 50–95 select the additions. Changes apply to subsequent notes.
+Held voices keep their original sound. Selecting an instrument leaves
+tuning and performance controls unchanged.
+
+The **Instrument** parameter retains its original 50 choices. This preserves
+the values stored in automation lanes, where choice `n` uses `n / 49`. The
+appended **Expansion** parameter defaults to **Use Instrument**. It can
+select one of the 46 new sounds while preserving the underlying original
+choice. Select **Use Instrument** again to resume that choice. Project state
+stores both IDs separately from the tuning ID. Old projects without a sound
+parameter start on Grand piano.
 
 ## Actual consumers
 

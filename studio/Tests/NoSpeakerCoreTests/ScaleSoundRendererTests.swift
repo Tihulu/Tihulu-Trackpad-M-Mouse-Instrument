@@ -49,12 +49,30 @@ private func mixed(_ mixer: ScaleSoundMixer, frames: Int = 7200) -> (left: [Floa
 }
 
 @Test func scaleSoundCatalogueKeepsSavedIDsAndRecordedIdentity() throws {
-    let previous = ["grand-piano", "electric-piano", "drawbar-organ", "baglama", "oud", "kanun-sampled", "kanun",
-                    "ney", "tanbur", "kemence", "mey", "analog-lead", "warm-pad", "pulse-keys", "sub-bass"]
+    let previous = [
+        "grand-piano", "electric-piano", "drawbar-organ", "baglama", "oud", "kanun-sampled", "kanun", "ney",
+        "tanbur", "kemence", "mey", "analog-lead", "warm-pad", "pulse-keys", "sub-bass", "bright-piano",
+        "upright-piano", "reed-electric-piano", "clavinet", "harpsichord", "church-organ", "reed-organ",
+        "accordion", "nylon-guitar", "steel-guitar", "muted-guitar", "harp", "mandolin", "violin", "viola",
+        "cello", "string-ensemble", "flute", "clarinet", "oboe", "bassoon", "trumpet", "french-horn",
+        "trombone", "marimba", "vibraphone", "glockenspiel", "tubular-bell", "celesta", "finger-bass",
+        "picked-bass", "acoustic-bass", "glass-pad", "soft-lead", "saw-pad"
+    ]
     #expect(Array(ScaleSoundBank.patches.prefix(previous.count).map(\.id)) == previous)
-    #expect(ScaleSoundBank.patches.count == 50 && ScaleSoundBank.groups.count == 10)
+    #expect(ScaleSoundBank.patches.count == 96 && ScaleSoundBank.groups.count == 14)
     #expect(Set(ScaleSoundBank.patches.map(\.id)).count == ScaleSoundBank.patches.count)
     #expect(ScaleSoundBank.groups.allSatisfy { group in ScaleSoundBank.patches.contains { $0.group == group.id } })
+    let turkish = ScaleSoundBank.patches.filter { $0.group == "turkish" }
+    let turkishIDs: Set<String> = [
+        "baglama", "oud", "kanun-sampled", "kanun", "ney", "tanbur", "kemence", "mey",
+        "cura", "divan-sazi", "cumbus", "kabak-kemane", "yayli-tanbur", "kaval", "zurna", "tulum"
+    ]
+    #expect(Set(turkish.map(\.id)) == turkishIDs)
+    for language in ["tr", "en"] {
+        let labels = ScaleSoundBank.patches.map { $0.name(language: language) }
+        #expect(!labels.contains("") && Set(labels).count == ScaleSoundBank.patches.count)
+    }
+    #expect(ScaleSoundBank.patches.filter { $0.kind == .sample }.map(\.id) == ["kanun-sampled"])
     #expect(try sound("kanun-sampled").kind == .sample)
     #expect(try sound("kanun").kind == .harmonic)
     #expect(ScaleSoundBank.references(for: "kanun").count == 18)
@@ -81,7 +99,9 @@ private func mixed(_ mixer: ScaleSoundMixer, frames: Int = 7200) -> (left: [Floa
 }
 
 @Test func scaleSoundPianosAndPluckedStringsDecayWhileHeld() throws {
-    for id in ["grand-piano", "electric-piano", "baglama", "oud", "kanun", "harpsichord", "nylon-guitar", "finger-bass"] {
+    for id in ["grand-piano", "electric-piano", "baglama", "oud", "kanun", "tanbur", "harpsichord",
+               "nylon-guitar", "finger-bass", "cura", "divan-sazi", "cumbus", "felt-grand", "tack-piano",
+               "fm-keys", "pizzicato"] {
         let output = try renderSound(id, seconds: 4)
         let attack = rms(output[4800..<9600]), late = rms(output[86_400..<96_000])
         #expect(late < attack * 0.3, "Held plucked sound did not decay: \(id), \(late / attack)")
@@ -89,7 +109,8 @@ private func mixed(_ mixer: ScaleSoundMixer, frames: Int = 7200) -> (left: [Floa
 }
 
 @Test func scaleSoundOrgansWindsBowedStringsAndPadsRemainSustained() throws {
-    for id in ["drawbar-organ", "church-organ", "ney", "mey", "kemence", "flute", "clarinet", "violin", "cello", "trumpet", "warm-pad"] {
+    for id in ["drawbar-organ", "church-organ", "ney", "mey", "kemence", "flute", "clarinet", "violin", "cello",
+               "trumpet", "warm-pad", "kabak-kemane", "yayli-tanbur", "kaval", "zurna", "tulum"] {
         let output = try renderSound(id, seconds: 4)
         let settled = rms(output[24_000..<36_000]), late = rms(output[84_000..<96_000])
         #expect(late > settled * 0.5, "Sustained sound faded while held: \(id), \(late / settled)")

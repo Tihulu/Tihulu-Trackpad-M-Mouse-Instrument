@@ -207,18 +207,32 @@ private struct ScaleStudioManual: View {
 
     private var soundSelector: some View {
         let session = player.panelSession
+        let title = language == "tr" ? "Dahili ses" : "Built-in sound"
+        let selected = ScaleSoundBank.patch(id: player.soundID)?.name(language: language) ?? player.soundID
         return VStack(alignment: .leading, spacing: 4) {
-            Picker(language == "tr" ? "Dahili ses" : "Built-in sound", selection: Binding(
-                get: { player.soundID },
-                set: { _ = player.selectSound($0, owner: viewID, session: session) }
-            )) {
-                ForEach(ScaleSoundBank.groups) { group in
-                    Section(group.name(language: language)) {
-                        ForEach(ScaleSoundBank.patches.filter { $0.group == group.id }) { patch in
-                            Text(patch.name(language: language)).tag(patch.id)
+            HStack {
+                Text(title)
+                Menu {
+                    ForEach(ScaleSoundBank.groups) { group in
+                        Menu(group.name(language: language)) {
+                            ForEach(ScaleSoundBank.patches.filter { $0.group == group.id }) { patch in
+                                Button {
+                                    _ = player.selectSound(patch.id, owner: viewID, session: session)
+                                } label: {
+                                    if patch.id == player.soundID {
+                                        Label(patch.name(language: language), systemImage: "checkmark")
+                                    } else {
+                                        Text(patch.name(language: language))
+                                    }
+                                }
+                            }
                         }
                     }
+                } label: {
+                    Text(selected)
                 }
+                .accessibilityLabel(Text(title))
+                .accessibilityValue(Text(selected))
             }
             .disabled(!allowPlaying || !output.playsSound || !player.panelAvailable(for: viewID))
             if output == .midi {

@@ -141,7 +141,7 @@
         "docs/SCALE_PIANO_SOUND_BANKS.md"
       ],
       "cli": [],
-      "status": "Draft shared catalogue: 50 built-in sounds across browser, native Scale Piano and AU/VST3. Recorded Kanun plus 49 synthesized models. Native builds, hardware listening and DAW acceptance are separate gates."
+      "status": "Draft shared catalogue: 96 built-in sounds in 14 banks across browser, native Scale Piano and AU/VST3. Recorded Kanun plus 95 synthesized models, including 15 modeled Turkish sounds. Native builds, hardware listening and DAW acceptance are separate gates."
     },
     {
       "id": "haptic-mixing",

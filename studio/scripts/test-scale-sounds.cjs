@@ -68,9 +68,10 @@ async function renderCatalog(){
     const early=rms(data,.08,.23),body=rms(data,1.8,2.4),late=rms(data,6.6,7.2);
     // Measure quick damping while it is audible, and sustained voices after
     // their attack. This is measured PCM, not a reconstruction of preset fields.
-    const window=sound.id==='muted-guitar'?[.04,.18]:[.30,.65];
+    const window=['muted-guitar','funk-guitar','wood-block'].includes(sound.id)?[.04,.18]:[.30,.65];
     const cents=pitchError(data,...window);
-    records.push({id:sound.id,peak,finite,early,body,late,cents,status});buffers.set(sound.id,data);
+    records.push({id:sound.id,group:sound.group,kind:sound.kind,peak,finite,early,body,late,cents,status});
+    buffers.set(sound.id,data);
   }
   const ratio=(id,mode,start=.3,end=.65)=>{
     const data=buffers.get(id);return amplitude(data,start,end,fundamental*mode)/amplitude(data,start,end,fundamental);
@@ -84,6 +85,12 @@ async function renderCatalog(){
     glockMode:ratio('glockenspiel',2.76),glockInteger:ratio('glockenspiel',3),
     bellMode:ratio('tubular-bell',2.76),bellInteger:ratio('tubular-bell',3),
     vibraphoneMode:ratio('vibraphone',3.98,.2,.9),marimbaMode:ratio('marimba',10.05,.2,.9),
+    // Probe characteristic off-harmonic modes independently of the recipe.
+    percussion:{
+      kalimba:ratio('kalimba-bright',5.94),handpan:ratio('handpan',4.69),'steel-pan':ratio('steel-pan',5.46),
+      'music-box':ratio('music-box',5.37),'wood-block':ratio('wood-block',2.63,.04,.18),
+      'crystal-bowl':ratio('crystal-bowl',2.746),
+    },
     padAttack:rms(buffers.get('glass-pad'),.02,.08),padBody:rms(buffers.get('glass-pad'),.5,.8),
   };
   // A full keyboard span and a dense chord catch clipping, unsupported modes
@@ -161,8 +168,10 @@ async function renderLifecycle(){
   rejectResume(Error('Obsolete context resume'));const firstResumed=await firstResume;
   const latestResumeRetained=resuming.starting===secondResume;
   newResumeContext.testState='running';resolveResume();const secondResumed=await secondResume;
-  const wire=[],midi=new PianoEngine({createContext:()=>{throw Error('MIDI must not request local audio');}});
+  const wire=[];let audioRequests=0;
+  const midi=new PianoEngine({createContext:()=>{audioRequests++;throw Error('MIDI must not request local audio');}});
   midi.configure({mode:'midi',output:{id:'instrument-audit',state:'connected',send:bytes=>wire.push([...bytes])}});
+  const midiOnlyPreview={started:await midi.previewSound('zurna',72),audioRequests,traffic:wire.length};
   for(const sound of PIANO_PRESETS){midi.configure({preset:sound.id});midi.noteOn(sound.id,60.25,100);midi.noteOff(sound.id);}
   midi.panic();
   const messages={programs:wire.filter(bytes=>(bytes[0]&240)===192),banks:wire.filter(bytes=>(bytes[0]&240)===176&&[0,32].includes(bytes[1])),
@@ -174,7 +183,58 @@ async function renderLifecycle(){
   await lift;releaseEngine.noteOff('release');await releaseContext.resume();
   await panic;releaseEngine.panic();await releaseContext.resume();
   const released=(await rendering).getChannelData(0);let tail=0;for(let i=rate*1.1;i<released.length;i++)tail+=released[i]**2;
-  return {selected,replaced,canceledAudio,messages,panicTail:tail,
+  // In Both mode, isolate the preview frequency from the held key in the
+  // rendered mix. An audible held key alone must not pass as a working preview.
+  const mix=offline(.65),traffic=[],player=new PianoEngine({createContext:()=>mix});
+  player.configure({preset:'sub-bass',mode:'both',output:{id:'preview',state:'connected',send:bytes=>traffic.push([...bytes])}});
+  player.noteOn('held',57,110);
+  const held=player.held.get('held'),ownerIntact=()=>player.preset==='sub-bass'&&player.activeCount===1&&
+    player.held.size===1&&player.held.get('held')===held&&held.down&&held.member===2;
+  traffic.length=0;let ended=0;
+  const started=await player.previewSound('zurna',72.25,()=>ended++),during=ownerIntact();
+  const stop=mix.suspend(.3),mixed=mix.startRendering();
+  await stop;player.stopPreview();player.stopPreview();
+  const after=ownerIntact(),previewTraffic=traffic.splice(0);
+  await mix.resume();const data=(await mixed).getChannelData(0);
+  player.noteOff('held');
+  function tone(start,hz){
+    const n=rate/10;let re=0,im=0;
+    for(let i=0;i<n;i++){
+      const sample=data[start*rate+i]*(1-Math.cos(2*Math.PI*i/n)),phase=2*Math.PI*hz*i/rate;
+      re+=sample*Math.cos(phase);im+=sample*Math.sin(phase);
+    }
+    return 2*Math.hypot(re,im)/n;
+  }
+  const hz=440*2**((72.25-69)/12);
+  const preview={started,during,after,ended,previewTraffic,release:traffic,
+    audition:[tone(.1,hz),tone(.5,hz)],held:[tone(.1,220),tone(.5,220)]};
+  const coldPreviews=[];
+  for(const action of ['stopPreview','panic']){
+    const context=offline(.4);let resolve,requests=0,ends=0;
+    const download=new Promise(done=>{resolve=done;});
+    const engine=new PianoEngine({createContext:()=>context,loadSamples:()=>{requests++;return download;}});
+    const pending=engine.previewSound('kanun-sampled',60,()=>ends++);await tick();
+    const loading=requests===1;engine[action]();resolve(bank(context));
+    coldPreviews.push({action,loading,started:await pending,ends,live:engine.synth.live.size,audio:energy(await context.startRendering())});
+  }
+  const sampleContext=offline(.45),sampler=new PianoEngine({createContext:()=>sampleContext});
+  const recordedPreview={started:await sampler.previewSound('kanun-sampled',60.25),
+    energy:energy(await sampleContext.startRendering()),preset:sampler.preset,owners:sampler.activeCount};
+  sampler.stopPreview();
+  // The last live key must displace the audition. With all 64 keys still
+  // sounding, a new audition must be declined without displacing any of them.
+  const busy=new PianoEngine({createContext:()=>offline(.1)});
+  busy.configure({preset:'sub-bass'});
+  for(let i=0;i<63;i++)busy.noteOn('held:'+i,40+i,55);
+  const retained=()=>[...busy.held.values()].filter(key=>busy.synth.live.has(key.sound)).length;
+  let ends=0;
+  const lastSlot=await busy.previewSound('zurna',60,()=>ends++);
+  busy.noteOn('held:63',103,55);
+  const fullPreview={lastSlot,ends,afterKey:retained(),started:await busy.previewSound('zurna',60),
+    held:busy.held.size,afterAttempt:retained(),live:busy.synth.live.size};
+  busy.panic();
+  await busy.synth.ctx.startRendering();
+  return {selected,replaced,canceledAudio,messages,panicTail:tail,preview,midiOnlyPreview,coldPreviews,recordedPreview,fullPreview,
     staleStatus:{sampleStatus,resumeStatus,firstResumed,secondResumed,latestResumeRetained,startingCleared:resuming.starting===null}};
 }
 
@@ -217,8 +277,8 @@ async function renderTurkish(){
     return (await context.startRendering()).getChannelData(0);
   }
   const instruments=[];
-  for(const id of ['baglama','oud','kanun-sampled','kanun','ney','tanbur','kemence','mey']){
-    const patch=PIANO_PRESETS.find(sound=>sound.id===id),notes=[];
+  for(const patch of PIANO_PRESETS.filter(sound=>sound.group==='turkish')){
+    const id=patch.id,notes=[];
     for(const pitch of [53.17,60.25,69.25]){
       const data=await render(id,pitch),fundamental=440*2**((pitch-69)/12);
       const harmonics=Array.from({length:16},(_,i)=>amplitude(data,.3,.7,fundamental*(i+1)));
@@ -283,19 +343,35 @@ test('Scale Piano renders distinct families, tuned pitches, physical decay and s
     assert.ok(ready,'Scale Piano resource origin did not load');
     const catalog=await read('('+renderCatalog.toString()+')()');
     if(process.env.SCALE_SOUND_REPORT)fs.writeFileSync(process.env.SCALE_SOUND_REPORT,JSON.stringify({catalog},null,2)+'\n');
-    assert.equal(catalog.records.length,50);assert.equal(catalog.ranges.length,50);
+    assert.equal(catalog.records.length,96);assert.equal(catalog.ranges.length,96);
+    const legacy=['grand-piano','electric-piano','drawbar-organ','baglama','oud','kanun-sampled','kanun','ney',
+      'tanbur','kemence','mey','analog-lead','warm-pad','pulse-keys','sub-bass','bright-piano','upright-piano',
+      'reed-electric-piano','clavinet','harpsichord','church-organ','reed-organ','accordion','nylon-guitar',
+      'steel-guitar','muted-guitar','harp','mandolin','violin','viola','cello','string-ensemble','flute',
+      'clarinet','oboe','bassoon','trumpet','french-horn','trombone','marimba','vibraphone','glockenspiel',
+      'tubular-bell','celesta','finger-bass','picked-bass','acoustic-bass','glass-pad','soft-lead','saw-pad'];
+    assert.deepEqual(catalog.records.slice(0,50).map(sound=>sound.id),legacy,'preserve host program order');
+    assert.equal(new Set(catalog.records.map(sound=>sound.group)).size,14);
+    assert.deepEqual(catalog.records.filter(sound=>sound.kind==='sample').map(sound=>sound.id),['kanun-sampled']);
     for(const sound of catalog.records){
       assert.deepEqual(sound.status,[],sound.id);assert.ok(sound.finite,sound.id+' nonfinite waveform');
       assert.ok(sound.peak>.001&&sound.peak<1,sound.id+' invalid peak '+sound.peak);
       assert.ok(Math.abs(sound.cents)<12,sound.id+' tuning error '+sound.cents+' cents');
     }
     const byId=new Map(catalog.records.map(record=>[record.id,record]));
-    const plucked=['grand-piano','electric-piano','baglama','oud','kanun','tanbur','bright-piano','upright-piano','reed-electric-piano',
+    assert.equal(byId.size,96);
+    // Classify by the expected playing technique, never by the envelope under test.
+    const plucked=new Set(['grand-piano','electric-piano','baglama','oud','kanun','tanbur','bright-piano','upright-piano','reed-electric-piano',
       'clavinet','harpsichord','nylon-guitar','steel-guitar','muted-guitar','harp','mandolin','pulse-keys',
-      'marimba','vibraphone','glockenspiel','tubular-bell','celesta','finger-bass','picked-bass','acoustic-bass'];
-    for(const id of plucked){const sound=byId.get(id);assert.ok(sound.late<=sound.body*.35,id+' should decay while held: '+JSON.stringify(sound));}
-    for(const id of ['drawbar-organ','church-organ','reed-organ','ney','mey','flute','clarinet','oboe','bassoon','trumpet','french-horn','trombone','kemence']){
-      const sound=byId.get(id);assert.ok(sound.late>sound.body*.7&&sound.late<sound.body*1.4,id+' lost sustained body: '+JSON.stringify(sound));
+      'marimba','vibraphone','glockenspiel','tubular-bell','celesta','finger-bass','picked-bass','acoustic-bass',
+      'cura','divan-sazi','cumbus','felt-grand','tack-piano','fm-keys','pizzicato',
+      ...catalog.records.filter(sound=>['world-strings','electric-guitars','percussion'].includes(sound.group)).map(sound=>sound.id)]);
+    assert.equal(plucked.size,52);
+    for(const id of plucked)assert.ok(byId.has(id),id+' missing');
+    for(const sound of catalog.records){
+      if(sound.kind==='sample')assert.equal(sound.late,0,'Recorded pluck must finish');
+      else if(plucked.has(sound.id))assert.ok(sound.late<=sound.body*.35,sound.id+' should decay while held: '+JSON.stringify(sound));
+      else assert.ok(sound.late>sound.body*.7&&sound.late<sound.body*1.4,sound.id+' lost sustained body: '+JSON.stringify(sound));
     }
     const s=catalog.spectra;
     assert.ok(s.clarinetOdd>10,'Clarinet lost its odd-harmonic emphasis');
@@ -304,6 +380,7 @@ test('Scale Piano renders distinct families, tuned pitches, physical decay and s
     assert.ok(s.bassBodySixth<s.bassAttackSixth*.85,'A plucked bass must lose brightness after its attack');
     for(const name of ['celesta','glock','bell'])assert.ok(s[name+'Mode']>.10&&s[name+'Mode']>s[name+'Integer']*8,name+' must render its actual inharmonic mode');
     assert.ok(s.vibraphoneMode>.15&&s.marimbaMode>.025,'Struck bars lost their upper modes');
+    for(const [id,level] of Object.entries(s.percussion))assert.ok(level>.06,id+' lost its off-harmonic mode: '+level);
     assert.ok(s.padBody>s.padAttack*2.5,'Pad lost its gradual attack');
     for(const sound of catalog.ranges)assert.ok(sound.finite&&sound.peak<1&&sound.energy>.001,'Keyboard span / dense chord: '+JSON.stringify(sound));
     assert.deepEqual(catalog.lowRate,{finite:true,live:0});
@@ -315,15 +392,25 @@ test('Scale Piano renders distinct families, tuned pitches, physical decay and s
       assert.ok(context.cacheCurrent&&context.taskCurrent,JSON.stringify(context));
       assert.equal(context.oldLive,0);assert.equal(context.newLive,1);assert.equal(context.oldAudio,0);assert.ok(context.newAudio>1);
     }
-    assert.deepEqual(lifecycle.messages,{programs:[],banks:[],ons:50,offs:50});
+    assert.deepEqual(lifecycle.messages,{programs:[],banks:[],ons:96,offs:96});
+    assert.deepEqual(lifecycle.midiOnlyPreview,{started:false,audioRequests:0,traffic:0});
+    assert.deepEqual(lifecycle.fullPreview,{lastSlot:true,ends:1,afterKey:64,started:false,held:64,afterAttempt:64,live:64});
+    const {preview:p,recordedPreview:r}=lifecycle;
+    assert.ok(p.started&&p.during&&p.after&&p.ended===1,JSON.stringify(p));
+    assert.deepEqual(p.previewTraffic,[]);assert.deepEqual(p.release,[[0x81,57,0]]);
+    assert.ok(p.audition[0]>.001&&p.audition[1]<p.audition[0]*.01&&p.held.every(level=>level>.001),JSON.stringify(p));
+    for(const cold of lifecycle.coldPreviews)assert.deepEqual(cold,{action:cold.action,loading:true,started:false,ends:1,live:0,audio:0});
+    assert.ok(r.started&&r.energy>.01&&r.preset==='grand-piano'&&r.owners===0,JSON.stringify(r));
     const turkish=await read('('+renderTurkish.toString()+')()');
     if(process.env.SCALE_SOUND_REPORT)fs.writeFileSync(process.env.SCALE_SOUND_REPORT,JSON.stringify({catalog,lifecycle,turkish},null,2)+'\n');
-    assert.equal(turkish.instruments.length,8);assert.equal(turkish.anchors.length,36);
+    assert.equal(turkish.instruments.length,16);assert.equal(turkish.anchors.length,36);
     const turkishById=new Map(turkish.instruments.map(instrument=>[instrument.id,instrument.notes[1]]));
+    const sustained=['ney','mey','kemence','kabak-kemane','yayli-tanbur','kaval','zurna','tulum'];
+    for(const id of sustained)assert.ok(turkishById.has(id),id+' missing from Turkish instruments');
     for(const instrument of turkish.instruments)for(const note of instrument.notes){
       assert.ok(note.peak>.01&&note.peak<.2,instrument.id+' unusable level: '+JSON.stringify(note));
       assert.ok(Math.abs(note.pitchCents)<8,instrument.id+' fractional tuning: '+JSON.stringify(note));
-      if(['ney','mey','kemence'].includes(instrument.id)){
+      if(sustained.includes(instrument.id)){
         assert.ok(note.late>note.body*.9&&note.late<note.body*1.1,instrument.id+' should sustain');
         assert.ok(note.noiseFraction>.001,instrument.id+' lost breath/bow noise');
       }else if(instrument.id==='kanun-sampled')assert.equal(note.late,0,'Recorded pluck must finish');
@@ -338,10 +425,27 @@ test('Scale Piano renders distinct families, tuned pitches, physical decay and s
     assert.ok(ke.harmonics[1]>me.harmonics[1]*5,'Kemence lost its bowed even-harmonic body');
     assert.ok(ne.noiseFraction>me.noiseFraction*1.25,'Ney lost its distinct breath component');
     assert.ok(recorded.early>ka.early*.5&&recorded.early<ka.early*2,'Do not mask the recorded pluck with an arbitrary gain boost');
+    const cura=turkishById.get('cura'),divan=turkishById.get('divan-sazi'),cumbus=turkishById.get('cumbus');
+    assert.ok(cura.harmonicCentroid>divan.harmonicCentroid*1.25&&cura.body<divan.body*.5,'Cura should be brighter and shorter than Divan saz');
+    assert.ok(cumbus.highFraction>divan.highFraction*1.5&&cumbus.body>cura.body*2,'Cumbus lost its bright ringing pluck');
+    assert.ok(turkishById.get('kabak-kemane').harmonics[2]>ke.harmonics[2]*1.2,'Kabak kemane lost its prominent third harmonic');
+    assert.ok(turkishById.get('yayli-tanbur').late>ta.late*10,'Bowed and plucked tanbur envelopes collapsed');
+    assert.ok(turkishById.get('kaval').harmonics[1]>ne.harmonics[1]*2,'Kaval and Ney lost their second harmonic contrast');
+    const zurna=turkishById.get('zurna'),tulum=turkishById.get('tulum');
+    assert.ok(zurna.highFraction>tulum.highFraction*1.3&&tulum.harmonics[2]>tulum.harmonics[1]*2,'Zurna and Tulum reed spectra collapsed');
+    // Check each pair at all three fractional pitches. Normalize to F0 so a gain
+    // change alone cannot make the same instrument pass as a different model.
+    for(const [i,a] of turkish.instruments.entries())for(const b of turkish.instruments.slice(i+1)){
+      for(const [index,note] of a.notes.entries()){
+        const other=b.notes[index];
+        assert.ok(note.harmonics.slice(1,8).some((h,k)=>Math.abs(h-other.harmonics[k+1])>.05),
+          a.id+' and '+b.id+' share a rendered spectrum at '+note.pitch);
+      }
+    }
     assert.ok(turkish.latencyFrames>=0&&turkish.latencyFrames<turkish.sampleRate*.025);
     for(const anchor of turkish.anchors)assert.ok(Math.abs(anchor.bodyCents)<8,'Recorded Kanun stable-body tuning: '+JSON.stringify(anchor));
     t.diagnostic(JSON.stringify({sounds:catalog.records.length,largestPitchErrorCents:Math.max(...catalog.records.map(sound=>Math.abs(sound.cents))),
-      denseChordPeak:Math.max(...catalog.ranges.map(sound=>sound.peak)),decayingSounds:plucked.length,
+      denseChordPeak:Math.max(...catalog.ranges.map(sound=>sound.peak)),decayingSounds:plucked.size,
       grandHeldDecay:byId.get('grand-piano').late/byId.get('grand-piano').body,spectra:s,lifecycle,
       turkish:{instruments:turkish.instruments.map(instrument=>({id:instrument.id,...instrument.notes[1]})),
         calibratedAnchors:18,measuredAnchorPitches:turkish.anchors.length,

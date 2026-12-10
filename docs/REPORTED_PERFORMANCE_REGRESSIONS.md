@@ -153,3 +153,14 @@ map](SCALE_PIANO_SOUND_BANKS.md). A passing renderer measurement does not prove
 that every modeled instrument satisfies the musician's expected acoustic
 character. Keep specific listening feedback, installed Mac/DAW audition and
 physical latency acceptance open until observed.
+
+### Follow-up expansion (10 December 2026)
+
+The next candidate adds 46 modeled sounds, bringing the total to 96 across
+14 banks. The Turkish bank grows from eight to sixteen choices. New tests
+cover the expanded catalogue, including plucked and bowed Tanbur, the fast
+Cura and longer Divan sazı, and the sustained reed and wind models. Browser
+search, native bank menus and plugin filtering use stable sound IDs or
+catalogue indices. Plugin automation keeps the first 50 choices at their old
+normalized values. The expansion has a separate parameter. Mac builds,
+real DAW recall and listening still require independent evidence.
