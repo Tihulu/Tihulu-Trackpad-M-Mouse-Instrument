@@ -1156,7 +1156,9 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
     if (s?.port && !ports.includes(s.port)) {
       if (s.inputOnly) stopMusic();
       else detachMusicInput(s);
-      textIfChanged("wmInputStatus","Keyboard disconnected. Stop before choosing another input.");
+      textIfChanged("wmInputStatus",s.inputOnly
+        ? "MIDI input disconnected. Select another MIDI input and press Play selected MIDI input without browser camera."
+        : "MIDI input disconnected. The camera is still playing. Stop Webcam Music before choosing another input.");
     }
     syncCamera();
   }

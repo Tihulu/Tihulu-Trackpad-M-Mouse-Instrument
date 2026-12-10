@@ -3048,6 +3048,10 @@ test("Webcam MIDI synth can accept native hand-pose or keyboard input without ac
     api.k1.emit("midimessage",{data:[0x90,60,100]});assert.equal(api.notes.length,1);
     api.k1.state="disconnected";api.io.emit("statechange");
     assert.ok(api.notes[0].stopped);assert.ok(api.contexts[0].closed);assert.equal(a.camera.requests,0);
+    assert.match(e.wmInputStatus.textContent,/select another MIDI input/i);
+    e.wmInput.value="keys-B";e.wmInput.emit("change");e.wmInputPlay.emit("click");
+    api.k2.emit("midimessage",{data:[0x90,65,100]});assert.ok(api.notes.length > 1);
+    assert.equal(a.camera.requests,0);e.wmInputPlay.emit("click");
     assert.ok((a.socket?.frames||[]).every(f=>f.kind==="heartbeat"));assert.equal(api.messages.length,0);
   }
 });
@@ -3064,6 +3068,7 @@ test("Webcam keyboard wheel and CC1 vibrato follow their channel and leave camer
   midi(0xe1,0,0);assert.equal(second.detune.target,-200);
   midi(0xb1,121,0);assert.equal(second.detune.target,0);assert.equal(second.detune.source.gain.target,0);assert.ok(!hand.stopped);
   api.k2.state="disconnected";api.io.emit("statechange");assert.ok(lfo.stopped);assert.ok(!hand.stopped);
+  assert.match(e.wmInputStatus.textContent,/camera is still playing/i);
   e.webCameraStop.emit("click");assert.ok(hand.stopped);
 });
 
