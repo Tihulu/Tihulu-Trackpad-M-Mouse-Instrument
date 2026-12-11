@@ -1,6 +1,9 @@
 import {cameraLanguage, cameraText, putCameraText} from "./camera-language.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
 import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
 import {matchesSongSearch} from "./song-search.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
+import {songRhythm} from "./song-rhythm.mjs";
+import {drumStyleLabel} from "./drum-pattern.mjs";
+import {linkScoreClock} from "./linked-score.mjs";
 import {mountSongImport, readImportedSongs} from "./song-import.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
 import {normalizeChordSlot} from "./music.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
 import {songPage, readOrder, mountSongSets} from "./song-sets.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
@@ -38,7 +41,7 @@ export function fingerSteps(song,page,saved) {
 // Each transport has a distinct owner. Releasing it must leave any notes
 // still held by a hand or another source sounding on the shared output.
 export function setPlayback({source,pitches,beforePlay=()=>{},onSound=()=>{},rearticulate=()=>true,
-  acquireOutput,releaseSetOutput,onAuditionNotes,stopAll}) {
+  acquireOutput,releaseSetOutput,onAuditionNotes,stopAll,scoreClock,getSettings,resolveNotes}) {
   let output=null, generation=0;
   function release(continuing=false) {
     const token=++generation;
@@ -51,7 +54,7 @@ export function setPlayback({source,pitches,beforePlay=()=>{},onSound=()=>{},rea
     try { onAuditionNotes(source,[]);previous.releaseSource(source); }
     catch (problem) { void stopAll(problem.message,true); }
   }
-  async function play(step) {
+  async function prepare() {
     const token=++generation;
     try {
       beforePlay();
@@ -63,19 +66,41 @@ export function setPlayback({source,pitches,beforePlay=()=>{},onSound=()=>{},rea
         if (!ready) { release();return; }
       }
       output=acquired;
+      return true;
+    } catch (problem) {
+      if (token===generation) void stopAll(problem.message,true);
+      return false;
+    }
+  }
+  function attack(step) {
+    if(!output)return;
+    try {
       const notes=pitches(step);
       output.updateSource(source,onAuditionNotes(source,notes,output),{velocity:80,rearticulate:rearticulate()});
       onSound(step,notes);
     } catch (problem) {
-      if (token===generation) void stopAll(problem.message,true);
+      void stopAll(problem.message,true);
     }
   }
-  return {onPlay:play,onRelease:release};
+  if(!scoreClock)return {async onPlay(step){if(await prepare())attack(step);},onRelease:release};
+  // Acquire and unlock once, before the first beat. A score replaces its
+  // owned pitches synchronously on the same wake as the arp, bass and kit.
+  // The clock cancels on Stop even when there hasn't been a first attack.
+  const timer=scoreClock(prepare);
+  let pending=false;
+  const adapter={
+    play(next,stop){pending=true;timer.play(next,stop);},
+    cancel(){
+      if(!pending)return;
+      pending=false;timer.cancel();release();
+    },
+  };
+  return {scoreClock:linkScoreClock(adapter,getSettings,resolveNotes),onPlay:attack,onRelease(){}};
 }
 
 // The five editable finger slots belong to the displayed set. Keep just the
 // changed voicings, and never apply them to a different chord after a reorder.
-export function mountFingerSets(element,{song,saved,read,apply,bpm,labels,...playback}) {
+export function mountFingerSets(element,{song,saved,read,apply,bpm,labels,slotPitches,...playback}) {
   const edits=savedEdits(saved);
   let page=Number.isSafeInteger(saved?.page) && saved.page>=0 ? saved.page : 0;
   let baseline=handBank(songPage(song,5,page,"hand",handLayout(saved)));
@@ -87,7 +112,13 @@ export function mountFingerSets(element,{song,saved,read,apply,bpm,labels,...pla
       else edits.set(id,current);
     });
   }
-  const voice=setPlayback({...playback,source:"song:sets"});
+  const voice=setPlayback({...playback,source:"song:sets",
+    beforePlay(){playback.beforePlay?.();remember();},
+    resolveNotes({chord,index}){
+      const base=handBank([chord])[0],finger=index%5;
+      const edit=edits.get(editKey(Math.floor(index/5),finger,base));
+      return edit ? slotPitches(edit,finger) : base.notes.map(note=>note.midi+note.cents/100);
+    }});
   element.hidden=false;
   const control=mountSongSets(element,{song,size:5,scope:"hand",page,...handLayout(saved),language:()=>cameraLanguage,bpm,labels,
     onPage(chords,next) {
@@ -191,6 +222,7 @@ export function mountCameraPresets({ui,capture,apply,locked}) {
     ui.presetDescription.textContent=!item ? (mine ? cameraText("Your named song and instrument setups will appear here.") : "")
       : mine ? cameraText(item.setup.kind==="repertoire" ? cameraText("Saved repertoire bank and performance settings.") : item.setup.kind==="song" ? "Score performance with your tuning and accompaniment banks." : "Saved instrument and chord assignments.")
       : [studioScales[item.scaleId]?.label,item.root,item.meter,songTempoLabel(item,cameraLanguage),
+        drumStyleLabel(songRhythm(item)?.style,cameraLanguage),
         item.description?.[cameraLanguage] || item.description?.en].filter(Boolean).join(" · ");
     const chords=item?.chords ? initialFingerBank(item) : item?.setup?.assignments || [];
     ui.presetVoices.replaceChildren(...chords.map((chord,index)=>{

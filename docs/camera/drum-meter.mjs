@@ -8,6 +8,7 @@ const signature = meter => meter.numerator + '/' + meter.denominator;
 // strokes. Longer groups contain ordinary quarter pulses plus their remainder.
 // The style's pickup always falls on the last sixteenth of its pulse.
 function grooveBeats(groove,meter) {
+  if(groove.figure)return groove.figure(meter);
   if(isCommonTime(meter))return groove.beats;
   const result=groove.beats.map(()=>new Set());
   const starts=groupSteps(meter), length=barSteps(meter);
@@ -35,9 +36,47 @@ function grooveBeats(groove,meter) {
   return result.map(row=>[...row]);
 }
 
+// Original practice patterns use the selected grouping, including its long
+// and short pulses. The last pickup always belongs to the current bar.
+function groupedFigure(kind) {
+  return meter=>{
+    const starts=groupSteps(meter), length=barSteps(meter), hits=[[],[],[],[]];
+    const mark=(lane,at)=>hits[lane].push(at);
+    for(const [i,at] of starts.entries()){
+      const end=starts[i+1]??length;
+      if(kind==='waltz'){
+        mark(i%3===0?0:1,at);
+        mark(2,at);
+        if(i%3===2 && end-at>=4)mark(3,end-2);
+      }else if(kind==='compound'){
+        mark(i%2===0?0:1,at);
+        for(let t=at;t<end;t+=2)mark(2,t);
+        if(i===starts.length-1 && end-at>=4)mark(3,end-2);
+      }else{
+        // Bass and rim articulate the beginning of a group. In a five
+        // beat jazz bar both 3+2 and 2+3 get a ride pickup before the split.
+        const jazz=kind==='oddJazz';
+        mark(jazz || i%2===0?0:1,at);
+        for(let t=at;t<end;t+=jazz?4:2)mark(2,t);
+        if(end-at>=4){
+          if(jazz)mark(1,end-4);
+          mark(3,end-2);
+        }
+      }
+    }
+    return hits;
+  };
+}
+
 // Hand has its own voice catalog. Pocket and Gamepad share a larger catalog,
 // where two distinct local hits can share a single GM fallback.
 export function drumPatternTools({lanes,grooves,voices,sharedMidi=false}) {
+  grooves={...grooves,
+    aksak:{name:['Grouped percussion','Aksak vurmalılar'],voices:['lowTom','rim','hat','highTom'],figure:groupedFigure('aksak')},
+    waltz:{name:['Waltz','Vals'],voices:['kick','rim','hat','ride'],figure:groupedFigure('waltz')},
+    compound:{name:['Compound ballad','Bileşik balad'],voices:['kick','snare','hat','openHat'],figure:groupedFigure('compound')},
+    oddJazz:{name:['Jazz in groups','Gruplu caz'],voices:['kick','snare','ride','hat'],figure:groupedFigure('oddJazz')},
+  };
   const validStyle=id=>typeof id==='string' && Object.hasOwn(grooves,id);
   const validVoice=id=>typeof id==='string' && Object.hasOwn(voices,id);
   function patternData(raw,groove,meter,beats=grooveBeats(groove,meter)){
@@ -258,5 +297,6 @@ export function drumPatternTools({lanes,grooves,voices,sharedMidi=false}) {
     };
   }
 
-  return {normalizeDrumPattern,withMeter,chooseDrumStyle,drumsAtStep,mountDrumPattern,normalizeParts,mountPartControls};
+  const drumStyleLabel=(id,lang='en')=>validStyle(id)?grooves[id].name[lang==='tr'?1:0]:'';
+  return {normalizeDrumPattern,withMeter,chooseDrumStyle,drumStyleLabel,drumsAtStep,mountDrumPattern,normalizeParts,mountPartControls};
 }

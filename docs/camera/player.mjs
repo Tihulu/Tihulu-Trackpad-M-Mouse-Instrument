@@ -2,6 +2,7 @@ import {createMidiPanel,mountMidiPanel} from './midi-panel.99b13c45041cd18f1176a
 import {normalizeNoteRange,noteInRange} from './note-range.99b13c45041cd18f1176ae1427871b983fe142b2.js';
 import {profilesFromHost,selectInstrumentProfile} from './instrument-profiles.99b13c45041cd18f1176ae1427871b983fe142b2.js';
 import {mountCameraAccompaniment} from './camera-accompaniment.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
+import {songRhythm} from './song-rhythm.mjs';
 import {performanceTimers} from './performance-timers.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
 import {cameraLanguage, mountCameraLanguage, translateControls, putCameraText} from "./camera-language.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
 import {loadPlayerTracker} from "./standalone-tracker.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
@@ -521,7 +522,8 @@ function syncHandSets() {
       scope:"hand",language:()=>cameraLanguage,bpm:()=>cameraAccompaniment?.snapshot().bpm ?? 110,
       pads:customPads,
       ...setPlayback({source:"custom:sets",pitches:chord=>chord.notes,rearticulate:()=>!ui.legato.checked,
-        acquireOutput:acquireSongOutput,releaseSetOutput,stopAll,
+        getSettings:cameraAccompaniment.linkedSettings,
+        acquireOutput:acquireSongOutput,releaseSetOutput,stopAll,scoreClock:cameraAccompaniment.scoreClock,
         onAuditionNotes:(source,notes,out)=>cameraAccompaniment.harmony(source,notes,notes,out,!notes.length),
         onSound(chord,notes) {
           // A saved chord may no longer match its original finger assignment.
@@ -561,14 +563,20 @@ function loadFingerSets(saved,song=saved?.id && findRepertoireSong(saved.id)) {
   }
   const fingers=()=>getGestureLegend(guideOptions()).fingers;
   fingerSets=mountFingerSets(ui.fingerSongSets,{song,saved,read:selectedChordSlots,
+    getSettings:cameraAccompaniment.linkedSettings,
+    slotPitches(definition,index){
+      const options=guideOptions();
+      options.chordSlots[index]=definition;
+      return getGestureLegend(options).fingers[index].pitches;
+    },
     labels:()=>fingers().map(slot=>slot.label),pitches:index=>fingers()[index].pitches,
     apply(bank) {
       chordEditError="";factoryRegisters.fill(0);setFingerBank(bank);
       refreshForm();saveFingerBank();
     },
     bpm:()=>cameraAccompaniment?.snapshot().bpm ?? song.bpm,
-    acquireOutput:acquireSongOutput,releaseSetOutput,stopAll,
-    onAuditionNotes:(source,notes,out)=>cameraAccompaniment.harmony(source,notes,notes,out),
+    acquireOutput:acquireSongOutput,releaseSetOutput,stopAll,scoreClock:cameraAccompaniment.scoreClock,
+    onAuditionNotes:(source,notes,out)=>cameraAccompaniment.harmony(source,notes,notes,out,!notes.length),
     onSound(index) {
       [...ui.fingerLegend.children].forEach((el,i)=>el.classList.toggle("setPlaying",i===index));
     }});
@@ -1520,8 +1528,6 @@ function pauseHiddenCamera() {
 }
 window.addEventListener("tihulu-camera-pause", pauseHiddenCamera);
 document.addEventListener("freeze",()=>void stopAll("Page suspended. Start again when ready."));
-changeSettings();
-restoreFingerBank();
 async function loadTuningLink() {
   if (!location.hash.startsWith("#tihuluTuning=")) return;
   const fragment=location.hash,sequence=++importSequence;
@@ -1538,8 +1544,6 @@ async function loadTuningLink() {
     putCameraText(ui.importStatus,"Could not load the keyboard tuning. " + error.message);
   }
 }
-window.addEventListener("hashchange", loadTuningLink);
-loadTuningLink();
 
 async function releaseSetOutput() {
   if (!songRun?.forSets || session || closing || cameraAccompaniment?.active) return;
@@ -1580,7 +1584,15 @@ cameraAccompaniment=mountCameraAccompaniment({element:ui.cameraAccompaniment,acq
   legato:ui.legato,onLegato:enabled=>session?.mapper.setLegato(enabled),
   releaseIdle:()=>{if(!session && !songWorkspace?.active && songRun)return stopAll();},
   onError:message=>stopAll(message,true)});
-songWorkspace=createSongWorkspace({onAuditionNotes:(source,pitches,out)=>cameraAccompaniment.harmony(source,pitches,pitches,out),element:ui.songPanel,acquireOutput:acquireSongOutput,stopAll,startCamera:start,
+changeSettings();
+restoreFingerBank();
+window.addEventListener("hashchange", loadTuningLink);
+loadTuningLink();
+songWorkspace=createSongWorkspace({
+  onAuditionNotes:(source,pitches,out)=>cameraAccompaniment.harmony(source,pitches,pitches,out,
+    !pitches.length && (source==="song:sets" || source==="song:practice")),
+  scoreClock:cameraAccompaniment.scoreClock,onTempo:cameraAccompaniment.setTempo,getSettings:cameraAccompaniment.linkedSettings,
+  element:ui.songPanel,acquireOutput:acquireSongOutput,stopAll,startCamera:start,
   releaseSetOutput,
   findPiece:findRepertoireSong,
   canStartCamera:()=>!ui.start.disabled,
@@ -1678,14 +1690,16 @@ function validatedInstrumentSetup(raw) {
   return {...raw,assignments:raw.assignments.map(normalizeChordSlot),synth:normalizeSynthSettings(raw.synth)};
 }
 
-function applyFactoryTempo(bpm) {
-  cameraAccompaniment.setTempo(bpm);
-  window.dispatchEvent(new CustomEvent("tihulu-song-tempo",{detail:{bpm}}));
+function applyFactoryRhythm(item) {
+  const rhythm=songRhythm(item);
+  if(!rhythm)return;
+  cameraAccompaniment.setRhythm(rhythm);
+  window.dispatchEvent(new CustomEvent("tihulu-song-tempo",{detail:rhythm}));
 }
 
 async function performFactoryPiece(item) {
   await songWorkspace.openPiece(item);
-  applyFactoryTempo(item.bpm);
+  applyFactoryRhythm(item);
 }
 
 async function loadPerformancePreset(request) {
@@ -1730,7 +1744,7 @@ async function loadPerformancePreset(request) {
   cameraAccompaniment.restore(setup.liveAccompaniment);
   loadFingerSets(setup.handSets,request.kind==="factory" ? request.item : undefined);
   changeSettings({target:ui.layout});showTuning();
-  if (request.kind==="factory") applyFactoryTempo(request.item.bpm);
+  if (request.kind==="factory") applyFactoryRhythm(request.item);
 }
 
 mountCameraLanguage(ui.cameraLanguage);

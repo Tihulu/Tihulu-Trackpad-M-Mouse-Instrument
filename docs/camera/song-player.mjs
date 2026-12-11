@@ -84,7 +84,7 @@ function eventIndex(events) {
 
 /** Deterministic score transport. Source changes are atomic; no future MIDI
  * messages or browser-time note-offs survive pause, seek or a suspended tab. */
-export function createSongTransport({song:input,output,onState,onError,onBeat,clock,scheduler=performanceTimers,
+export function createSongTransport({song:input,output,onState,onError,onBeat,clock,scoreClock,onHarmony,scheduler=performanceTimers,
   sourcePrefix="song",metronomeFactory=()=>createDrumSynth(),documentObject=globalThis.document,
   windowObject=globalThis.window}={}) {
   const song=normalizeSong(input);
@@ -92,6 +92,8 @@ export function createSongTransport({song:input,output,onState,onError,onBeat,cl
   if (!/^[a-zA-Z0-9][a-zA-Z0-9:_.-]{0,40}$/.test(sourcePrefix)) throw Error("Choose a song source identifier.");
   const names={melody:sourcePrefix+":melody",accompaniment:sourcePrefix+":accompaniment"};
   const melodyIndex=eventIndex(song.melody),accompanimentIndex=eventIndex(song.accompaniment);
+  const score=scoreClock?.(()=>true);
+  let anchorPulse=null;
   const now=clock ?? (()=>output.audioClock ?? performance.now()/1000);
   let options={tempo:song.tempo,playMelody:true,playAccompaniment:true,metronome:false,loop:null,legato:true,pattern:song.meter.pattern};
   let playing=false,pending=false,disposed=false,ended=false,reason="ready",timer=null,request=0;
@@ -99,7 +101,12 @@ export function createSongTransport({song:input,output,onState,onError,onBeat,cl
   let active={melody:new Set(),accompaniment:new Set()},signature="",waitingNotes=0,metronome=null,epoch=output.panicEpoch ?? 0;
 
   function assertOpen(){if(disposed)throw Error("This song transport is closed.");}
-  function rawPosition(at=now()) {return playing ? anchorTick+Math.max(0,at-anchorTime)*options.tempo/60*song.ticksPerQuarter : tick;}
+  function rawPosition(at=now()) {
+    if(!playing)return tick;
+    if(score)return anchorPulse===null ? tick :
+      anchorTick+Math.max(0,score.positionTicks-anchorPulse)*song.ticksPerQuarter/4;
+    return anchorTick+Math.max(0,at-anchorTime)*options.tempo/60*song.ticksPerQuarter;
+  }
   function position(at=now()) {
     const value=rawPosition(at);
     if (options.loop && value>=options.loop.endTick) {
@@ -138,9 +145,13 @@ export function createSongTransport({song:input,output,onState,onError,onBeat,cl
   }
   function releaseOwned() {
     active={melody:new Set(),accompaniment:new Set()};signature="";waitingNotes=0;
+    onHarmony?.([]);
     output.updateSources({[names.melody]:null,[names.accompaniment]:null});
   }
-  function stopTimer() {if(timer!==null)scheduler.clearInterval(timer);timer=null;}
+  function stopTimer() {
+    score?.cancel();anchorPulse=null;
+    if(timer!==null)scheduler.clearInterval(timer);timer=null;
+  }
   function pause(why="paused") {
     if (disposed) return;
     tick=position().tick;playing=false;pending=false;request++;reason=why;stopTimer();closeMetronome();
@@ -181,14 +192,14 @@ export function createSongTransport({song:input,output,onState,onError,onBeat,cl
       if (absolute>lastBeatTick) {lastBeatTick=absolute;onBeat?.({...beat,tick:absolute,bar:bar+1});}
     }
   }
-  function pump() {
+  function pump(scheduled) {
     if (!playing || disposed) return;
     try {
       if ((output.panicEpoch ?? 0)!==epoch) {pause("panic");return;}
       if (output.audioState && output.audioState!=="running") {pause("audio-paused");return;}
-      const at=now(),current=position(at);
+      const at=now(),current=scheduled ?? position(at);
       tick=current.tick;cycle=current.cycle;
-      if (!options.loop && rawPosition(at)>=song.lengthTicks) {
+      if (!options.loop && tick>=song.lengthTicks) {
         tick=song.lengthTicks;playing=false;ended=true;reason="ended";stopTimer();closeMetronome();releaseOwned();notify(true);return;
       }
       if (cycle!==lastCycle) {
@@ -197,13 +208,49 @@ export function createSongTransport({song:input,output,onState,onError,onBeat,cl
       const melody=melodyIndex.active(tick),accompaniment=accompanimentIndex.active(tick);
       const nextSignature=JSON.stringify([options.playMelody?melody.map(event=>event.id):[],options.playAccompaniment?accompaniment.map(event=>event.id):[]]);
       if (signature!==nextSignature) {
+        let backing=options.playAccompaniment?lane(accompaniment,"accompaniment"):null;
+        if(onHarmony && backing && !onHarmony(backing.pitches.map(({pitch})=>pitch)).length)backing=null;
         waitingNotes=output.updateSources({[names.melody]:options.playMelody?lane(melody,"melody"):null,
-          [names.accompaniment]:options.playAccompaniment?lane(accompaniment,"accompaniment"):null}) ?? 0;
+          [names.accompaniment]:backing}) ?? 0;
         active={melody:new Set(melody.map(event=>event.id)),accompaniment:new Set(accompaniment.map(event=>event.id))};
         signature=nextSignature;notify(true);
       }
       beatAt(tick);notify();
     } catch (error) {fail(error);}
+  }
+  // Schedule every exact note boundary, including grace notes, rests and
+  // asymmetric phrases. The UI and the metronome share these musical wakes.
+  // A late callback advances this cursor without emitting expired events.
+  function scheduleScore() {
+    anchorPulse=null;
+    const boundaries=[...new Set([...song.melody,...song.accompaniment]
+      .flatMap(event=>[event.tick,event.tick+event.duration]))].sort((a,b)=>a-b);
+    const unit=song.ticksPerQuarter/4;
+    let cursor=tick,turn=0,index=0;
+    score.play(()=>{
+      const end=options.loop?.endTick ?? song.lengthTicks;
+      if(cursor>=end){
+        if(!options.loop)return null;
+        cursor=options.loop.startTick;turn++;index=0;
+      }
+      const pos=cursor,at=turn;
+      while(index<boundaries.length && boundaries[index]<=pos)index++;
+      cursor=Math.min(end,boundaries[index]??end,(Math.floor(pos/unit)+1)*unit);
+      if(options.metronome){
+        const bar=Math.floor(pos/song.meter.barTicks)*song.meter.barTicks;
+        const beat=options.pattern.find(value=>bar+value.tick>pos);
+        if(beat)cursor=Math.min(cursor,bar+beat.tick);
+      }
+      return {beats:(cursor-pos)/song.ticksPerQuarter,play(){
+        anchorTick=pos;anchorPulse=score.positionTicks;
+        pump({tick:pos,cycle:at});
+      }};
+    },()=>{
+      if(playing){
+        if(!options.loop && cursor>=song.lengthTicks)pump({tick:song.lengthTicks,cycle:turn});
+        else pause("stopped");
+      }
+    });
   }
   function begin() {
     if (tick>=song.lengthTicks)tick=options.loop?.startTick ?? 0;
@@ -211,8 +258,12 @@ export function createSongTransport({song:input,output,onState,onError,onBeat,cl
     anchorTick=tick;anchorTime=now();cycle=0;lastCycle=0;lastBeatTick=tick-1e-7;lastAudibleBeatTick=tick-1e-7;
     playing=true;pending=false;ended=false;reason="playing";epoch=output.panicEpoch ?? 0;lastNotify=-Infinity;
     active={melody:new Set(),accompaniment:new Set()};signature="";
-    prepareMetronome();pump();
-    if (playing && timer===null) {timer=scheduler.setInterval(pump,10);timer?.unref?.();}
+    prepareMetronome();
+    if(score)scheduleScore();
+    else {
+      pump();
+      if (playing && timer===null) {timer=scheduler.setInterval(pump,10);timer?.unref?.();}
+    }
     notify(true);return playing;
   }
   function start() {
@@ -233,8 +284,9 @@ export function createSongTransport({song:input,output,onState,onError,onBeat,cl
     assertOpen();finite(value,0,song.lengthTicks,"seek position");
     const wasPlaying=playing;tick=options.loop ? Math.min(options.loop.endTick,Math.max(options.loop.startTick,value)) : value;
     anchorTick=tick;anchorTime=now();lastCycle=0;lastBeatTick=tick-1e-7;lastAudibleBeatTick=tick-1e-7;ended=false;
+    if(score)stopTimer();
     releaseOwned();
-    if (wasPlaying) pump();else notify(true);
+    if (wasPlaying) {if(score)scheduleScore();else pump();}else notify(true);
     return snapshot();
   }
   function configure(patch) {
@@ -254,9 +306,15 @@ export function createSongTransport({song:input,output,onState,onError,onBeat,cl
     anchorTime=now();options=next;
     if(options.loop && (tick<options.loop.startTick || tick>=options.loop.endTick))tick=options.loop.startTick;
     anchorTick=tick;lastCycle=0;signature="";
+    if(score && anchorPulse!==null)anchorPulse=score.positionTicks;
     if(tick!==previousTick || patternChanged){lastBeatTick=tick-1e-7;lastAudibleBeatTick=tick-1e-7;}
     if(!options.metronome)closeMetronome();else if(playing)prepareMetronome();
-    if(playing)pump();notify(true);return snapshot();
+    if(playing){
+      if(score && (tick!==previousTick || patternChanged || Object.hasOwn(patch,"loop"))){
+        stopTimer();scheduleScore();
+      }else if(!score)pump();
+    }
+    notify(true);return snapshot();
   }
   function stop() {
     assertOpen();pause("stopped");tick=options.loop?.startTick ?? 0;anchorTick=tick;ended=false;notify(true);return snapshot();

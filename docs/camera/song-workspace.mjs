@@ -2,6 +2,8 @@ import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camer
 import {SONG_REPERTOIRE,songTempoLabel} from "./song-repertoire.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
 import {studioScales} from "./scale-catalog.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
 import {createSongTransport} from "./song-player.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
+import {songRhythm} from "./song-rhythm.mjs";
+import {drumStyleLabel} from "./drum-pattern.mjs";
 import {initialFingerBank,fingerSteps,mountFingerSets} from "./camera-presets.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
 import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
 import {createSongDraft,normalizeSongDraft,compileSong,compileRepertoireBank,songID,songStyles,songTunings,songMeters,songNotes,
@@ -23,10 +25,12 @@ function minutes(seconds) {
 // its own duration, leaving the extra wraparound slots for manual playing.
 function compileSet(item,assignments,tempo,steps) {
   const practicePhrase=steps.map(([,beats],index)=>[index+1,Math.round(beats*96)/96]);
-  return compileRepertoireBank({...item,practicePhrase},assignments,tempo);
+  const grid=songRhythm(item)?.meter;
+  const meter=grid ? grid.numerator+"/"+grid.denominator : item.meter;
+  return compileRepertoireBank({...item,meter,practicePhrase},assignments,tempo);
 }
 
-export function createSongWorkspace({element,acquireOutput,releaseSetOutput,stopAll,startCamera,onConfiguration,onBank,onActive,isBusy,
+export function createSongWorkspace({element,acquireOutput,releaseSetOutput,stopAll,startCamera,onConfiguration,onBank,onActive,isBusy,scoreClock,onTempo,getSettings,
   findPiece=id=>SONG_REPERTOIRE.find(item=>item.id===id),
   onAuditionNotes=(source,notes)=>notes,onPiece=()=>{},canStartCamera=()=>true,hasReleaseDebt=()=>false}) {
   const ui = Object.fromEntries([...element.querySelectorAll("[id]")].map(node => [node.id,node]));
@@ -398,7 +402,10 @@ export function createSongWorkspace({element,acquireOutput,releaseSetOutput,stop
       const acquired=await acquireOutput();
       if (token!==generation || !active) return;
       output=acquired;
-      if (!transport) transport=createSongTransport({song,output,onState:renderState,onError:problem => {
+      onTempo?.(song.tempo);
+      if (!transport) transport=createSongTransport({song,output,scoreClock,
+        onHarmony:notes=>onAuditionNotes("song:practice",notes,output),
+        onState:renderState,onError:problem => {
         putCameraText(ui.songStatus,problem?.message || String(problem));
         void stopAll("Song playback stopped. Check the output.",true);
       }});
@@ -447,7 +454,7 @@ export function createSongWorkspace({element,acquireOutput,releaseSetOutput,stop
     const value=Number(ui.songTempo.value);
     if (!Number.isFinite(value) || value<30 || value>240) { ui.songTempo.value=String(song.tempo); return; }
     if (isScore()) draft.tempo=value;
-    song.tempo=value; transport?.configure({tempo:value});
+    song.tempo=value; onTempo?.(value); transport?.configure({tempo:value});
     renderState(transport?.snapshot || {tick:position,playing:false});
   });
   ui.songLoop.addEventListener("change",()=>{
@@ -497,7 +504,8 @@ export function createSongWorkspace({element,acquireOutput,releaseSetOutput,stop
     const details=score ? cameraText("Nihavend · Curcuna 10/8 · Rast G · Neva D")
       : [cameraText(piece.country || piece.tradition),cameraText(studioScales[piece.scaleId].label),piece.meter,
         cameraText("Practice phrase")].filter(Boolean).join(" · ");
-    ui.songPieceDetails.textContent=details+" · "+songTempoLabel(piece,cameraLanguage);
+    ui.songPieceDetails.textContent=[details,songTempoLabel(piece,cameraLanguage),
+      drumStyleLabel(songRhythm(piece)?.style,cameraLanguage)].filter(Boolean).join(" · ");
     ui.stageTips.hidden=score;
     ui.stageTips.textContent=score ? "" : piece.description[cameraLanguage] || piece.description.en;
     const source=score ? {url:"./SONG_DATA_LICENSE.md",label:"Score & credits"} : piece.source;
@@ -533,9 +541,9 @@ export function createSongWorkspace({element,acquireOutput,releaseSetOutput,stop
     sets?.destroy();sets=null;
     if (isScore()) return;
     sets=mountFingerSets(ui.stageSongSets,{song:piece,saved:setup?.handSets,
-      acquireOutput,releaseSetOutput,onAuditionNotes,stopAll,bpm:()=>song.tempo,
+      acquireOutput,releaseSetOutput,onAuditionNotes,stopAll,scoreClock,getSettings,slotPitches:songChordPitches,bpm:()=>song.tempo,
       read:()=>song.banks.main,labels:()=>song.banks.main.map(chord=>chord.name),
-      pitches:index=>songChordPitches(song.banks.main[index]),beforePlay:stopPractice,
+      pitches:index=>songChordPitches(song.banks.main[index]),beforePlay(){stopPractice();onTempo?.(song.tempo);},
       apply(bank) {
         stopPractice();
         song=compileSet(piece,bank,song.tempo,sets.steps);

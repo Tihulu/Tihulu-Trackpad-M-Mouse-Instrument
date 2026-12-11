@@ -1,8 +1,9 @@
 import {cameraLanguage} from './camera-language.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
 import {Sequencer,SEQUENCE_PATTERNS,transitionSettings} from './accompaniment-clock.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
 import {mountMeter} from './meter-editor.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
-import {normalizeMeter,isCommonTime,groupSteps} from './meter.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
-import {drumsAtStep,normalizeParts,mountPartControls,withMeter} from './drum-pattern.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
+import {normalizeMeter,isCommonTime,groupSteps,validSignature,validGroups} from './meter.mjs';
+import {syncLinkedScore} from './linked-score.mjs';
+import {drumsAtStep,normalizeParts,mountPartControls,withMeter,chooseDrumStyle} from './drum-pattern.mjs';
 import {drumBanks,drumVoices,resolveDrumHit,populateDrumBanks} from './drums.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
 import {performanceTimers} from './performance-timers.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
 
@@ -30,7 +31,9 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
   if (legato && typeof saved?.retriggerCommon!=='boolean') timing={...timing,retriggerCommon:!legato.checked};
   let grooveMetronome=saved?.grooveMetronome===true;
   let kit=validatedKit(saved?.kit);
-  let output=null, starting=false, generation=0, editor=null;
+  let output=null, starting=false, generation=0, editor=null, meterEditor=null;
+  let scoreOutput=false;
+  const scores=new Set();
   const held=new Map();
   const get = id => element.querySelector('#'+id);
   const fields=get('accompanimentFields'), start=get('accompanimentStart'), stop=get('accompanimentStop'), speed=get('accompanimentBpm');
@@ -64,13 +67,13 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
       editor?.step(step);
     },
   });
-  clock.setMeter(meter);
+  clock.setMeter(meter);clock.setBpm(bpm);
   // Chord tones determine the pitched parts; any played note can trigger the drums.
   const playingSources=new Set();
   let locked=false, manuallyStopped=false, chordGate=false, noteGate=false;
   function drumGate(){
     const d=settings.drums;
-    return d.enabled && (d.trigger==='continuous' || playingSources.size>0 || chordGate || noteGate || (d.latch && locked));
+    return Boolean(output) && d.enabled && (d.trigger==='continuous' || playingSources.size>0 || chordGate || noteGate || (d.latch && locked));
   }
   function publishChord(immediate=false){
     const chord=[...held.values()].at(-1)||[];
@@ -101,23 +104,80 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
     const previous=held.get(source)||[];
     const changed=previous.length!==notes.length || previous.some((n,i)=>n!==notes[i]);
     if(changed) {held.delete(source);if(notes.length)held.set(source,[...notes]);}
-    if(!output && !starting && liveOutput && allNotes.length && settings.drums.enabled && settings.drums.trigger==='notes' && !manuallyStopped){
+    const scheduled=clock.inputTick!=null;
+    if(!output && !starting && liveOutput && allNotes.length && !manuallyStopped &&
+        ((scheduled && partsEnabled()) || (settings.drums.enabled && settings.drums.trigger==='notes'))){
+      scoreOutput=scheduled;
       output=liveOutput;configure();clock.start();status();
     } else if(immediate || changed || wasPlaying!==playingSources.has(source)) {
-      publishChord(immediate);if(output)status();
+      publishChord(immediate || scheduled);if(output)status();
     }
     return output && !settings.dry ? [] : notes;
   }
   function configure(){
     clock.setMeter(meter);clock.setBpm(bpm);
     for(const [lane,part,key] of [[0,'synth','arp'],[1,'bass','bass']])
-      clock.configure(lane,{part,pattern:settings[key],enabled:settings[key]!=='off',source:0,follow:true});
+      clock.configure(lane,{part,pattern:settings[key],enabled:Boolean(output) && settings[key]!=='off',source:0,follow:true});
     publishChord(true);
   }
   function snapshot(){return {...normalizeParts(settings,SEQUENCE_PATTERNS),bpm,meter,grooveMetronome,kit,...timing};}
-  function save(){try{localStorage.setItem(preference,JSON.stringify(snapshot()));}catch{}}
+  function linkedSettings(){
+    const state=snapshot();
+    if(manuallyStopped){
+      state.arp=state.bass='off';state.drums.enabled=false;state.dry=true;
+    }
+    return state;
+  }
+  function save(){
+    try{localStorage.setItem(preference,JSON.stringify(snapshot()));}catch{}
+    syncLinkedScore();
+  }
   function setTempo(value){
     bpm=tempo(value);speed.value=String(bpm);clock.setBpm(bpm);save();
+  }
+  function setRhythm({meter:next,style,bpm:speed}){
+    if(validSignature(next?.numerator,next?.denominator) && validGroups(next.groups,next.numerator)){
+      meter=normalizeMeter(next);
+      settings.drums=withMeter(settings.drums,meter);
+      meterEditor?.set(meter,cameraLanguage);
+      clock.setMeter(meter);
+    }
+    if(style)settings.drums=chooseDrumStyle(settings.drums,style);
+    editor?.set(settings.drums,cameraLanguage);
+    if(Number.isFinite(speed))setTempo(speed);
+    else save();
+  }
+  window.addEventListener('tihulu-session-meter',({detail})=>{
+    if(detail?.meter)setRhythm({meter:detail.meter});
+  });
+  // A score borrows this sequencer even when every follower is switched
+  // off. Calling Play does not require starting the live camera first.
+  function scoreClock(prepare){
+    const ready=ok=>{
+      if(!ok || !scores.has(timer))return false;
+      clock.start();
+      return true;
+    };
+    const timer=clock.scoreClock(()=>{
+      const ok=prepare();
+      return ok?.then ? ok.then(ready) : ready(ok);
+    });
+    return {
+      get positionTicks(){return clock.inputTick ?? clock.positionTicks;},
+      play(next,stop){
+        scores.add(timer);
+        timer.play(next,stop);
+      },
+      cancel(){
+        timer.cancel();
+        if(!scores.delete(timer))return;
+        // A page change can replace the score in this same turn.
+        queueMicrotask(()=>{
+          if(scores.size || !clock.running)return;
+          if(!output || (scoreOutput && !playingSources.size && !locked))deliver(()=>release());
+        });
+      },
+    };
   }
   function status(){
     start.disabled=Boolean(output || starting || !partsEnabled());
@@ -156,8 +216,8 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
     get('accompanimentToleranceLabel').textContent=say('Tolerance (ms)','Tolerans (ms)');
     get('accompanimentRetriggerLabel').textContent=say('Re-strike common notes','Ortak notaları yeniden çal');
     get('accompanimentTimingHelp').textContent=say(
-      'Keep the rhythm through small gaps. Re-striking shared chord notes turns off legato.',
-      'Kısa aralarda ritim sürer. Ortak notaları yeniden çalmayı seçersen legato kapanır.');
+      'Computer Sequencer runs songs, sets, arp, bass and drums on one local clock. Use Smooth changes for short gaps. Re-striking notes turns off legato.',
+      'Computer Sequencer şarkı, set, arpej, bas ve davulu bu cihazda aynı tempoda çalar. Yumuşak geçiş kısa araları düzeltir. Ortak notaları yeniden çalarsan legato kapanır.');
     syncTiming();
     get('accompanimentKitLabel').textContent=say('Drum kit','Davul seti');
     populateDrumBanks(kitMenu,cameraLanguage,kit);
@@ -166,7 +226,7 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
     get('accompanimentTempo').textContent=say('Tempo (BPM)','Tempo (BPM)');
     start.textContent=say('Start accompaniment','Eşliği başlat');stop.textContent=say('Stop accompaniment','Eşliği durdur');
     const meterHost=get('accompanimentMeter');
-    if(meterHost)mountMeter(meterHost,{value:meter,lang:cameraLanguage,onChange(value){
+    if(meterHost)meterEditor=mountMeter(meterHost,{value:meter,lang:cameraLanguage,onChange(value){
       meter=value;settings.drums=withMeter(settings.drums,meter);
       editor?.set(settings.drums,cameraLanguage);clock.setMeter(meter);save();
     }});
@@ -182,10 +242,15 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
       save();configure();status();
     }});speed.value=String(bpm);status();
   }
-  function release() {
+  function release(keepScore=false) {
     generation++;starting=false;locked=false;chordGate=false;noteGate=false;
-    clock.stop();
-    const current=output;output=null;
+    if(keepScore){
+      clock.setGridEnabled(false);
+      for(const lane of [0,1])clock.configure(lane,{enabled:false});
+    }else{
+      clock.stop();clock.setGridEnabled(false);
+    }
+    const current=output;output=null;scoreOutput=false;
     editor?.step(-1);status();
     current?.releaseDrums();
   }
@@ -197,11 +262,16 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
       if(request!==generation)return;
       if(acquired.audioState && acquired.audioState!=='running')await acquired.resumeAudio();
       if(request!==generation)return;
-      output=acquired;manuallyStopped=false;configure();clock.start();
+      output=acquired;manuallyStopped=false;scoreOutput=false;configure();clock.start();syncLinkedScore();
     }catch(error){if(request===generation)void onError(error.message);}
     finally {if(request===generation){starting=false;status();}}
   });
-  stop.addEventListener('click',()=>{try{manuallyStopped=true;release();void releaseIdle();}catch(error){void onError(error.message);}});
+  stop.addEventListener('click',()=>{try{
+    manuallyStopped=true;
+    release(scores.size>0);
+    syncLinkedScore();
+    if(!scores.size)void releaseIdle();
+  }catch(error){void onError(error.message);}});
   get('grooveMetronome').addEventListener('change',event=>{grooveMetronome=event.target.checked;save();});
   kitMenu.addEventListener('change',()=>{
     kit=validatedKit(kitMenu.value);
@@ -212,7 +282,7 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
   window.addEventListener('tihulu-camera-language',render);render();
   return {
     get active(){return Boolean(output || starting);},harmony,stop(){held.clear();playingSources.clear();release();},
-    snapshot,setTempo,
+    snapshot,linkedSettings,setTempo,setRhythm,scoreClock,
     restore(raw){
       if(!raw)return;
       locked=false;manuallyStopped=false;settings=normalizeParts(raw,SEQUENCE_PATTERNS);bpm=tempo(raw.bpm);

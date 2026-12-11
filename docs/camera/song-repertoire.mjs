@@ -828,8 +828,8 @@ const ahBirAtasVer = namedPreset({
   tempoSource: {label:"TRT 63 · ♩ = 54",url:"https://www.repertukul.com/AH-BIR-ATES-VER-SIGARAMI-YAKAYIM-63"},
   source: {label: "MEB · İzmir folk-song analysis · TRT 63, Table 4",
     url: "https://dergipark.org.tr/tr/download/article-file/2839856#page=11"},
-  en: "The İzmir/TRT 63 version is documented in G, Nihavent, 9/4. These original voicings include the lower leading tone in the studio's 53-EDO reference. Its source gives no metronome mark: 90 BPM is a practice setting. The separate 10/4 score variant retains its documented 54 BPM.",
-  tr: "İzmir/TRT 63 biçimi kaynakta Sol karar, Nihavent ve 9/4 olarak belirtilir. Özgün eşlik sesleri stüdyonun 53-EDO referansındaki yedeni içerir. Kaynakta metronom sayısı yoktur; 90 BPM çalışma ayarıdır. Ayrı 10/4 nota çeşidinde belgelenmiş 54 BPM korunur."
+  en: "The İzmir/TRT 63 version is in G, Nihavent, 9/4. The voicings include the lower leading tone in the studio’s 53-EDO reference. This arrangement uses 54 BPM, matching the tempo mark in the separate 10/4 score.",
+  tr: "İzmir/TRT 63 biçimi Sol karar, Nihavent ve 9/4 ölçüdedir. Eşlikte stüdyonun 53-EDO sistemindeki yeden kullanılır. Bu düzenleme, ayrı 10/4 notadaki tempoyu izleyerek 54 BPM’de çalar."
 });
 const ayriliqTempoSource = symbtrSource("buselik--turku--semai--fikrimden_geceler--", "Fikrimden Geceler Yatabilmirem / Ayrılıq");
 // Koma53 in the pinned TXT gives these nine pitch classes relative to A=305:

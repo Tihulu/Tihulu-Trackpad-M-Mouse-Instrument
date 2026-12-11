@@ -18,8 +18,9 @@ const grooves = {
   reggae:{name:['Reggae one-drop','Reggae one-drop'], voices:['kick','rim','hat','highTom'], beats:[[8],[8,15],[2,6,10,14],[13]]},
   bossa:{name:['Bossa nova','Bossa nova'], voices:['kick','rim','hat','ride'], beats:[[0,6,8,14],[0,3,6,10,12],eighths,[2,10]]},
   jazzfunk:{name:['Jazz funk','Caz funk'], voices:['kick','snare','ride','openHat'], beats:[[0,5,10],[4,9,12],[0,2,5,6,8,10,13,14],[3,15]]},
+  synthwave:{name:['Synthwave','Synthwave'],voices:['kick','snare','hat','midTom'],beats:[[0,4,8,12],[4,12],eighths,[7,13,15]]},
   hand:{name:['Hand percussion · 8/8','El perküsyonu · 8/8'], voices:['lowTom','rim','highTom','clap'], beats:[[0,6,12],[3,9,14],[5,10,15],[6,12]]},
 };
 export const {
-  normalizeDrumPattern,withMeter,chooseDrumStyle,drumsAtStep,mountDrumPattern,normalizeParts,mountPartControls
+  normalizeDrumPattern,withMeter,chooseDrumStyle,drumStyleLabel,drumsAtStep,mountDrumPattern,normalizeParts,mountPartControls
 }=drumPatternTools({lanes,grooves,voices});
