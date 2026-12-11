@@ -1,0 +1,83 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.scale-tools {display:flex;gap:7px;margin:0 0 8px}
+#trackpad-scale-tools {margin:-7px 0 14px}
+.scale-tools button {display:flex;align-items:center;justify-content:center;gap:6px;flex:1;min-height:38px;padding:4px;border:1px solid #53675e;border-radius:6px;background:#2c3b34;color:#d3eddb;font-size:13px;font-weight:650}
+.scale-tools button:active,.scale-tools button:has(b){background:#364f45;border-color:#87bea3}
+.scale-tools button b{color:#21332a;border-radius:50%;background:var(--mint);width:18px}
+#scale-studio[open] {display:flex;flex-direction:column;width:510px;max-height:min(92dvh,820px);overflow:hidden;font-size:14px;overscroll-behavior:contain}
+#scale-studio :is(header,footer,.scale-switch,.scale-between,label,.scale-filters,.tune-pitch,.tune-adjust,button){display:flex;align-items:center;gap:7px}
+#scale-studio :is(header,footer){background:#e8ece3;padding:10px 14px;flex:none}
+#scale-studio header {border-bottom:1px solid var(--line);justify-content:space-between}
+#scale-studio footer {border-top:1px solid var(--line);justify-content:flex-end}
+#scale-studio :is(button,select,input:not([type=checkbox],[type=range])) {min-width:0;min-height:39px;border-radius:7px;border:1px solid #c4cbbf;background:#fafaf5;padding:6px 10px}
+#scale-studio button {justify-content:center;font-size:13px;font-weight:650}
+#scale-studio button:active:not(:disabled) {background:#d0e8db}
+#scale-studio .scale-switch {gap:0;border:1px solid #c3cbbd;padding:3px;border-radius:9px}
+#scale-studio .scale-switch button,#scale-studio #scale-close {background:transparent;border:0;min-height:35px}
+#scale-studio .scale-switch button[aria-pressed=true],#scale-studio #tune-apply {background:#26392e;color:white;border-color:transparent}
+#scale-studio #tune-apply {padding-inline:21px}
+#scale-studio #tune-reset-all {margin-right:auto;border:0;background:none;padding-inline:0;color:#325542}
+#scale-studio section {padding:14px 16px;min-height:0;overflow:auto;overscroll-behavior:contain}
+#scale-studio #scale-library {height:min(64dvh,630px);display:flex;flex-direction:column;gap:10px}
+#scale-studio :is(select,input){font-size:16px;accent-color:#286344}
+#scale-studio #scale-search {width:100%;min-height:43px;flex:none}
+#scale-studio .scale-filters select {flex:1}
+#scale-studio #scale-region {flex:1.45}
+#scale-studio .scale-between {justify-content:space-between}
+#scale-studio label {font-weight:600;font-size:13px}
+#scale-micro-only {height:19px;width:19px;margin:0}
+#scale-studio :is(output,small,p,.tune-hint){font-size:12px;line-height:1.4;color:#556459}
+#scale-results {overflow:auto;overscroll-behavior:contain;padding:3px 4px;margin:0 -4px;border-top:1px solid var(--line)}
+#scale-results > div {display:flex;align-items:center;border-bottom:1px solid #dadfd7;gap:5px}
+#scale-studio #scale-results button[data-scale] {flex:1;padding:10px 6px;text-align:left;background:transparent;justify-content:space-between;border:0;font-size:14px;border-radius:0}
+#scale-studio #scale-results button:is([aria-pressed=true],:active){background:#deeade;border-radius:7px}
+#scale-studio #scale-results .scale-audition {width:39px;flex:none;border-radius:50%;color:#24553b}
+#scale-studio #scale-results .scale-audition[aria-pressed=true] {background:#294033;color:var(--mint)}
+#scale-results small {display:block;margin-top:3px;font-weight:450}
+#scale-results b {flex:none;padding:5px 7px;font:600 11px var(--mono);background:#e1e2db;border-radius:5px}
+#scale-results .micro {background:#d0e9da;color:#24553b}
+#tune-name {font:600 25px/1.1 var(--headline);margin:3px 0 0}
+#scale-studio #tune-root {min-width:65px}
+#scale-studio .tune-hint {margin:12px 0 9px}
+#scale-studio #tune-play {background:#c5e8d1;color:#183526;border-color:#accdb7;flex:none}
+#tune-degrees {display:grid;gap:5px;grid-template-columns:repeat(auto-fill,minmax(65px,1fr));max-height:clamp(120px,23dvh,210px);overflow:auto;padding:4px;margin:-4px;overscroll-behavior:contain}
+#scale-studio #tune-degrees button {position:relative;flex-direction:column;gap:2px;background:#fcfcf6;font-size:16px;min-height:54px;padding:5px 2px}
+#scale-studio #tune-degrees small {font:500 11px/1.4 var(--mono);color:inherit;white-space:nowrap}
+#scale-studio #tune-degrees [data-extra] {background:#ffedca;border-color:#c99c5f}
+#scale-studio #tune-degrees [aria-pressed=true] {background:#263b31;color:#c5f3d7;border-color:#263b31}
+#scale-studio #tune-degrees .changed:before {content:"";position:absolute;top:4px;right:4px;width:6px;height:6px;background:#d88731;border-radius:50%}
+#scale-studio #tune-degrees .sounding {box-shadow:inset 0 0 0 3px #50c98e}
+.tune-inspector {background:#e5ebe1;border:1px solid #cbd5c7;border-radius:11px;padding:10px 12px 4px;margin:14px 0 8px}
+#tune-note {font-size:19px;margin-right:5px}
+#scale-studio #tune-listen {min-height:34px}
+#scale-studio .tune-pitch {margin:8px 0;gap:7px}
+#scale-studio #tune-sign {font-size:19px;min-width:36px;padding:0}
+#tune-slider {flex:1;min-width:0;margin:0;min-height:38px}
+#scale-studio .tune-pitch label {gap:4px;font-size:16px}
+#scale-studio #tune-cents {width:83px;text-align:center;font-variant-numeric:tabular-nums;padding-inline:2px}
+#scale-studio #tune-cents[aria-invalid=true] {border-color:#a12f28}
+#scale-studio .tune-adjust {gap:4px}
+#scale-studio .tune-adjust button {flex:1;padding-inline:1px;min-height:42px;font-variant-numeric:tabular-nums}
+#scale-studio .tune-adjust :is(:first-child,:last-child){flex:1.7}
+#scale-studio #tune-reset {background:transparent;border:0;padding-inline:0;color:#285f40}
+#scale-studio p {margin:6px 0 0}
+#scale-studio #tune-error {color:#932619;font-weight:650}
+@media(max-width:380px){
+  #scale-studio[open] {max-width:calc(100vw - 12px)}
+  #scale-studio :is(header,footer,section) {padding:9px}
+  #scale-studio :is(button,select) {padding-inline:6px}
+  #scale-studio #tune-apply {padding-inline:10px}
+  #scale-studio button {font-size:12px}
+  .tune-inspector {padding:7px 6px 2px}
+  #scale-studio #tune-degrees small {font-size:10px}
+  #scale-studio .scale-filters select {padding-inline:3px;font-size:14px}
+  #scale-studio :is(output,small) {font-size:11px}
+  .scale-tools button {font-size:12px;gap:4px}
+}
+@media(max-height:490px){
+  #scale-studio[open] {max-height:98dvh}
+  #scale-studio :is(header,footer) {padding-block:4px}
+  #scale-studio #scale-library {display:block;height:auto}
+  #scale-studio #scale-library > * {margin-bottom:8px}
+  #scale-results {overflow:visible}
+}

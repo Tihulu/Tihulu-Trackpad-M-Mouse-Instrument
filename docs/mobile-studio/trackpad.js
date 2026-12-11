@@ -24,31 +24,44 @@ export function normalizeExtraNotes(value) {
   return [...new Set(value.filter(n => Number.isInteger(n) && n >= 0 && n < 12))].sort((a,b) => a-b);
 }
 
-export function trackpadLayout({scale, root = 0, octave = 4, mode = 'fretted', noteRange = null, extraNotes = []}) {
+export function cleanExtraCents(notes, edits) {
+  const result = {};
+  for (const note of normalizeExtraNotes(notes)) {
+    const cents = edits?.[note];
+    if (Number.isFinite(cents) && cents && Math.abs(cents) <= 50) result[note] = cents;
+  }
+  return result;
+}
+
+export function trackpadLayout({scale, root = 0, octave = 4, mode = 'fretted', noteRange = null, extraNotes = [], extraCents = {}}) {
   const preset = (typeof scale === 'string' ? getScale(scale) : scale) || getScale('major');
   const automatic = trackpadDefaultRange({root, octave});
   const selected = normalizeNoteRange(noteRange);
-  const {low:tonic, high:top} = selected || automatic;
+  // The automatic octave follows the tuned tonic. Explicit MIDI limits stay put.
+  const offset = preset.steps[0];
+  const tonic = selected?.low ?? clamp(automatic.low + offset,0,127);
+  const top = selected?.high ?? clamp(automatic.low + 12 + (preset.octavePeriodic ? offset : 0),0,127);
   const count = preset.steps.length + (preset.octavePeriodic ? 1 : 0);
   const pitches = [];
   // An explicit range can span several octaves. Keep the chosen scale/root;
   // never snap microtonal degrees to the nearest MIDI key or repeat a finite
   // fragment outside its documented notes.
-  const first = selected && preset.octavePeriodic ? Math.floor((tonic - automatic.low) / 12) * preset.steps.length : 0;
-  const end = selected && preset.octavePeriodic ? (Math.floor((top - automatic.low) / 12) + 1) * preset.steps.length : count;
+  const first = selected && preset.octavePeriodic ? Math.floor((tonic - automatic.low - offset) / 12) * preset.steps.length : 0;
+  const end = selected && preset.octavePeriodic ? (Math.floor((top - automatic.low - offset) / 12) + 1) * preset.steps.length : count;
   for (let degree = first; degree < end; degree++) {
     const pitch = degreePitch(preset, degree, automatic.low);
     if (pitch !== null && pitch >= tonic && pitch <= top) pitches.push(pitch);
   }
   // Extras are absolute chromatic notes, e.g. E♭ = 3. Compare exact pitches
   // so a tempered note can coexist with a microtonal degree of the same name.
-  const original = new Set(pitches);
   const selectedNotes = normalizeExtraNotes(extraNotes);
+  const offsets = cleanExtraCents(selectedNotes, extraCents);
   const availableNotes = new Set(), extraPitches = new Set();
-  for (let note = tonic; note <= top; note++) {
-    if (original.has(note)) continue;
-    availableNotes.add(note % 12);
-    if (selectedNotes.includes(note % 12)) extraPitches.add(note);
+  for (let note = Math.floor(tonic); note <= Math.ceil(top); note++) {
+    const pc = note % 12, pitch = note + (offsets[pc] ?? 0) / 100;
+    if (pitch < tonic || pitch > top || pitches.some(p => Math.abs(p - pitch) < 1e-10)) continue;
+    availableNotes.add(pc);
+    if (selectedNotes.includes(pc)) extraPitches.add(pitch);
   }
   if (extraPitches.size) {
     pitches.push(...extraPitches);

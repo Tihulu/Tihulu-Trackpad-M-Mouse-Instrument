@@ -12,7 +12,9 @@ import {DRUM_KIT_TONES} from './drum-kits.js';
 import {makeDrumEditor,makePadLibrary} from './pad-presets.js';
 import {makePadEditor} from './pad-editor.js';
 import {normalizeDrumPattern,mountDrumPattern} from './drum-pattern.mjs';
-import {MusicEngine, MIX_PARTS, PATTERNS, DEFAULT_CHANNELS, partSound, drumTone,transitionSettings} from './music.js';
+import {mountScaleStudio} from './scale-studio.js';
+import {restoreTunings,tunedScale} from './scale-tuning.js';
+import {MusicEngine, BUS, MIX_PARTS, PATTERNS, DEFAULT_CHANNELS, partSound, drumTone,transitionSettings} from './music.js';
 import {normalizeNoteRange} from './note-range.js';
 import {SensorInput} from './sensors.js';
 import {AIR_TARGETS,airNoteRange,airMapping,airMirrors,assignAirAxis,mapAirFrame,mirroredAirFrame,normalizeAirMirrors,normalizeAirProfiles,setAirMirror} from './air-mapping.js';
@@ -22,7 +24,7 @@ import {makeMixer} from './mixer.js';
 import {translator} from './language.js';
 import {icon} from './icons.js';
 import {createTabletop,seatAxes,surfacePoint,tablePreferences} from './tabletop.js';
-import {createTrackpad, trackpadDefaultRange, normalizeExtraNotes} from './trackpad.js';
+import {createTrackpad, trackpadDefaultRange, normalizeExtraNotes, cleanExtraCents} from './trackpad.js';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -44,10 +46,18 @@ function restoreTrackpadExtras(savedExtras) {
   }
   return extras;
 }
+function storeEdits(map,key,edits) {
+  if(Object.keys(edits).length)map[key]=edits;
+  else delete map[key];
+}
+const restoredExtras=restoreTrackpadExtras(saved.trackpad?.extrasByScale);
+const restoredCents={};
+for(const [key,notes] of Object.entries(restoredExtras))
+  storeEdits(restoredCents,key,cleanExtraCents(notes,saved.trackpad?.extraCentsByScale?.[key]));
 function padProfile(raw={}) {
   const profile={
     root:choices(raw.root,[...Array(12).keys()],0),scale:getScale(raw.scale)?.id||getScale('major').id,
-    voicing:choices(raw.voicing,voicings,'stack'), customBanks:{}, latch:raw.latch===true,
+    voicing:choices(raw.voicing,voicings,'stack'), customBanks:{}, tunings:restoreTunings(raw.tunings), latch:raw.latch===true,
     sound:partSound('chords',raw.sound ?? raw.activeBank?.sound), drumTone:drumTone(raw.drumTone),
     rhythmTone:DRUM_KIT_TONES.some(kit=>kit.id===raw.rhythmTone)?raw.rhythmTone:null,
     levels:Object.fromEntries(MIX_PARTS.map(part=>[part,Number.isFinite(raw.levels?.[part])?clamp(raw.levels[part]):1])),
@@ -82,7 +92,8 @@ const settings = {
     root:choices(saved.trackpad?.root ?? saved.root,[...Array(12).keys()],0),
     scale:(getScale(saved.trackpad?.scale) ?? getScale(saved.scale) ?? getScale('major')).id,
     octave:choices(saved.trackpad?.octave,trackpadOctaves,4),
-    extrasByScale:restoreTrackpadExtras(saved.trackpad?.extrasByScale),
+    extrasByScale:restoredExtras,extraCentsByScale:restoredCents,
+    tunings:restoreTunings(saved.trackpad?.tunings),
   },
   lang:saved.lang==='tr'?'tr':'en',tempo:clamp(Number(saved.tempo)||110,40,240), source:'touch',
   sensitivity:clamp(Number(saved.sensitivity)||1,.25,2),airMode:choices(saved.airMode,['thereminMode','beam'],'thereminMode'),
@@ -173,10 +184,13 @@ const held = new Map();
 const latched=[null,null], drumRevision=[0,0];
 const noteNames = {en:['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B'],tr:['Do','Re♭','Re','Mi♭','Mi','Fa','Fa♯','Sol','La♭','La','Si♭','Si']};
 function currentBank(pads=editProfile()){return bankKey(getScale(pads.scale),pads.root);}
+function currentTuning(pads) {
+  return pads.activeBank ? pads.activeBank.tuning : pads.tunings[currentBank(pads)];
+}
 function chord(index,group=editGroup()) {
   const pads=profile(group), overrides=pads.activeBank?.pads ?? pads.customBanks[currentBank(pads)];
   const root=pads.activeBank ? pads.activeBank.tonic-60 : pads.root;
-  const pad=resolvePad(getScale(pads.scale),root,index,pads.voicing,overrides,displayLanguage);
+  const pad=resolvePad(tunedScale(getScale(pads.scale),currentTuning(pads)),root,index,pads.voicing,overrides,displayLanguage);
   return {...pad,customName:overrides?.[index]?.name};
 }
 function fillScales(family=scaleFamily(getScale(editProfile().scale)),group=getScale(editProfile().scale).group) {
@@ -342,6 +356,51 @@ function perform(callback) {
   const current=epoch;
   unlock().then(ok=>{if(ok && current===epoch) callback();});
 }
+// Auditions are local and independent of held notes, MIDI, and the loop recorder.
+const previewKey='pocket:preview:';
+let previewToken=0,previewTimer;
+function stopPreview(){
+  previewToken++;
+  clearTimeout(previewTimer);
+  engine.audio.releasePrefix(previewKey,.018);
+}
+function preview(pitch,sound){
+  stopPreview();
+  if(!Number.isFinite(pitch) || pitch<0 || pitch>127)return;
+  const token=previewToken;
+  engine.audio.preparePlayback();
+  perform(()=>{
+    if(token!==previewToken || !engine.audio.ready)return;
+    engine.audio.noteOn(pitch,88,BUS.trackpad,previewKey,sound);
+    previewTimer=setTimeout(stopPreview,520);
+  });
+}
+const scaleStudio=mountScaleStudio({
+  language:()=>displayLanguage,preview,stopPreview,
+  profile:part=>part==='trackpad'?settings.trackpad:editProfile(),
+  roundedMidi:part=>engine.routes[part].mode!=='internal' && !engine.routes[part].tuned,
+  apply(part,scale,root,tuning,extraCents){
+    const key=bankKey(scale,root);
+    if(part==='trackpad'){
+      const prefs=settings.trackpad;
+      prefs.scale=scale.id;prefs.root=root;
+      storeEdits(prefs.tunings,key,tuning);
+      storeEdits(prefs.extraCentsByScale,key,extraCents);
+      save();renderTrackpad();midiPanel?.refresh();
+      return;
+    }
+    const pads=editProfile();
+    if(pads.activeBank && !pads.activeBank.songId && key===currentBank(pads)){
+      clearPadHolds(seatPart('chords'));
+      pads.activeBank.tuning=tuning;
+      save();renderInstrument();
+    }else{
+      storeEdits(pads.tunings,key,tuning);
+      setScale(scale.id,root);
+    }
+  },
+});
+$('#pad-editor').addEventListener('close',stopPreview);
 // A finger can slide or lift while the browser is opening its audio context.
 const trackpadContacts = new Map();
 const trackpad = createTrackpad($('#trackpad-surface'),{
@@ -409,19 +468,22 @@ function changeExtraNotes(note) {
   else if(trackpad.availableNotes?.has(note))selected.add(note);
   if(selected.size)prefs.extrasByScale[key]=normalizeExtraNotes([...selected]);
   else delete prefs.extrasByScale[key];
+  storeEdits(prefs.extraCentsByScale,key,cleanExtraCents([...selected],prefs.extraCentsByScale[key]));
   save();
   // Retire just the Trackpad contacts. Leave the song and its clock running.
   applyTrackpadLayout();
 }
 function applyTrackpadLayout(languageOnly=false) {
   const prefs=settings.trackpad,extraNotes=prefs.extrasByScale[currentBank(prefs)] ?? [];
+  const extraCents=prefs.extraCentsByScale[currentBank(prefs)];
+  scaleStudio.refresh('trackpad',prefs.mode!=='drums');
   if(languageOnly)trackpad.setLanguage(displayLanguage,settings.drums);
-  else trackpad.configure({...prefs,extraNotes,noteRange:engine.getNoteRange('trackpad'),gridSize:settings.gridSizes.drums,
-    drums:settings.drums,drumLayout:settings.drumLayout,scale:getScale(prefs.scale),lang:displayLanguage});
+  else trackpad.configure({...prefs,extraNotes,extraCents,noteRange:engine.getNoteRange('trackpad'),gridSize:settings.gridSizes.drums,
+    drums:settings.drums,drumLayout:settings.drumLayout,scale:tunedScale(getScale(prefs.scale),currentTuning(prefs)),lang:displayLanguage});
   extraNotesBox.hidden=prefs.mode==='drums';
   if(extraNotesBox.hidden)return;
   const available=trackpad.availableNotes;
-  const name=note=>pitchName(note,displayLanguage);
+  const name=note=>pitchName(note,displayLanguage)+(extraCents?.[note] ? (extraCents[note]>0?'↑':'↓') : '');
   const outside=extraNotes.filter(note=>!available.has(note));
   const names=extraNotes.filter(note=>available.has(note)).map(name);
   if(outside.length)names.push(t('trackpadExtraOutside')+' ('+outside.map(name).join(', ')+')');
@@ -1011,6 +1073,7 @@ function renderInstrument(languageOnly=false) {
   const isTrackpad=mode==='trackpad';
   $('#trackpad-pane').hidden=!isTrackpad;
   $('#keys-pane').hidden=!isKeys&&!ensemble;$('#sensor-pane').hidden=isKeys||isTrackpad;
+  scaleStudio.refresh('chords',chordSettings);
   $('#key-controls').hidden=!chordSettings;$('#bank-options').hidden=!isKeys&&!ensemble;
   $('#pads').hidden=ensemble;$('#open-pad-library').hidden=ensemble;
   $('#voicing-row').hidden=$('#pad-edit').hidden=$('#chord-direct').hidden=!chordSettings;
@@ -1050,6 +1113,7 @@ function renderInstrument(languageOnly=false) {
 // A surface owns live contacts only. Song timers, latched chords and recorded
 // loops belong to the transport and must outlive the panel that started them.
 function releaseHands() {
+  scaleStudio.stop();
   midiPanel?.releaseGestures();
   trackpad.release();
   contactEnds.clear();
@@ -1119,7 +1183,7 @@ for(const btn of all('[data-tab]'))btn.onclick=()=>{
   if(settings.tabletop.enabled || mode===btn.dataset.tab)return;
   stopSensor();releaseHands();mode=btn.dataset.tab;syncHelperKeyboard();renderInstrument();
 };
-makePadEditor({settings:{get lang(){return displayLanguage;},get root(){return editProfile().root;},get sound(){return editProfile().sound;}},t,getPad:chord,getCount:()=>visibleCount(seatPart('chords')),
+makePadEditor({preview,settings:{get lang(){return displayLanguage;},get root(){return editProfile().root;},get sound(){return editProfile().sound;}},t,getPad:chord,getCount:()=>visibleCount(seatPart('chords')),
   onSave(i,pad){editSongPad(i,pad);},
   onReset(i){editSongPad(i,null);},
 });
@@ -1254,7 +1318,7 @@ function currentPadBank(part) {
   const pads=editProfile();
   if(part==='drums')return expandedDrums(pads.drums);
   return chordBank({...pads.activeBank,scale:pads.scale,tonic:pads.activeBank?.tonic??(60+pads.root),
-    sound:pads.sound,voicing:pads.voicing,pads:pads.activeBank?.pads??pads.customBanks[currentBank(pads)]});
+    sound:pads.sound,voicing:pads.voicing,tuning:currentTuning(pads),pads:pads.activeBank?.pads??pads.customBanks[currentBank(pads)]});
 }
 const openPadLibrary=makePadLibrary({t,language:()=>displayLanguage,getGroup:editGroup,getGridSize:()=>editProfile().gridSizes.chords,getPart:()=>mode,getBank:currentPadBank,
   getDrumTone:()=>editProfile().drumTone,
@@ -1378,7 +1442,7 @@ table=createTabletop({settings,translate:t,save,engine,perform,bindHold,
   bankSignature(part){
     const pads=profile(groupOf(part));
     return JSON.stringify(basePart(part)==='drums'?[pads.gridSizes.drums,pads.drumLayout,pads.drums]:
-      [pads.gridSizes.chords,pads.root,pads.scale,pads.voicing,pads.activeBank?.pads,pads.customBanks[currentBank(pads)]]);
+      [pads.gridSizes.chords,pads.root,pads.scale,pads.voicing,currentTuning(pads),pads.activeBank?.pads,pads.customBanks[currentBank(pads)]]);
   },
   enter() {
     resumeTabletop=false;

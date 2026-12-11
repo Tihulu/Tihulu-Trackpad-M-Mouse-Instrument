@@ -250,9 +250,9 @@ async function verifyPadPresets(browser,url) {
     await page.click('#pad-edit');await page.selectOption('#pad-slot','2');
     const voices=page.locator('#voice-rows .voice-row');
     // The new performance opens with a single C-sharp on pad 3. Use the
-    // three-note response on pad 9 for the voicing and direct MIDI checks.
+    // three-note response on pad 8 for the voicing and direct MIDI checks.
     assert.deepEqual(await voices.locator('select').evaluateAll(list=>list.map(s=>Number(s.value))),[61]);
-    await page.selectOption('#pad-slot','8');
+    await page.selectOption('#pad-slot','7');
     assert.deepEqual(await voices.locator('select').evaluateAll(list=>list.map(s=>Number(s.value))),[50,54,57]);
     assert.deepEqual(await voices.locator('input').evaluateAll(list=>list.map(s=>Number(s.value))),[1.89,-13.21,3.77]);
     await page.selectOption('#pad-slot','15');await page.fill('#pad-name','Finale');
@@ -317,11 +317,11 @@ async function verifyPadPresets(browser,url) {
     await page.click('[data-tab=chords]');await page.click('#latch');
     await page.click('#arp-enabled');await page.click('#bass-enabled');
     await page.click('#chord-direct');await page.evaluate(()=>{probe.packets.length=0;});
-    await page.locator('#pads [data-index="8"]').click();
+    await page.locator('#pads [data-index="7"]').click();
     await page.waitForFunction(()=>[145,146].every(s=>probe.packets.some(b=>b[0]===s&&b[2]>0)));
     assert.equal(await page.evaluate(()=>probe.packets.some(b=>b[0]===144&&b[2]>0)),false);
     await page.click('#chord-direct');await page.waitForFunction(()=>[50,54,57].every(n=>probe.packets.some(b=>b[0]===144&&b[1]===n)));
-    await page.locator('#pads [data-index="8"]').click();await page.waitForFunction(()=>[50,54,57].every(n=>probe.packets.some(b=>b[0]===128&&b[1]===n)));
+    await page.locator('#pads [data-index="7"]').click();await page.waitForFunction(()=>[50,54,57].every(n=>probe.packets.some(b=>b[0]===128&&b[1]===n)));
     assert.deepEqual(errors,[]);
   } finally {await ctx.close();}
 }

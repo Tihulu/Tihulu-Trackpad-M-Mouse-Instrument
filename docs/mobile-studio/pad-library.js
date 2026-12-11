@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {songPage,readOrder} from '../camera/song-sets.mjs';
 import {getScale} from '../shared/world-scales.js';
+import {cleanTuning} from './scale-tuning.js';
 import {validPad, voicings} from './pad-bank.js';
 import {DRUM_NOTES, drumTone} from './music.js';
 import {DRUMS, DRUM_KIT_PRESETS} from './drum-kits.js';
@@ -255,7 +256,9 @@ export function chordBank(input) {
     const legacyLayout=input.legacyLayout??(Object.keys(overrides).length>0);
     songInfo={songId:input.songId,songPage,songSize,songAnchor,overrides,legacyLayout:legacyLayout===true};
   }
+  const tuning=songInfo.songId ? {} : cleanTuning(getScale(input.scale),input.tuning);
   return {...songInfo,scale:getScale(input.scale).id, tonic:input.tonic, voicing:voicings.includes(input.voicing)?input.voicing:'stack', pads,
+    ...(Object.keys(tuning).length ? {tuning} : {}),
     ...(isPadSound(input.sound)?{sound:input.sound}:{})};
 }
 

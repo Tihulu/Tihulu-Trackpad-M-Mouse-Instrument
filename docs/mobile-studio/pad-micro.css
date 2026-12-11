@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+#pad-editor .voice-row {
+  grid-template-columns: minmax(0,1fr) minmax(66px,.55fr) 54px 36px;
+  gap: 6px;
+}
+#pad-editor .voice-row button {
+  min-height: 38px;
+  padding: 3px;
+  font-size: 13px;
+  font-weight: 650;
+}
+#pad-editor .voice-row .voice-remove { font-size: 18px; font-weight: 400; }
+#pad-editor .voice-tune[aria-expanded=true], #pad-editor .voice-listen {
+  background: #27372d;
+  border-color: #27372d;
+  color: #e1f5e7;
+}
+#pad-editor .voice-tools {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: 1.2fr 1fr 1fr 1.2fr;
+  gap: 5px;
+  padding: 7px;
+  background: #e3ebe1;
+  border-radius: 7px;
+  scroll-margin-bottom: 12px;
+}
+#pad-editor .voice-tools button { background: #fafbf5; }
+#pad-editor .voice-tools .voice-listen { grid-column: span 2; background: #27372d; }
+#pad-editor .voice-tools small { grid-column: 1 / -1; font-size: 12px; color: #46564a; }
+@media (max-width: 420px) {
+  #pad-editor .modal-body { padding-inline: 12px; }
+  #pad-editor .voice-row { gap: 4px; }
+  #pad-editor .voice-row button { min-height: 40px; font-size: 12px; }
+  #pad-editor .voice-row select, #pad-editor .voice-row input { padding-inline: 4px; min-height: 40px; }
+}

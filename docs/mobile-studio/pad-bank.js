@@ -37,7 +37,7 @@ export function defaultPad(preset,tonic,index,voicing='stack') {
   const root=degreePitch(preset,index,tonic);
   if(root===null)return [];
   if(voicing==='single')return [root];
-  if(voicing==='drone')return [...new Set([root,tonic])];
+  if(voicing==='drone')return [...new Set([root,degreePitch(preset,0,tonic)])].filter(n=>n!==null);
   return [root,degreePitch(preset,index+2,tonic),degreePitch(preset,index+4,tonic)].filter(n=>n!==null);
 }
 export function resolvePad(preset,root,index,voicing,overrides,lang) {

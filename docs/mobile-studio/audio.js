@@ -675,10 +675,12 @@ export class SoundEngine extends DrumEngine {
     else this._release(voice, voice.releaseTime);
   }
 
-  releasePrefix(prefix) {
+  releasePrefix(prefix, fadeSeconds = 0) {
     prefix = String(prefix);
     for (const voice of [...this._voices]) {
-      if (typeof voice.key === 'string' && voice.key.startsWith(prefix)) this._dispose(voice);
+      if (typeof voice.key !== 'string' || !voice.key.startsWith(prefix)) continue;
+      if (fadeSeconds > 0) this._release(voice, fadeSeconds);
+      else this._dispose(voice);
     }
   }
 
