@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {studioScales, scaleAliases} from './scale-catalog.62d06c027b1f952c1c76f53368fc52f3bd68288e.mjs';
+import {studioScales, scaleAliases} from './scale-catalog.658d4c88bcf56e19774db02c4f15884bef3c3803.mjs';
 
 // All three studios use the pitch data exported by Hand Studio / NoSpeakerCore.
 export const WORLD_SCALES = Object.freeze(Object.entries(studioScales).map(

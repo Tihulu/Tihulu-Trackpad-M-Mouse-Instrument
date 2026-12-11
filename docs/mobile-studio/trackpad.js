@@ -298,8 +298,11 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
 
   function pointerPosition(e) {
     const rect = surface.getBoundingClientRect();
-    return [clamp((e.clientX - rect.left) / (rect.width || 1), 0, 1),
-      clamp((e.clientY - rect.top) / (rect.height || 1), 0, 1)];
+    const x = clamp((e.clientX - rect.left) / (rect.width || 1), 0, 1);
+    const y = clamp((e.clientY - rect.top) / (rect.height || 1), 0, 1);
+    // Undo the clockwise quarter turn on portrait-locked phones. Both
+    // initial pressure contacts and subsequent pitch/vibrato slides use it.
+    return surface.hasAttribute('data-sideways') ? [y, 1 - x] : [x, y];
   }
   const pointerOwner = e => 'trackpad:p' + e.pointerId;
   surface.addEventListener('pointerdown', e => {

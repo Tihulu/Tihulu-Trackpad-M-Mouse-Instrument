@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {ChordClock,transitionSettings} from '../camera/chord-timing.mjs';
+import {MeterClock,STRIDE,EPSILON,transitionSettings} from '../camera/meter-clock.mjs';
 export {transitionSettings};
 /** One musical clock for four independently routed, chord-following accompaniment parts. */
 export const SEQUENCE_PATTERNS = Object.freeze({
@@ -7,7 +7,6 @@ export const SEQUENCE_PATTERNS = Object.freeze({
   synth: Object.freeze(['up', 'down', 'updown', 'pulse', 'house', 'synthwave']),
 });
 
-const STRIDE = Object.freeze({'1/4': 4, '1/8': 2, '1/16': 1});
 const ACCENTS = [110, 86, 98, 90, 106, 84, 100, 91];
 // Each non-rest number selects an actual chord tone; a short chord repeats its
 // nearest available degree. The octave token always refers to the played root.
@@ -22,7 +21,6 @@ const WAVE = [0,2,1,'octave',0,3,2,'octave'];
 const PULSE = [1, 0, .82, .91, 1, 0, .94, 0];
 const FIXED_CHORD = Object.freeze([60, 64, 67]);
 const SLOT_COUNT = 4;
-const EPSILON = 1e-7;
 const validSlot = slot => Number.isInteger(slot) && slot >= 0 && slot < SLOT_COUNT;
 const bound = (value, low, high) => Math.min(high, Math.max(low, value));
 
@@ -99,13 +97,13 @@ function voiceStep(config, chord, step) {
   return {notes, velocity};
 }
 
-export class Sequencer extends ChordClock {
+export class Sequencer extends MeterClock {
   constructor({
-    onNoteOn = () => {}, onNoteOff = () => {}, onStep = () => {}, onBeat = () => {}, onGrid = () => {}, slotCount = SLOT_COUNT,
+    onNoteOn = () => {}, onNoteOff = () => {}, onStep = () => {}, onBeat = () => {}, onGrid = () => {}, slotCount = SLOT_COUNT, meter,
     clock = () => globalThis.performance.now(),
     setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = timer => clearTimeout(timer),
   } = {}) {
-    super();
+    super(meter);
     this.onNoteOn = onNoteOn; this.onNoteOff = onNoteOff; this.onStep = onStep; this.onBeat = onBeat;
     this.loopClock = false; this.performanceLoop = null;
     this.pendingInputChords = new Map();
@@ -125,7 +123,7 @@ export class Sequencer extends ChordClock {
   _tickMs() { return 60000 / this.bpm / 4; }
   _phase(time) { return this.origin === null ? 0 : this.originTick + (time - this.origin) / this._tickMs(); }
 
-  /** A copy for rendering controls. step is 0–15 on the shared grid or -1 while waiting. */
+  /** Current bar step (legacy pattern position for standard 4/4) or -1 while waiting. */
   state(slot) {
     if (!Number.isInteger(slot) || !this.parts[slot]) return null;
     const part = this.parts[slot];
@@ -141,7 +139,7 @@ export class Sequencer extends ChordClock {
     part.config = next;
     if (previous.enabled !== next.enabled || previous.source !== next.source || previous.follow !== next.follow) part.waitingForChord = false;
     if (gateOnly && part.gateEnd !== null) {
-      part.gateEnd = part.lastTick + STRIDE[next.rate] * next.gate;
+      part.gateEnd = part.lastTick + this._pulseLength(part,part.lastTick) * next.gate;
     } else if (!gateOnly) {
       this._silence(part, true);
       this._join(part);
@@ -237,19 +235,6 @@ export class Sequencer extends ChordClock {
     if (this.nextGridTick === this.lastGridTick) this.nextGridTick++;
     return true;
   }
-  setMetronome(enabled) {
-    const next = Boolean(enabled);
-    if (this.metronome === next) return false;
-    this.metronome = next;
-    if (next) {
-      const phase = this._phase(this.clock());
-      this.nextBeatTick = Math.ceil((phase - EPSILON) / 4) * 4;
-      if (this.nextBeatTick === this.lastBeatTick) this.nextBeatTick += 4;
-    }
-    this._pump();
-    return true;
-  }
-
   setBpm(value) {
     if (!Number.isFinite(value)) return false;
     const bpm = bound(value, 30, 300);
@@ -278,10 +263,6 @@ export class Sequencer extends ChordClock {
   }
   panic() { this.stop(); }
 
-  _join(part) {
-    const stride = STRIDE[part.config.rate];
-    part.nextTick = Math.ceil(((this.inputTick ?? this.positionTicks) - EPSILON) / stride) * stride;
-  }
   _silence(part, resetStep) {
     const voices = part.voices.splice(0);
     part.gateEnd = null;
@@ -296,7 +277,7 @@ export class Sequencer extends ChordClock {
     if (!part.voices.length || this._keepGate(part)) return;
     // Building a keyboard chord finger by finger must not clip a bass root
     // already ringing on this step. New chord tones enter on the next pulse.
-    const index = part.lastTick / STRIDE[part.config.rate];
+    const index = part.patternStep;
     const {notes} = voiceStep(part.config, chord, index);
     const released = part.voices.filter(voice => !notes.includes(voice.note));
     part.voices = part.voices.filter(voice => notes.includes(voice.note));
@@ -309,11 +290,12 @@ export class Sequencer extends ChordClock {
     this.timer = null;
   }
   _play(part, tick) {
-    const stride = STRIDE[part.config.rate];
-    const index = tick / stride;
-    const {notes, velocity} = voiceStep(part.config, this._chord(part), index);
-    part.lastTick = tick; part.step = index % 16;
-    part.gateEnd = notes.length ? tick + stride * part.config.gate : null;
+    const index = part.patternStep = this._patternStep(part,tick);
+    const pulse = voiceStep(part.config, this._chord(part), index);
+    const notes = pulse.notes, velocity = this._accentVelocity(tick,pulse.velocity);
+    part.lastTick = tick;
+    part.step = this.commonTime ? index % 16 : tick % this.barSteps;
+    part.gateEnd = notes.length ? tick + this._pulseLength(part,tick) * part.config.gate : null;
     const generation = this.generation;
     for (const note of notes) {
       const owner = `seq:${part.slot}:${++this.noteId}:${note}`;
@@ -340,16 +322,8 @@ export class Sequencer extends ChordClock {
     const phase = this._phase(now), generation = this.generation;
     let wake = this._nextChange(phase,now);
     if (this.metronome) {
-      if (this.nextBeatTick <= phase + EPSILON) {
-        const beatTick = Math.floor((phase + EPSILON) / 4) * 4;
-        this.nextBeatTick = beatTick + 4;
-        // A delayed callback just before the next beat must not click twice.
-        if (phase - beatTick <= Math.min(.5, 80 / this._tickMs())) {
-          this.lastBeatTick = beatTick;
-          this.onBeat((beatTick / 4) % 4);
-          if (generation !== this.generation) return;
-        }
-      }
+      this._beat(phase);
+      if (generation !== this.generation) return;
       wake = Math.min(wake,this.nextBeatTick);
     }
     if (this.gridEnabled) {
@@ -358,7 +332,7 @@ export class Sequencer extends ChordClock {
         this.nextGridTick = tick + 1;
         if (phase - tick <= Math.min(.5, 80 / this._tickMs())) {
           this.lastGridTick = tick;
-          this.onGrid(tick % 16);
+          this.onGrid(tick % this.barSteps);
           if (generation !== this.generation) return;
         }
       }
@@ -366,13 +340,12 @@ export class Sequencer extends ChordClock {
     }
     for (const part of ready) {
       if (part.config.follow && this.pendingInputChords.has(part.config.source)) continue;
-      const stride = STRIDE[part.config.rate];
       if (part.gateEnd !== null && part.gateEnd <= phase + EPSILON) this._silence(part, false);
       if (generation !== this.generation) return;
       if (part.nextTick <= phase + EPSILON) {
         // After a suspended or throttled timer, play only a still-open current
         // gate. Past beats never produce a burst of Note On messages on resume.
-        const tick = Math.floor((phase + EPSILON) / stride) * stride;
+        const tick = this._latestPulse(part,phase), stride = this._pulseLength(part,tick);
         part.nextTick = tick + stride;
         this._silence(part, false);
         if (generation !== this.generation) return;

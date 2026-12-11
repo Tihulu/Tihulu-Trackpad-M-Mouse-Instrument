@@ -37,17 +37,25 @@ const keyOf = (...parts) => JSON.stringify(parts);
 const internal = route => route.mode !== 'midi';
 const external = route => route.mode !== 'internal' && Boolean(route.output);
 
-// Safari can treat Web Audio as ambient sound and mute it with the ringer.
-// Keep this policy local to Pocket, including its paired sound bank.
+// The local instrument and Pocket's paired sound bank share one document
+// audio session. Ambient can mix with other apps and follows the iPhone ringer.
 export class PocketAudio extends SoundEngine {
+  static mixWithMusic = false;
+
+  static get session() {
+    try { return globalThis.navigator?.audioSession; }
+    catch { return null; }
+  }
+
   preparePlayback() {
     if (!this._monitor || !this.masterVolume) return;
     try {
-      const session = globalThis.navigator?.audioSession;
+      const session = PocketAudio.session;
       const type = session?.type;
-      if (session && (!type || type === 'auto' || type === 'ambient')) {
-        session.type = 'playback';
-      }
+      // Preserve capture, calls and specialized sessions owned by other tools.
+      if (!session || (type && !['auto','playback','ambient'].includes(type))) return;
+      const target = PocketAudio.mixWithMusic ? 'ambient' : 'playback';
+      if (type !== target) session.type = target;
     } catch { /* Some embedded browsers expose a read-only session. */ }
   }
 

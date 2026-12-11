@@ -354,12 +354,18 @@ dialog::backdrop{background:#19211cc4}.modal-heading {position:sticky;top:0;z-in
 .drum-enable input { width:auto; }
 .drum-pattern-grid { container-type:inline-size; display:grid; gap:.35rem; }
 .drum-pattern-grid > span { font-size:.85rem; }
-.drum-pattern-row { display:grid; grid-template-columns:repeat(16,minmax(0,1fr)); gap:3px; }
+.drum-pattern-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,34px),1fr)); gap:3px; }
 .drum-pattern-row button { font:inherit; font-size:.75rem; line-height:1; min-width:0; min-height:32px; border:1px solid #708075; border-radius:4px; padding:0; background:#202923; color:#eff6f1; }
-.drum-pattern-row button:nth-child(4n+1) { border-left-width:3px; }
+.drum-pattern-row button.drum-accent { border-left:3px solid #edc783; }
+.drum-pattern-row button.drum-accent[aria-pressed="true"] { border-left-color:#39714f; }
 .drum-pattern-row button[aria-pressed="true"] { background:#96dfae; color:#101e14; }
 .drum-pattern-row .drum-current { outline:2px solid #f2c66c; outline-offset:-2px; }
-@container (max-width:510px) { .drum-pattern-row { grid-template-columns:repeat(8,minmax(0,1fr)); } }
+/* Keep familiar bars in even rows when the editor sits in a narrow panel. */
+@container (max-width:588px) { [data-steps="16"] .drum-pattern-row { grid-template-columns:repeat(8,minmax(0,1fr)); } }
+@container (max-width:665px) { [data-steps="18"] .drum-pattern-row { grid-template-columns:repeat(9,minmax(0,1fr)); } }
+@container (max-width:330px) { [data-steps="18"] .drum-pattern-row { grid-template-columns:repeat(6,minmax(0,1fr)); } }
+@container (max-width:736px) { [data-steps="20"] .drum-pattern-row { grid-template-columns:repeat(10,minmax(0,1fr)); } }
+@container (max-width:366px) { [data-steps="20"] .drum-pattern-row { grid-template-columns:repeat(5,minmax(0,1fr)); } }
 
 .table-grid {touch-action:none;overscroll-behavior:contain;user-select:none;-webkit-user-select:none}
 .table-playing .table-bank-select {display:flex;gap:8px;align-items:center;font:600 14px var(--mono)}

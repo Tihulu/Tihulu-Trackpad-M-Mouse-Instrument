@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// One 4/4 bar on the accompaniment's sixteenth-note clock.
-const BAR = 16;
 const EPS = 1e-6;
-const validBars = n => Number.isSafeInteger(n) && n > 0 && Number.isSafeInteger(n * BAR);
-const nextBar = tick => Math.ceil((tick - EPS) / BAR) * BAR;
+const validBars = (n,steps) => Number.isSafeInteger(n) && n > 0 && Number.isSafeInteger(n * steps);
+const nextBar = (tick,steps) => Math.ceil((tick - EPS) / steps) * steps;
 
 /** Capture player gestures, so a muted dry chord can still drive its original
  * bass, arpeggio and drum lanes on every repeat. Generated notes never enter the take. */
@@ -25,6 +23,15 @@ export class PerformanceLoop {
     this.timer = null;
     this.bar = 0;
   }
+  get barSteps() { return this.transport.barSteps ?? 16; }
+  get signature() {
+    const {numerator,denominator} = this.transport.meter ?? {numerator:4,denominator:4};
+    return numerator + '/' + denominator;
+  }
+  // Regrouping a bar is safe. A different signature may otherwise truncate
+  // or misalign recorded notes. Keep the original take available on return.
+  get canPlay() { return Boolean(this.take && this.take.meter === this.signature); }
+  meterChanged() { this._notify(); }
   subscribe(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   _notify() { for (const listener of this.listeners) listener(); }
   _cancelTimer() {
@@ -44,14 +51,14 @@ export class PerformanceLoop {
     }, Math.max(1, Math.ceil(delay - EPS)));
   }
   _open(key, data, position) {
-    const span = {at:position, end:this.bars * BAR, data};
+    const span = {at:position, end:this.bars * this.barSteps, data};
     this.take.notes.push(span);
     this.writing.set(key, span);
   }
   _close(key, position) {
     const span = this.writing.get(key);
     if (!span) return;
-    span.end = Math.max(span.at, Math.min(this.bars * BAR, position));
+    span.end = Math.max(span.at, Math.min(this.bars * this.barSteps, position));
     this.writing.delete(key);
   }
   noteOn(key, data) {
@@ -75,14 +82,14 @@ export class PerformanceLoop {
   _captureBoundary() {
     const now = this.transport.positionTicks;
     if ((this.state === 'armed' && now >= this.origin) ||
-        (this.state === 'recording' && now >= this.origin + this.bars * BAR)) this.refresh();
+        (this.state === 'recording' && now >= this.origin + this.bars * this.barSteps)) this.refresh();
   }
   record(bars = this.bars) {
-    if (!validBars(bars) || !this.transport.running || this.state !== 'idle') return false;
+    if (!validBars(bars,this.barSteps) || !this.transport.running || this.state !== 'idle') return false;
     this.bars = bars;
     const aligned=this.transport.origin!==null;
     this.transport.keepLoopClock(true);
-    this.origin = aligned ? nextBar(this.transport.positionTicks) : 0;
+    this.origin = aligned ? nextBar(this.transport.positionTicks,this.barSteps) : 0;
     this.state = 'armed';
     this.bar = 0;
     this._notify();
@@ -90,11 +97,11 @@ export class PerformanceLoop {
     return true;
   }
   play() {
-    if (!this.take || !this.transport.running || this.state !== 'idle') return false;
+    if (!this.canPlay || !this.transport.running || this.state !== 'idle') return false;
     this.bars = this.take.bars;
     const aligned=this.transport.origin!==null;
     this.transport.keepLoopClock(true);
-    this.origin = aligned ? nextBar(this.transport.positionTicks) : 0;
+    this.origin = aligned ? nextBar(this.transport.positionTicks,this.barSteps) : 0;
     this.state = 'queued';
     this.bar = 0;
     this._notify();
@@ -118,9 +125,9 @@ export class PerformanceLoop {
     for (const key of this.writing.keys()) this._close(key, position);
     const edges = this.take.edges = [];
     for (const [index, span] of this.take.notes.entries()) {
-      if (span.end <= span.at || span.at >= this.bars * BAR) continue;
+      if (span.end <= span.at || span.at >= this.bars * this.barSteps) continue;
       edges.push({at:span.at, type:'on', index, data:span.data});
-      if (span.end < this.bars * BAR) edges.push({at:span.end, type:'off', index});
+      if (span.end < this.bars * this.barSteps) edges.push({at:span.end, type:'off', index});
     }
     for (const drum of this.take.drums) edges.push({...drum,type:'drum'});
     // A release at a retrigger's position must arrive first.
@@ -136,10 +143,10 @@ export class PerformanceLoop {
   }
   refresh() {
     if (this.state === 'idle') return;
-    const now = this.transport.positionTicks, length = this.bars * BAR;
+    const now = this.transport.positionTicks, length = this.bars * this.barSteps;
     if (now + EPS < this.origin) { this._schedule(this.origin); return; }
     if (this.state === 'armed') {
-      this.take = {bars:this.bars, notes:[], drums:[], edges:[]};
+      this.take = {bars:this.bars, meter:this.signature, notes:[], drums:[], edges:[]};
       this.state = 'recording';
       for (const [key,data] of this.live) this._open(key,data,0);
     }
@@ -151,9 +158,9 @@ export class PerformanceLoop {
     const elapsed = Math.max(0,now - this.origin);
     const cycle = Math.floor((elapsed + EPS) / length);
     const within = Math.max(0,elapsed - cycle * length);
-    const bar = 1 + Math.floor(within / BAR);
+    const bar = 1 + Math.floor(within / this.barSteps);
     if (this.bar !== bar) { this.bar = bar; this._notify(); }
-    if (this.state === 'recording') { this._schedule(this.origin + bar * BAR); return; }
+    if (this.state === 'recording') { this._schedule(this.origin + bar * this.barSteps); return; }
     if (cycle !== this.cycle) {
       this._silence();
       this.cycle = cycle; this.cursor = 0;
@@ -177,16 +184,16 @@ export class PerformanceLoop {
       this.sounding.set(owner,edge.data);
       this.transport.playAtTick(this.origin + cycle * length + edge.at, () => this.startNote(owner,edge.data));
     }
-    const next = Math.min(bar * BAR, edges[this.cursor]?.at ?? length);
+    const next = Math.min(bar * this.barSteps, edges[this.cursor]?.at ?? length);
     this._schedule(this.origin + cycle * length + next);
   }
 }
 
 const labels = {
   en:{bars:'Loop length (bars)', record:'Record loop', replace:'Record new loop', play:'Play loop', stop:'Stop loop', clear:'Clear loop',
-    idle:'Ready to record · 4/4', saved:'Loop ready', armed:'Recording starts on the next bar', queued:'Playback starts on the next bar', recording:'Recording', playing:'Playing', measure:'bar'},
+    idle:'Ready to record', restore:'Return to the recorded meter to play', saved:'Loop ready', armed:'Recording starts on the next bar', queued:'Playback starts on the next bar', recording:'Recording', playing:'Playing', measure:'bar'},
   tr:{bars:'Loop uzunluğu (ölçü)', record:'Loop kaydet', replace:'Yeni loop kaydet', play:'Loop çal', stop:'Loop durdur', clear:'Loop sil',
-    idle:'Kayda hazır · 4/4', saved:'Loop hazır', armed:'Kayıt sonraki ölçüde başlayacak', queued:'Çalma sonraki ölçüde başlayacak', recording:'Kaydediliyor', playing:'Çalıyor', measure:'ölçü'},
+    idle:'Kayda hazır', restore:'Çalmak için kayıt ölçüsüne dön', saved:'Loop hazır', armed:'Kayıt sonraki ölçüde başlayacak', queued:'Çalma sonraki ölçüde başlayacak', recording:'Kaydediliyor', playing:'Çalıyor', measure:'ölçü'},
 };
 export function mountPerformanceLoop(host, {loop,lang,start}) {
   const label = document.createElement('label'), title=document.createElement('span'), bars=document.createElement('input');
@@ -202,7 +209,7 @@ export function mountPerformanceLoop(host, {loop,lang,start}) {
       if (action==='stop' || action==='clear') {
         request++;opening=false;loop[action]();render();return;
       }
-      if (action==='record' && (!bars.reportValidity() || !validBars(bars.valueAsNumber))) return;
+      if (action==='record' && (!bars.reportValidity() || !validBars(bars.valueAsNumber,loop.barSteps))) return;
       const length=bars.valueAsNumber, token=++request;
       opening=true;render();
       try {
@@ -218,8 +225,10 @@ export function mountPerformanceLoop(host, {loop,lang,start}) {
     title.textContent=l.bars; bars.disabled=active;
     buttons.record.textContent=loop.take?l.replace:l.record;
     buttons.play.textContent=l.play; buttons.stop.textContent=l.stop; buttons.clear.textContent=l.clear;
-    buttons.record.disabled=active;buttons.play.disabled=active||!loop.take;buttons.stop.disabled=!active;buttons.clear.disabled=active||!loop.take;
-    status.textContent=state==='idle' ? loop.take ? l.saved+' · '+loop.take.bars+' × 4/4' : l.idle :
+    buttons.record.disabled=active;buttons.play.disabled=active||!loop.canPlay;buttons.stop.disabled=!active;buttons.clear.disabled=active||!loop.take;
+    status.textContent=state==='idle' ? loop.take
+      ? (loop.canPlay ? l.saved : l.restore)+' · '+loop.take.bars+' × '+loop.take.meter
+      : l.idle+' · '+loop.signature :
       ['recording','playing'].includes(state) ? l[state]+' · '+l.measure+' '+loop.bar+' / '+loop.bars : l[state];
     status.dataset.loopState=state;
   }

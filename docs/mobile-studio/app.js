@@ -11,11 +11,13 @@ import {MAX_PAD_COUNT,padKeys as shortcuts,gridSize,gridCount,chordBank,expanded
 import {DRUM_KIT_TONES} from './drum-kits.js';
 import {makeDrumEditor,makePadLibrary} from './pad-presets.js';
 import {makePadEditor} from './pad-editor.js';
-import {normalizeDrumPattern,mountDrumPattern} from './drum-pattern.mjs';
+import {mountMeter} from '../camera/meter-editor.mjs';
+import {groupSteps,normalizeMeter} from '../camera/meter.mjs';
+import {normalizeDrumPattern,mountDrumPattern,withMeter} from './drum-pattern.mjs';
 import {restoreSongSettings,trackpadProfile,useSongNotes,songTitle} from './trackpad-songs.js';
 import {mountScaleStudio} from './scale-studio.js';
 import {restoreTunings,tunedScale} from './scale-tuning.js';
-import {MusicEngine, BUS, MIX_PARTS, PATTERNS, DEFAULT_CHANNELS, partSound, drumTone,transitionSettings} from './music.js';
+import {MusicEngine, PocketAudio, BUS, MIX_PARTS, PATTERNS, DEFAULT_CHANNELS, partSound, drumTone,transitionSettings} from './music.js';
 import {normalizeNoteRange} from './note-range.js';
 import {SensorInput} from './sensors.js';
 import {AIR_TARGETS,airNoteRange,airMapping,airMirrors,assignAirAxis,mapAirFrame,mirroredAirFrame,normalizeAirMirrors,normalizeAirProfiles,setAirMirror} from './air-mapping.js';
@@ -25,6 +27,7 @@ import {makeMixer} from './mixer.js';
 import {translator} from './language.js';
 import {icon} from './icons.js';
 import {createTabletop,seatAxes,surfacePoint,tablePreferences} from './tabletop.js';
+import {mountTrackpadFullscreen} from './trackpad-fullscreen.js';
 import {createTrackpad, trackpadDefaultRange, normalizeExtraNotes, cleanExtraCents} from './trackpad.js';
 
 const $ = selector => document.querySelector(selector);
@@ -85,6 +88,7 @@ const savedNoteRanges = Object.fromEntries(Object.keys(DEFAULT_CHANNELS).filter(
 // Keep saved Air setups while allowing an explicit null to restore the default.
 savedNoteRanges.air = normalizeNoteRange(Object.hasOwn(saved.noteRanges || {},'air') ? saved.noteRanges.air : saved.airRange) ?? null;
 const settings = {
+  meter:normalizeMeter(saved.meter??saved.drumPattern?.meter),
   ...padProfile(saved), secondPads:padProfile(saved.secondPads||{}), tabletop:tablePreferences(saved.tabletop),
   trackpad:{
     sound:partSound('trackpad',saved.trackpad?.sound),
@@ -98,6 +102,7 @@ const settings = {
     tunings:restoreTunings(saved.trackpad?.tunings),
   },
   lang:saved.lang==='tr'?'tr':'en',tempo:clamp(Number(saved.tempo)||110,40,240), source:'touch',
+  mixWithMusic:saved.mixWithMusic===true,
   sensitivity:clamp(Number(saved.sensitivity)||1,.25,2),airMode:choices(saved.airMode,['thereminMode','beam'],'thereminMode'),
   facing:choices(saved.facing,['user','environment'],'user'),
   axes:Object.fromEntries(axes.map((axis,i)=>[axis,choices(saved.axes?.[axis],targets,['pitch','expression','filter'][i])])),
@@ -167,7 +172,7 @@ const engine = new MusicEngine({
     if (groupOf(part)!==editGroup()) return;
     if (basePart(part)==='rhythm') {drumPatternView?.step(step);return;}
     const indicators = all('#'+basePart(part)+'-steps b');
-    for (const [index,el] of indicators.entries()) el.classList.toggle('current',notes.length>0 && index===step%16);
+    for (const [index,el] of indicators.entries()) el.classList.toggle('current',notes.length>0 && index===step);
   },
   onPorts:ports=>{
     if(programProfiles.input!==engine.midi.selectedInput)programProfiles.clear(engine.midi.selectedInput);
@@ -311,7 +316,23 @@ function renderPartMix() {
     host.append(row);
   }
 }
-$('#mixer-open').addEventListener('click',renderPartMix);
+const musicMix=$('#mix-with-music');
+PocketAudio.mixWithMusic=musicMix.checked=settings.mixWithMusic;
+$('#mixer-open').addEventListener('click',()=>{
+  renderPartMix();
+  const hint=$('#mix-with-music-info');
+  musicMix.disabled=!PocketAudio.session;
+  hint.dataset.t=musicMix.disabled?'mixWithMusicUnavailable':'mixWithMusicInfo';
+  hint.textContent=t(hint.dataset.t);
+});
+musicMix.onchange=()=>{
+  PocketAudio.mixWithMusic=settings.mixWithMusic=musicMix.checked;
+  save();
+  // A MIDI-only start can also create a running AudioContext. Only change
+  // the system session here when Pocket is using the local sound bank.
+  if(engine.audio.ready && (localOutput() || engine.audio.activeVoiceCount))engine.audio.preparePlayback();
+  if(engine.remoteAudio?.ready && engine.remoteAudio.activeVoiceCount)engine.remoteAudio.preparePlayback();
+};
 function signal(key) { signalKey=key; $('#signal-value').textContent=t(key); }
 let observedAudioContext;
 function audioUI() {
@@ -327,11 +348,14 @@ function audioUI() {
 function performanceReady() {
   return engine.running && (!engine.audio.context || engine.audio.ready);
 }
+function localOutput() {
+  const part=mode==='trackpad'?trackpadPart():mode;
+  return !settings.tabletop.enabled && part!=='helper' && engine.routes[part].mode!=='midi';
+}
 function unlock() {
   // Set the playback category in the initiating gesture, before Safari
   // opens or resumes Web Audio. Tabletop has independent output routes.
-  const part=mode==='trackpad'?trackpadPart():mode;
-  if (!settings.tabletop.enabled && part!=='helper' && engine.routes[part].mode!=='midi') engine.audio.preparePlayback();
+  if (localOutput()) engine.audio.preparePlayback();
   if (performanceReady()) return Promise.resolve(true);
   if (!pendingStart) {
     const current=epoch;
@@ -444,6 +468,7 @@ const trackpad = createTrackpad($('#trackpad-surface'),{
     }
   },
 });
+mountTrackpadFullscreen({language:()=>displayLanguage,release:trackpad.release});
 for(const [key,title] of [['low','lowestNote'],['high','highestNote']]) {
   const field=document.createElement('label'),caption=document.createElement('span'),select=document.createElement('select');
   field.className='trackpad-range-field';caption.dataset.t=title;select.id='trackpad-note-'+key;
@@ -870,7 +895,9 @@ function renderLanes() {
     btn.onclick=()=>{state.enabled=!state.enabled;engine.setSequence(part,state,group);btn.setAttribute('aria-checked',String(state.enabled));
       if(!state.enabled) lane.querySelectorAll('.current').forEach(el=>el.classList.remove('current'));else void unlock();save();};
     const steps=lane.querySelector('.steps');steps.id=part+'-steps';
-    for(let i=0;i<16;i++){const b=document.createElement('b');if(i%4===0)b.className='beat';steps.append(b);}
+    const accents=new Set(groupSteps(settings.meter));
+    steps.style.gridTemplateColumns='repeat('+Math.min(24,engine.seq.barSteps)+',1fr)';
+    for(let i=0;i<engine.seq.barSteps;i++){const b=document.createElement('b');if(accents.has(i))b.className='beat';steps.append(b);}
     for(const [index,key] of ['pattern','rate'].entries()) {
       const label=lane.querySelectorAll('label')[index];const sel=label.querySelector('select');
       sel.id=part+'-'+(key==='rate'?'rate':'style');label.querySelector('span').textContent=t(key==='rate'?'rate':'style');
@@ -1176,7 +1203,25 @@ function panic() {
   all('.steps .current').forEach(el=>el.classList.remove('current'));updateSensorUI();signal('released');
 }
 const loopView=mountPerformanceLoop($('#performance-loop'),{loop:engine.loop,lang:()=>displayLanguage,start:unlock});
+// Both pad sets play over the same transport, with independent saved beats.
+function setSessionMeter(value){
+  if(engine.loop.state!=='idle')return false;
+  settings.meter=value;
+  for(const group of [0,1]){
+    const pads=profile(group);
+    pads.drumPattern=withMeter(pads.drumPattern,value);
+    engine.setDrumPattern(group,pads.drumPattern);
+  }
+  engine.seq.setMeter(value);
+}
+setSessionMeter(settings.meter);
+const meterView=mountMeter($('#session-meter'),{value:settings.meter,lang:displayLanguage,onChange(value){
+  if(setSessionMeter(value)===false)return false;
+  renderLanes();save();
+}});
+engine.loop.subscribe(()=>meterView.lock(engine.loop.state!=='idle'));
 function renderText(languageOnly=false){
+  meterView.set(settings.meter,displayLanguage);
   midiPanel?.refresh();
   loopView.render();
   document.documentElement.lang=displayLanguage;
@@ -1198,7 +1243,7 @@ for(const group of [0,1]){
     engine.setPartSound(part,pads.sequences[part].sound,group);
     engine.setSequence(part,pads.sequences[part],group);
   }
-  engine.setDrumPattern(group,pads.drumPattern);engine.setDirectChords(pads.directChords,group);
+  engine.setDirectChords(pads.directChords,group);
 }
 engine.setPartSound('trackpad',settings.trackpad.sound);
 $('#table-bank-group').onchange=e=>{settings.tabletop.editGroup=Number(e.target.value)===1?1:0;save();renderInstrument();renderLanes();};

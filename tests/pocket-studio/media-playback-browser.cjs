@@ -9,7 +9,7 @@ const engine = process.env.UI_BROWSER || 'chromium';
 function probe(initial) {
   const log = window.outputLog = [];
   let category = initial;
-  Object.defineProperty(navigator, 'audioSession', {value:{
+  Object.defineProperty(navigator, 'audioSession', {value:initial===null?undefined:{
     get type() { return category; },
     set type(value) {
       log.push(value);
@@ -32,6 +32,11 @@ function probe(initial) {
   const browser=await driver[engine].launch({executablePath:engine==='chromium'?process.env.CHROME_BIN:process.env.WEBKIT_BIN});
   try {
     const errors=[];
+    const mix=async(page,on)=>{
+      await page.tap('#mixer-open');
+      await page.setChecked('#mix-with-music',on);
+      await page.tap('#mixer-close');
+    };
     const open=async type=>{
       const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:393,height:852}});
       page.on('pageerror',e=>errors.push(e.message));
@@ -76,16 +81,60 @@ function probe(initial) {
     assert.equal(await page.textContent('#note-readout'),'—');
     await page.close();
 
+    const music=await open('auto');
+    assert.equal(await music.isChecked('#mix-with-music'),false);
+    await mix(music,true);
+    assert.deepEqual(await music.evaluate(()=>outputLog),[],'Saving the preference should not start audio');
+    await music.reload();
+    await music.waitForSelector('#trackpad-surface');
+    assert.equal(await music.isChecked('#mix-with-music'),true);
+    assert.deepEqual(await music.evaluate(()=>outputLog),[],'Restoring the preference should not claim audio');
+    await music.tap('#lang');
+    await music.tap('#mixer-open');
+    assert.equal(await music.textContent('[data-t="mixWithMusic"]'),'Müzikle birlikte çal');
+    assert.match(await music.textContent('#mix-with-music-info'),/sessiz mod/);
+    await music.uncheck('#mix-rhythm-follow');
+    assert.equal(await music.isChecked('#mix-with-music'),true,'Drum settings must not alter mixing');
+    await music.tap('#mixer-close');
+    await music.tap('#trackpad-surface');
+    await music.waitForSelector('#audio-start.playing');
+    assert.deepEqual(await music.evaluate(()=>outputLog),['ambient','context']);
+    await mix(music,false);
+    assert.equal(await music.evaluate(()=>navigator.audioSession.type),'playback');
+    await mix(music,true);
+    await music.tap('#trackpad-surface');
+    assert.deepEqual(await music.evaluate(()=>outputLog),['ambient','context','playback','ambient']);
+    await music.evaluate(()=>resetCategory('play-and-record'));
+    await mix(music,false);
+    await mix(music,true);
+    await music.tap('#trackpad-surface');
+    assert.equal(await music.evaluate(()=>navigator.audioSession.type),'play-and-record');
+    await music.evaluate(()=>{resetCategory('auto');window.denyPlayback=true;});
+    await music.tap('#trackpad-surface');
+    assert.equal(await music.evaluate(()=>outputContext.state),'running');
+    await music.close();
+
+    const unsupported=await open(null);
+    await unsupported.tap('#mixer-open');
+    assert.equal(await unsupported.isDisabled('#mix-with-music'),true);
+    assert.match(await unsupported.textContent('#mix-with-music-info'),/browser/i);
+    await unsupported.tap('#mixer-close');
+    await unsupported.tap('#trackpad-surface');
+    await unsupported.waitForSelector('#audio-start.playing');
+    assert.deepEqual(await unsupported.evaluate(()=>outputLog),['context']);
+    await unsupported.close();
+
     const midi=await open('auto');
     await midi.selectOption('#trackpad-output-mode','midi');
     await midi.tap('#trackpad-surface');
     await midi.waitForSelector('#audio-start.playing');
+    await mix(midi,true);
     assert.deepEqual(await midi.evaluate(()=>outputLog),['context'],'MIDI alone must not claim media playback');
     await midi.selectOption('#trackpad-output-mode','both');
     await midi.tap('#trackpad-surface');
-    assert.deepEqual(await midi.evaluate(()=>outputLog),['context','playback']);
+    assert.deepEqual(await midi.evaluate(()=>outputLog),['context','ambient']);
     assert.deepEqual(errors,[]);
-    console.log('PASS Pocket media session, resume, recording, denied session, MIDI and mixed output.',engine);
+    console.log('PASS Pocket media session, mixing preference, resume, recording, denied and unsupported sessions, MIDI and mixed output.',engine);
   } finally {
     await browser.close();
   }

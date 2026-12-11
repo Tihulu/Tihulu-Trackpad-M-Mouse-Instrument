@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {drumPatternTools} from './drum-meter.mjs';
+import {drumPatternTools} from './drum-meter.658d4c88bcf56e19774db02c4f15884bef3c3803.mjs';
 // Keep the original lane keys so previously saved pad banks and step edits reopen unchanged.
 const lanes = ['kick', 'snare', 'hat', 'lowTom'];
 const voices = {
