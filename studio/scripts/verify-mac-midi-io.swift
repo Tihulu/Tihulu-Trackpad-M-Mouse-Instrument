@@ -67,6 +67,8 @@ private func printSummary(_ packets: [[UInt8]], mode: String) -> Bool {
     var noteChannels = Set<Int>()
     var allChannels = Set<Int>()
     var unmatchedOffs = 0
+    var lastBend: [String: Int] = [:]
+    var sustainDown = Set<Int>()
     for bytes in packets {
         guard bytes.count >= 3, bytes[0] >= 0x80 && bytes[0] <= 0xEF else { continue }
         let status = bytes[0] & 0xF0
@@ -86,8 +88,11 @@ private func printSummary(_ packets: [[UInt8]], mode: String) -> Bool {
             }
         } else if status == 0xE0 {
             bends += 1
+            lastBend[String(channel)] = Int(bytes[1]) + 128 * Int(bytes[2])
         } else if status == 0xB0 && bytes[1] == 64 {
             sustain += 1
+            if bytes[2] >= 64 { sustainDown.insert(channel) }
+            else { sustainDown.remove(channel) }
         }
     }
     let unresolved = held.values.reduce(0, +)
@@ -103,13 +108,15 @@ private func printSummary(_ packets: [[UInt8]], mode: String) -> Bool {
         "noteChannels": noteChannels.sorted(),
         "unmatchedNoteOff": unmatchedOffs,
         "unreleasedNotes": unresolved,
+        "lastPitchBend14BitByChannel": lastBend,
+        "sustainStillDownOnChannels": sustainDown.sorted(),
         "testScope": mode == "ci-loopback" ? "macOS CoreMIDI transport only" :
             "MIDI emitted by the selected application while the user played"
     ]
     guard let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]),
           let json = String(data: data, encoding: .utf8) else { fail("JSON report encoding") }
     print(json)
-    return notesOn > 0 && unresolved == 0 && unmatchedOffs == 0
+    return notesOn > 0 && unresolved == 0 && unmatchedOffs == 0 && sustainDown.isEmpty
 }
 
 private func listEndpoints() {
