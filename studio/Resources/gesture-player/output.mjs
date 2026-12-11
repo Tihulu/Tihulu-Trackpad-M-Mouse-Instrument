@@ -98,6 +98,9 @@ const backingRank = source => source === "accompaniment:arp" ? 2 : source === "a
 const onlyBacking = sources => sources?.size > 0 && [...sources].every(source => backingRank(source) > 0);
 const soloCamera = sources => sources?.size===1 && sources.has("camera");
 const autoGlideMS = 36;
+// Reserve 50 cents of the MIDI receiver's ±2 range for each tuned key.
+// Match that expression range in the internal microtonal synth.
+const tunedWheel = wheel => Math.round((wheel-8192)*.75);
 function portamentoMS(levels) {
   return levels.get("portamentoGate") >= 64 ? 600*(levels.get("glideTime") ?? 0)/127 : 0;
 }
@@ -228,18 +231,18 @@ function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget,
     control(voice.ch,"pitch",value);
     voice.bend = value;
   }
-  function prepareMember(voice) {
+  function tuneMember(voice,repeat,lifting) {
     if (!microtonal && !melody) return;
     const wheel = cameraControls || melody ? (levels.get("pitch") ?? 8192) : 8192;
-    // Leave 50 cents of the receiver's ±2 range for tuning. A common ±150
-    // cents of expression preserves intervals even at the two wheel extremes.
-    const expression = Math.round((wheel - 8192) * 0.75);
+    const expression = tunedWheel(wheel);
     const bendFor=key=>8192+Math.round((voice.pitch-key)*4096)+expression;
     const fits=key=>bendFor(key)>=0 && bendFor(key)<=16384;
     // Keep the sounding key through the receiver's ±2 range. Crossing it
     // changes only the anchor, never the interpolated pitch or expression.
     const reanchor=!fits(voice.key);
     if (reanchor) {
+      // The pitch on the wire is safer than attacking a new key on lift.
+      if (lifting) return;
       const next=Math.round(voice.glide?.target ?? voice.pitch);
       const pedal=voice.controls.get("sustain")>=64;
       if (pedal) setControl(voice.ch,voice.controls,"sustain",null);
@@ -247,8 +250,11 @@ function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget,
       keyOff(voice);
       voice.key=fits(next) ? next : Math.round(voice.pitch);
     }
-    setBend(voice,Math.min(16383,bendFor(voice.key)));
+    setBend(voice,Math.min(16383,bendFor(voice.key)),repeat);
     if (reanchor) keyOn(voice);
+  }
+  function prepareMember(voice,{repeat=false,lifting=false}={}) {
+    if (!voice.frozen) tuneMember(voice,repeat,lifting);
     if (!cameraControls) return;
     applyControls(voice.ch,voice.controls,levels,helpers.filter(id=>id!=="pitch"));
   }
@@ -267,14 +273,16 @@ function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget,
     voice.glide=null;
   }
   function glideTo(voice,target) {
+    // A reversal can land between timer events. Sample the same ramp as
+    // Web Audio at gesture time, before retiring its scheduled callback.
+    const start=performance.now(),from=voice.glide?.at(start) ?? voice.pitch;
     cancelGlide(voice);
-    const from=voice.pitch;
+    voice.pitch=from;
     if (from===target) return;
-    // Mark the end of the held bend for sequencers that interpolate events.
-    setBend(voice,voice.bend,true);
     // A receiver with CC65 enabled owns the glide. Send just the tuned
     // endpoints on this member, without layering a software ramp on top.
     if (helperTarget!=="keyboard" && levels.get("portamentoGate")>=64) {
+      setBend(voice,voice.bend,true);
       keyOff(voice);
       voice.pitch=target;
       voice.key=Math.round(target);
@@ -283,11 +291,14 @@ function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget,
       return;
     }
     const duration=autoGlideMS;
-    const start=performance.now(), glide=voice.glide={target};
+    const glide=voice.glide={target,at:now=>now>=start+duration ? target :
+      from+(target-from)*Math.max(0,now-start)/duration};
+    // Mark the exact end of the hold for interpolating sequencers.
+    prepareMember(voice,{repeat:true});
     function advance() {
       if (voice.glide!==glide || voices.get(target)!==voice || blocked) return;
-      const elapsed=Math.max(0,performance.now()-start);
-      voice.pitch=elapsed>=duration ? target : from+(target-from)*elapsed/duration;
+      const now=performance.now(),elapsed=Math.max(0,now-start);
+      voice.pitch=glide.at(now);
       try { prepareMember(voice); }
       catch { blocked=true; return; } // Retry uncertain notes on the original port via silence().
       if (elapsed>=duration) voice.glide=null;
@@ -372,21 +383,28 @@ function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget,
         releaseVoice(pitch,voice);
         continue;
       }
-      if (voice.glide && (!wanted.has(pitch) || !soloCamera(voice.sources) || rearticulatePitches.has(pitch))) {
+      const lifting=!wanted.has(pitch);
+      const strike=!lifting && (voice.lifted || rearticulatePitches.has(pitch));
+      const freeze=lifting && Boolean(voice.glide);
+      if (voice.glide && (lifting || !soloCamera(voice.sources) || strike)) {
+        voice.pitch=lifting ? voice.glide.at(performance.now()) : pitch;
         cancelGlide(voice);
-        voice.pitch=pitch;
       }
-      prepareMember(voice);
-      if (!wanted.has(pitch)) voice.lifted = true;
-      else if (voice.lifted || rearticulatePitches.has(pitch)) {
-        // Reattack a latched pitch without accumulating duplicate sustained voices.
-        const cyclePedal = voice.controls.get("sustain") >= 64;
-        if (cyclePedal) setControl(voice.ch,voice.controls,"sustain",null);
+      if (strike) {
+        // Release the old anchor before tuning a fresh attack. The key
+        // held by the pedal may be far from the original slide target.
+        if (voice.controls.get("sustain")>=64) setControl(voice.ch,voice.controls,"sustain",null);
         keyOff(voice);
-        if (cyclePedal) setControl(voice.ch,voice.controls,"sustain",127);
-        voice.velocity=velocities.get(pitch) ?? 90; keyOn(voice);
+        voice.key=Math.round(pitch);
+        voice.pitch=pitch;
+        voice.velocity=velocities.get(pitch) ?? 90;
         voice.lifted = false;
+        voice.frozen = false;
       }
+      prepareMember(voice,{lifting});
+      if (freeze) voice.frozen=true;
+      if (strike) keyOn(voice);
+      voice.lifted=lifting;
     }
 
     let waiting = 0;
@@ -419,7 +437,8 @@ function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget,
   return {update,silence,close:silence,releaseDrums,drumHit};
 }
 
-function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
+function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings, microtonal) {
+  const wheelCents = wheel => (microtonal ? tunedWheel(wheel) : wheel-8192)*100/4096;
   if (!isHandTone(tone)) throw Error("Choose a synth tone.");
   let settings=normalizeSynthSettings(initialSettings);
   const context=audioFactory();
@@ -587,7 +606,7 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
   }
   function start(pitch) {
     const now=context.currentTime;
-    const voice=createVoice(tone,pitch,((levels.get("pitch") ?? 8192)-8192)/8192*200);
+    const voice=createVoice(tone,pitch,wheelCents(levels.get("pitch") ?? 8192));
     const arpStrengths=settings.arpMode!=="off" ? arpVelocities.get(pitch) : null;
     voice.velocity=arpStrengths?.size ? Math.max(...arpStrengths.values()) : velocities.get(pitch) ?? 90;
     voice.held=true;
@@ -607,8 +626,8 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
       smooth(mixer.gain,mixerLevel());
     if (id==="filter") smooth(filter.frequency,filterCutoff(level));
     if (id==="wah") setWah(level);
-    if (id==="pitch") for (const voice of voices.values())
-      for (const {osc,offset} of voice.oscillators) smooth(osc.detune,(level-8192)/8192*200+offset);
+    if (id==="pitch") for (const voice of voices.values()) if (!voice.frozen)
+      for (const {osc,offset} of voice.oscillators) smooth(osc.detune,wheelCents(level)+offset);
   }
   function stopArp() {
     if (arpTimer!==null) performanceTimers.clearInterval(arpTimer);
@@ -672,6 +691,11 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
       arpTimer.unref?.();
     }
   }
+  // AudioParam.value may lag a reversal or pedal lift by a render quantum.
+  function frequencyAt(glide,now) {
+    const fraction=Math.min(1,Math.max(0,(now-glide.start)/glide.duration));
+    return glide.from*(glide.to/glide.from)**fraction;
+  }
   function play(wanted, rearticulatePitches=new Set(), moves=new Map()) {
     if (settings.arpMode!=="off") {
       updateArp(wanted);
@@ -700,10 +724,7 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
         const endHz=440*2**((pitch-69)/12);
         for (const partial of voice.oscillators) {
           const {osc,ratio,glide}=partial;
-          // AudioParam.value can lag a reversal by a render quantum. Evaluate
-          // the previous exponential ramp at this exact audio-clock time.
-          const fraction=glide ? Math.min(1,Math.max(0,(now-glide.start)/glide.duration)) : 0;
-          const from=glide ? glide.from*(glide.to/glide.from)**fraction : 440*2**((old-69)/12)*ratio;
+          const from=glide ? frequencyAt(glide,now) : 440*2**((old-69)/12)*ratio;
           const to=Math.min(endHz*ratio,(context.sampleRate || 48000)/2);
           partial.glide={start:now,duration,from,to};
           hold(osc.frequency,now);
@@ -724,6 +745,15 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
       if (sourceOwners.has(pitch)) voice.sources=levels.get("sustain")===127
         ? new Set([...voice.sources,...sourceOwners.get(pitch)]) : new Set(sourceOwners.get(pitch));
       if (wanted.has(pitch)) continue;
+      if (voice.held && levels.get("sustain")===127) {
+        // Freeze an interrupted slide at the same fractional pitch as MIDI.
+        const now=context.currentTime;
+        for (const {osc,glide} of voice.oscillators) if (glide && now<glide.start+glide.duration) {
+          hold(osc.frequency,now);
+          osc.frequency.setValueAtTime(frequencyAt(glide,now),now);
+          voice.frozen=true;
+        }
+      }
       voice.held=false;
       if (levels.get("sustain")!==127) release(pitch);
     }
@@ -732,7 +762,7 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
       const voice=voices.get(pitch);
       if (voice) {
         if (!voice.held || rearticulatePitches.has(pitch)) {
-          if (voice.id!==tone) {
+          if (voice.id!==tone || voice.frozen) {
             release(pitch,.008);start(pitch);continue;
           }
           // Rearticulate a latched pitch on its original oscillator.
@@ -926,7 +956,7 @@ export async function createGestureOutput({mode, port, channel=1, microtonal=fal
     }
     onAudioState?.(state);
   }
-  const backend = mode==="midi" ? makeMIDI(port,channel,microtonal,splitHelper,backendHelpers,helperTarget,midiTuning,helpers) : makeSynth(tone,backendHelpers,audioFactory,audioChanged,synth);
+  const backend = mode==="midi" ? makeMIDI(port,channel,microtonal,splitHelper,backendHelpers,helperTarget,midiTuning,helpers) : makeSynth(tone,backendHelpers,audioFactory,audioChanged,synth,microtonal);
   let output=Object.create(backend);
   output.update=(pitches,values,options)=>backend.update(pitches.filter(pitch=>noteInRange(pitch,range)),combinedControls(values),options);
   const percussion=output;

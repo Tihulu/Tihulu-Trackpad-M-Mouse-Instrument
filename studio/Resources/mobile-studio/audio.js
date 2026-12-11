@@ -701,15 +701,15 @@ export class SoundEngine extends DrumEngine {
     this.setPlayerVolume(index, level);
   }
 
-  noteOff(note, index = 0, key = String(note)) {
+  noteOff(note, index = 0, key = String(note), heldPitch) {
     const player = this._players[index];
     const voice = player?.keys.get(String(key));
     if (!voice) return;
     // Freeze the timed glide at lift, including a voice held by the pedal.
     // Its oscillator and filter would otherwise finish the scheduled slide.
-    if (voice.glide?.end > this.context.currentTime) {
+    if (Number.isFinite(heldPitch) || voice.glide?.end > this.context.currentTime) {
       const now = this.context.currentTime;
-      voice.hz = heldHz(voice, now);
+      voice.hz = Number.isFinite(heldPitch) ? 440 * 2 ** ((heldPitch-69)/12) : heldHz(voice, now);
       voice.glide = null;
       const hold = (param, value) => {
         param.cancelScheduledValues(now);

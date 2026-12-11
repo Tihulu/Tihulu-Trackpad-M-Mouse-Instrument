@@ -528,10 +528,10 @@ export class MusicEngine {
     const voice = this.trackpadVoices.get(owner);
     if (!voice) return;
     this.trackpadVoices.delete(owner);
-    if (voice.local) this.audio.noteOff(voice.pitch, BUS.trackpad, voice.key);
+    const held = voice.tuned ? this.tuned.off(voice.key) : undefined;
+    if (voice.local) this.audio.noteOff(voice.pitch, BUS.trackpad, voice.key, held);
     this.mirror?.(['off',BUS.trackpad,voice.key]);
-    if (voice.tuned) this.tuned.off(voice.key);
-    else if (voice.wire) {
+    if (!voice.tuned && voice.wire) {
       this.midi.releaseOwner(voice.key);
       if (voice.depth) this._trackpadModulation(voice, 0);
     }

@@ -115,6 +115,11 @@ final class NativeScaleStudioPlayer: ObservableObject {
     private let send: ([UInt8]) -> Bool
     private let closePort: () -> Void
     private var panelControls = MIDIPanelControlState()
+    private var wheel = 8192
+    private var wheelLimits = 0...16383
+    // Note Off leaves the receiver's release envelope alive. Keep its bend
+    // until this member is actually needed again or the bridge is closed.
+    private var released: [(channel: Int, bend: Int)] = []
     private let preferences: UserDefaults?
     private static let rangeKey = "TIHULU.scaleManual.noteRange.v1"
 
@@ -194,11 +199,24 @@ final class NativeScaleStudioPlayer: ObservableObject {
                 .min { $0.value.order < $1.value.order }?.key
             if let channel = available, !releaseVoice(channel) { return }
         }
-        guard let channel = available else {
+        guard var channel = available else {
             error = "Eight keys are held. Release a key to play another note."
             return
         }
         if output.sendsMIDI && !connect(view) { gestures.remove(id); return }
+        if output.sendsMIDI {
+            guard updateWheel(output: output, adding: pitch) else { return }
+            let target = combinedBend(pitch)
+            if let matching = released.first(where: { $0.bend == target }) {
+                channel = matching.channel
+            } else if let unused = Self.channels.first(where: { member in
+                voices[member] == nil && !released.contains(where: { $0.channel == member })
+            }) {
+                channel = unused
+            } else if let oldest = released.first {
+                channel = oldest.channel
+            }
+        }
         if output.playsSound {
             do { try localPlay(channel, pitch.frequency) }
             catch let audioError {
@@ -212,6 +230,7 @@ final class NativeScaleStudioPlayer: ObservableObject {
             guard prepareChannel(channel, pitch: pitch),
                   send([UInt8(0x90 | channel), pitch.anchor, 100]) else { failedMIDI(); return }
         }
+        released.removeAll { $0.channel == channel }
         nextOrder &+= 1
         voices[channel] = Voice(pitch: pitch, output: output, order: nextOrder)
         pressed[id] = channel
@@ -261,6 +280,7 @@ final class NativeScaleStudioPlayer: ObservableObject {
     func stopAll() {
         releaseKeys()
         panelControls = MIDIPanelControlState()
+        resetWheel()
         resetLocalControls()
         sustain = false
         if connected { closePort() }
@@ -278,10 +298,59 @@ final class NativeScaleStudioPlayer: ObservableObject {
         owner == nil || owner == view || (gestures.isEmpty && voices.isEmpty && !panelControls.hasPanelClaims)
     }
 
-    private func combinedBend(_ pitch: ScalePianoKeys.Pitch?) -> Int {
-        // Each member keeps its own tuning. Wheel return adds zero to that
-        // member's original bend, rather than centering the whole chord.
-        max(0, min(16383, (pitch?.bend ?? 8192) + panelControls.value(.init(.pitchBend)) - 8192))
+    private func resetWheel() {
+        wheel = 8192
+        wheelLimits = 0...16383
+        released.removeAll()
+    }
+
+    private func combinedBend(_ pitch: ScalePianoKeys.Pitch) -> Int {
+        if wheel == 8192 { return pitch.bend }
+        return MIDIPitchBend.value(for: pitch.cents / 200 + MIDIPitchBend.displacement(for: wheel))
+    }
+
+    // A ±2-semitone receiver must fit both tuning and the player's wheel.
+    // Limit one shared interval, not each chord member separately. Keep the
+    // limit until center so lifting a key cannot pull the remaining notes.
+    private func updateWheel(output: ScaleStudioOutput, adding pitch: ScalePianoKeys.Pitch? = nil) -> Bool {
+        let target = SensorDestination(.pitchBend)
+        let raw = panelControls.value(target)
+        if raw == 8192 || !output.sendsMIDI || (raw < 8192 && wheel > 8192) || (raw > 8192 && wheel < 8192) {
+            wheelLimits = 0...16383
+        }
+        if output.sendsMIDI && raw != 8192 {
+            var low = wheelLimits.lowerBound, high = wheelLimits.upperBound
+            func include(_ voice: ScalePianoKeys.Pitch) {
+                let fraction = voice.cents / 200
+                low = max(low, MIDIPitchBend.value(for: -1 - fraction))
+                high = min(high, MIDIPitchBend.value(for: 1 - fraction))
+            }
+            for voice in voices.values where voice.output.sendsMIDI { include(voice.pitch) }
+            if let pitch { include(pitch) }
+            wheelLimits = low...high
+        }
+        let next = max(wheelLimits.lowerBound, min(wheelLimits.upperBound, raw))
+        guard next != wheel else { return true }
+        wheel = next
+        if output.playsSound { localControl(.init(target, value: wheel)) }
+        if output.sendsMIDI && connected {
+            for channel in Self.channels {
+                // The manual can also serve as a controller before any notes.
+                // A newly admitted key receives its bend in prepareChannel.
+                let bend: Int
+                if let voice = voices[channel], voice.output.sendsMIDI {
+                    bend = combinedBend(voice.pitch)
+                } else {
+                    guard pitch == nil, !released.contains(where: { $0.channel == channel }) else { continue }
+                    bend = wheel
+                }
+                guard send([UInt8(0xe0 | channel), UInt8(bend & 127), UInt8(bend >> 7)]) else {
+                    failedMIDI()
+                    return false
+                }
+            }
+        }
+        return true
     }
 
     private static func localControlAvailable(_ destination: SensorDestination) -> Bool {
@@ -319,16 +388,11 @@ final class NativeScaleStudioPlayer: ObservableObject {
             updateSustain()
             return panelSession == session
         }
+        if command.destination.kind == .pitchBend { return updateWheel(output: output) }
         if output.playsSound { localControl(command) }
         if output.sendsMIDI && connected {
             for channel in Self.channels {
-                let bytes: [UInt8]
-                if command.destination.kind == .pitchBend {
-                    let bend = combinedBend(voices[channel]?.pitch)
-                    bytes = [UInt8(0xe0 | channel), UInt8(bend & 127), UInt8(bend >> 7)]
-                } else {
-                    bytes = [UInt8(0xb0 | channel), UInt8(command.destination.number), UInt8(command.value)]
-                }
+                let bytes = [UInt8(0xb0 | channel), UInt8(command.destination.number), UInt8(command.value)]
                 guard send(bytes) else { failedMIDI(); return false }
             }
         }
@@ -368,8 +432,8 @@ final class NativeScaleStudioPlayer: ObservableObject {
         guard let voice = voices.removeValue(forKey: channel) else { return true }
         localMute(channel)
         if voice.output.sendsMIDI {
-            guard send([UInt8(0x80 | channel), voice.pitch.anchor, 0]),
-                  send([UInt8(0xe0 | channel), 0, 64]) else { failedMIDI(); return false }
+            guard send([UInt8(0x80 | channel), voice.pitch.anchor, 0]) else { failedMIDI(); return false }
+            released.append((channel, combinedBend(voice.pitch)))
         }
         publish()
         return true
@@ -386,6 +450,7 @@ final class NativeScaleStudioPlayer: ObservableObject {
         voices.removeAll()
         sustain = false
         panelControls = MIDIPanelControlState()
+        resetWheel()
         resetLocalControls()
         panelSession = UUID()
         publish()

@@ -91,10 +91,16 @@ export class TunedMidi {
       this.midi.repeatPitch(voice.output, voice.channel, key);
       const start = this.timer.clock();
       const glide = voice.glide = {target:pitch};
-      glide.sample = () => {
+      glide.sample = (lifting=false) => {
         const elapsed = Math.max(0, this.timer.clock() - start);
         const done = elapsed >= duration;
         const current = done ? pitch : from + (pitch - from) * (elapsed / duration);
+        // An attack at finger-up is audible on plucked patches. Keep
+        // the previous in-range bend if this sample needs another key.
+        if (lifting) {
+          const wheel=this.stateFor(voice.output,voice.base).pitch ?? 0;
+          if (Math.abs(current+2*wheel-voice.note)>2) return 0;
+        }
         this.setPitch(key, voice, current, velocity, false, pitch);
         return done ? 0 : duration - elapsed;
       };
@@ -161,13 +167,16 @@ export class TunedMidi {
     const v=this.voices.get(key);
     if(!v)return;
     const sustain=this.stateFor(v.output,v.base).sustain>=.5;
+    let held;
     if (sustain && v.glide) {
-      v.glide.sample();
+      v.glide.sample(true);
       if (this.voices.get(key)!==v) return;
+      held=v.note+2*v.bend;
     }
     this.cancelGlide(v);
     if(sustain)v.released=true;
     else this.end(key,v);
+    return held;
   }
   end(key,v) {
     this.cancelGlide(v);
