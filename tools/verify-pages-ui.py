@@ -150,6 +150,7 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
             checks = [("pocket-studio/play-selection-browser.cjs", "mobile-studio/"),
                       ("pocket-studio/extra-notes-browser.cjs", "mobile-studio/"),
                       ("pocket-studio/scale-studio-browser.cjs", "mobile-studio/"),
+                      ("pocket-studio/trackpad-songs-browser.cjs", "mobile-studio/"),
                       ("pocket-studio/pad-micro-browser.cjs", "mobile-studio/"),
                       ("pocket-studio/media-playback-browser.cjs", "mobile-studio/")]
             if engine == "chromium":

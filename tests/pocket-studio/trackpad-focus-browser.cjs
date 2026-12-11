@@ -30,7 +30,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       await idle('Finger lifted');
       // A browser can show its focus outline without any pitch selection.
       await page.focus('#trackpad-vibrato');
-      for (const id of ['trackpad-find-scale','trackpad-tune-scale']) {
+      for (const id of ['trackpad-find-scale','trackpad-songs','trackpad-tune-scale']) {
         await page.keyboard.press('Tab');
         assert.ok(await page.locator('#'+id).evaluate(el => el.matches(':focus')));
       }

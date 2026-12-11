@@ -14,9 +14,12 @@ export function vibratoDepth(startY, y) {
   return clamp((startY - y - .02) / (1 / 3 - .02), 0, 1);
 }
 
-export function trackpadDefaultRange({root = 0, octave = 4} = {}) {
+export function trackpadDefaultRange({root = 0, octave = 4, score} = {}) {
   const low = clamp(12 * (octave + 1) + root, 0, 127);
-  return {low, high:Math.min(low + 12, 127)};
+  // Some finite song references continue above the first octave. Expose the
+  // whole fragment without wrapping it, and keep explicit player ranges intact.
+  const span = score && !score.scale.octavePeriodic ? Math.max(12, Math.ceil(score.scale.steps.at(-1))) : 12;
+  return {low, high:Math.min(low + span, 127)};
 }
 
 export function normalizeExtraNotes(value) {
@@ -33,14 +36,14 @@ export function cleanExtraCents(notes, edits) {
   return result;
 }
 
-export function trackpadLayout({scale, root = 0, octave = 4, mode = 'fretted', noteRange = null, extraNotes = [], extraCents = {}}) {
+export function trackpadLayout({scale, root = 0, octave = 4, mode = 'fretted', noteRange = null, extraNotes = [], extraCents = {}, score}) {
   const preset = (typeof scale === 'string' ? getScale(scale) : scale) || getScale('major');
-  const automatic = trackpadDefaultRange({root, octave});
+  const automatic = trackpadDefaultRange({root, octave, score});
   const selected = normalizeNoteRange(noteRange);
   // The automatic octave follows the tuned tonic. Explicit MIDI limits stay put.
   const offset = preset.steps[0];
   const tonic = selected?.low ?? clamp(automatic.low + offset,0,127);
-  const top = selected?.high ?? clamp(automatic.low + 12 + (preset.octavePeriodic ? offset : 0),0,127);
+  const top = selected?.high ?? (preset.octavePeriodic ? clamp(automatic.low + 12 + offset,0,127) : automatic.high);
   const count = preset.steps.length + (preset.octavePeriodic ? 1 : 0);
   const pitches = [];
   // An explicit range can span several octaves. Keep the chosen scale/root;

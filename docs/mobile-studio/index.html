@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="./midi-panel.css?v=dca8a741610dab68">
 <link rel="stylesheet" href="./style.css?v=6d00210141b9dc9a">
 <link rel="stylesheet" href="./trackpad.css?v=ed2e093cc4a3c3c0">
-<link rel="stylesheet" href="./scale-studio.css?v=4dd9a2ba865c53c7">
+<link rel="stylesheet" href="./scale-studio.css?v=b56a45f0991a28ab">
 <link rel="stylesheet" href="./pad-micro.css?v=6ddc9db829e47dae">
 <script type="importmap">
 {
@@ -38,14 +38,14 @@
     "../shared/song-search.mjs": "../shared/song-search.mjs?v=809182562d50d286",
     "../shared/world-scales.js": "../shared/world-scales.js?v=f65ce67d4945bafe",
     "./air-mapping.js": "./air-mapping.js?v=94fbd4819a882f25",
-    "./app.js": "./app.js?v=54558d0f84d5f743",
+    "./app.js": "./app.js?v=a1a1e89753ca0d13",
     "./audio.js": "./audio.js?v=37675932ec90de1d",
     "./bluetooth-midi.mjs": "./bluetooth-midi.mjs?v=533f34ad6a3fc7b0",
     "./daw-pairing.js": "./daw-pairing.js?v=3ca89ea339d54eae",
     "./drum-engine.js": "./drum-engine.js?v=f9524b2b92cbf59e",
     "./drum-kits.js": "./drum-kits.js?v=b22e1da5fa8500e9",
     "./drum-pattern.mjs": "./drum-pattern.mjs?v=1c98d4de71876de2",
-    "./icons.js": "./icons.js?v=bf0e8195c13a27d9",
+    "./icons.js": "./icons.js?v=9d2490d1e33f4d37",
     "./instrument-profiles.js": "./instrument-profiles.js?v=6ee4dbf2f28587b8",
     "./language.js": "./language.js?v=3e206f27a066850f",
     "./midi-panel.js": "./midi-panel.js?v=d079ca8156ba807c",
@@ -70,12 +70,14 @@
     "./performance-loop.mjs": "./performance-loop.mjs?v=c448c70614a7b126",
     "./performance-timers.mjs": "./performance-timers.mjs?v=4a72fdae8184d8ef",
     "./receiver.js": "./receiver.js?v=1848987c252addfe",
-    "./scale-studio.js": "./scale-studio.js?v=b10e0dc3e552476d",
+    "./scale-studio.js": "./scale-studio.js?v=b73b627342e9c851",
     "./scale-tuning.js": "./scale-tuning.js?v=2b01952950d7332f",
     "./sensors.js": "./sensors.js?v=6962a39d6834fb45",
     "./sequencer.js": "./sequencer.js?v=e371a502bc11d68b",
+    "./song-notes.js": "./song-notes.js?v=7733442371c07ded",
     "./tabletop.js": "./tabletop.js?v=142a956155214694",
-    "./trackpad.js": "./trackpad.js?v=a5db1d49a7c5cee2",
+    "./trackpad-songs.js": "./trackpad-songs.js?v=57467112fceb2279",
+    "./trackpad.js": "./trackpad.js?v=5380c9a8b0970bd4",
     "./tuned-midi.js": "./tuned-midi.js?v=924f09a3f160bdd6",
     "./vendor/fflate-0.8.2.mjs": "./vendor/fflate-0.8.2.mjs?v=8cc1f687e0159e97",
     "./vendor/jsqr-1.4.0.mjs": "./vendor/jsqr-1.4.0.mjs?v=cd3da14e85393090",
@@ -134,6 +136,10 @@
 <button id="trackpad-edit-drums" type="button" data-t="editDrums" hidden>Edit drums</button>
 </div>
 <div class="scale-tools" id="trackpad-scale-tools"></div>
+<div id="trackpad-song-strip" hidden>
+<div id="trackpad-song-active" hidden><strong id="trackpad-song-title"></strong><button type="button" id="trackpad-restore-song"></button><button type="button" id="trackpad-free"></button></div>
+<button type="button" id="trackpad-match" hidden></button>
+</div>
 <details id="trackpad-extras">
 <summary><span data-t="trackpadExtras">Extra notes</span><strong id="trackpad-extra-names" aria-live="polite"></strong></summary>
 <div class="trackpad-extra-actions">
@@ -229,5 +235,5 @@
 
 </div></dialog>
 <div id="depth-overlay"><div id="xr-readout"></div><button type="button" id="xr-camera-fallback" data-t="useCamera" hidden>Use hand camera</button><button type="button" id="xr-stop" data-t="stopSensor">Stop sensor</button></div>
-<script type="module" src="./app.js?v=54558d0f84d5f743"></script>
+<script type="module" src="./app.js?v=a1a1e89753ca0d13"></script>
 </body></html>

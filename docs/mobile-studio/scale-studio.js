@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {WORLD_SCALES,getScale,groupLabel,scaleLabel} from '../shared/world-scales.js';
-import {normalizeSongSearch} from '../shared/song-search.mjs';
+import {songProfile,trackpadSongs,songTitle} from './trackpad-songs.js';
+import {normalizeSongSearch,matchesSongSearch} from '../shared/song-search.mjs';
 import {bankKey,pitchName} from './pad-bank.js';
 import {scaleFamily} from './pad-library.js';
 import {COMMA_CENTS,degreeCents,cleanTuning,tuningError} from './scale-tuning.js';
@@ -14,12 +15,13 @@ const catalog=WORLD_SCALES.map(scale=>({
   search:normalizeSongSearch([scale.id,scale.label,scale.group,scaleLabel(scale,'tr'),groupLabel(scale.group,'tr')].join(' ')),
 }));
 
-function markup(t){
+function markup(t,trackpad){
   const comma=t('comma','koma');
   return `
   <header>
     <div class="scale-switch">
       <button id="scale-browse" autofocus>${icon('globe')} ${t('Find scale','Dizi bul')}</button>
+      <button id="scale-songs" ${trackpad?'':'hidden'}>${icon('song')} ${t('Songs','Şarkılar')}</button>
       <button id="scale-edit">${icon('sliders')} ${t('Tune notes','İnce ayar')}</button>
     </div>
     <button id="scale-close" aria-label="${t('Close','Kapat')}">${icon('close',22)}</button>
@@ -41,6 +43,25 @@ function markup(t){
       <output id="scale-count"></output>
     </div>
     <div id="scale-results"></div>
+  </section>
+  <section id="trackpad-song-picker" hidden>
+    <div class="scale-between"><input type="search" id="trackpad-song-search" autocomplete="off" spellcheck="false" placeholder="${t('Song, artist or scale…','Şarkı, sanatçı veya makam…')}" aria-label="${t('Search song presets','Şarkı presetlerinde ara')}">
+      <output id="trackpad-song-count"></output>
+    </div>
+    <div class="scale-filters">
+      <select id="trackpad-song-collection" aria-label="${t('Collection','Koleksiyon')}">
+        <option value="all">${t('All presets','Tüm presetler')}</option>
+        <option value="popular">${t('Rock / electronic','Rock / elektronik')}</option>
+        <option value="turkish">${t('Turkish','Türk müziği')}</option>
+        <option value="world">${t('World','Dünya')}</option>
+        <option value="jazz">${t('Jazz','Caz')}</option>
+        <option value="experimental">${t('Experimental','Deneysel')}</option>
+        <option value="imported">${t('Imported','İçe aktarılanlar')}</option>
+      </select>
+      <label><input id="trackpad-song-micro" type="checkbox"> ${t('Microtonal','Mikrotonal')}</label>
+    </div>
+    <small>${t('Choose a song to see its scale and passing notes. The backing keeps playing.','Diziyi ve ara notaları görmek için şarkı seç. Eşlik çalmaya devam eder.')}</small>
+    <div id="trackpad-song-results"></div>
   </section>
   <section id="scale-tuner">
     <div class="scale-between">
@@ -91,7 +112,7 @@ export function mountScaleStudio({language,profile,preview,stopPreview,roundedMi
   document.body.append(dialog);
   const el=id=>dialog.querySelector('#'+id);
   const t=(en,tr)=>language()==='tr'?tr:en;
-  let part,prefs,scale,root,draft,rows,selected,timer;
+  let part,prefs,scale,root,draft,rows,selected,timer,score,songs;
   const drafts=new Map();
   const sameBank=()=>prefs.activeBank && !prefs.activeBank.songId && scale.id===prefs.scale && root===prefs.root;
 
@@ -100,19 +121,24 @@ export function mountScaleStudio({language,profile,preview,stopPreview,roundedMi
     host.hidden=!visible;
     if(!visible)return;
     const source=profile(target),key=bankKey(getScale(source.scale),source.root);
-    const edited=Object.keys(source.activeBank?source.activeBank.tuning??{}:source.tunings[key]??{}).length ||
+    const edited=source.score?source.score.edited:Object.keys(source.activeBank?source.activeBank.tuning??{}:source.tunings[key]??{}).length ||
       Object.keys(source.extraCentsByScale?.[key]??{}).length;
     if(!host.children.length){
-      for(const action of ['find','tune']){
+      for(const action of target==='trackpad'?['find','songs','tune']:['find','tune']){
         const button=document.createElement('button');
         button.type='button';
-        button.id=target+'-'+action+'-scale';
+        button.id=action==='songs'?'trackpad-songs':target+'-'+action+'-scale';
         button.setAttribute('aria-haspopup','dialog');
-        button.onclick=()=>open(target,action==='find');
+        button.onclick=()=>open(target,action);
         host.append(button);
       }
     }
-    host.firstElementChild.innerHTML=icon('globe')+t('World / scales','Dünya / Diziler');
+    host.firstElementChild.innerHTML=icon('globe')+(target==='trackpad'?t('World','Dünya'):t('World / scales','Dünya / Diziler'));
+    if(target==='trackpad'){
+      const picker=host.querySelector('#trackpad-songs');
+      picker.innerHTML=icon('song')+t('Songs','Şarkılar');
+      picker.classList.toggle('selected',!!source.score);
+    }
     host.lastElementChild.innerHTML=icon('sliders')+t('Tune notes','İnce ayar')+(edited?' <b>¢</b>':'');
   }
 
@@ -147,7 +173,7 @@ export function mountScaleStudio({language,profile,preview,stopPreview,roundedMi
       label.append(sub);button.append(label,badge);
       button.dataset.scale=item.id;
       button.setAttribute('aria-pressed',String(item===scale));
-      button.onclick=()=>{scale=item;view(false);};
+      button.onclick=()=>{score=null;scale=item;view('tune');};
       const row=document.createElement('div'),audition=document.createElement('button');
       audition.className='scale-audition';
       audition.innerHTML=icon('play',16);
@@ -169,6 +195,43 @@ export function mountScaleStudio({language,profile,preview,stopPreview,roundedMi
       return row;
     }));
     if(!filtered.length)list.textContent=t('No matches. Try All scales or clear a filter.','Sonuç yok. Tüm dizileri seç veya bir filtreyi kaldır.');
+    list.scrollTop=0;
+  }
+
+  function showSongs(){
+    songs??=trackpadSongs();
+    const term=el('trackpad-song-search').value,category=el('trackpad-song-collection').value;
+    const micro=el('trackpad-song-micro').checked;
+    const matches=songs.filter(song=>{
+      const group=song.origin==='imported'?'imported':song.category;
+      if((category!=='all'&&group!==category)||!matchesSongSearch(song,term))return false;
+      if(!micro)return true;
+      const info=songProfile(prefs,song);
+      return fractional(info.scale)||Object.keys(info.originalCents).length>0;
+    });
+    const list=el('trackpad-song-results');
+    el('trackpad-song-count').textContent=matches.length+t(' presets',' preset');
+    list.replaceChildren(...matches.map(song=>{
+      const button=document.createElement('button'),text=document.createElement('span');
+      const detail=document.createElement('small'),badge=document.createElement('b');
+      button.dataset.song=song.id;
+      button.setAttribute('aria-pressed',String(score?.song.id===song.id));
+      const info=songProfile(prefs,song);
+      text.textContent=songTitle(song,language());
+      detail.textContent=pitchName(info.root,language())+' · '+scaleLabel(info.scale,language());
+      const extras=info.extraNotes.map(pc=>{
+        const offset=info.extraCents[pc]??info.originalCents[pc]??0;
+        return pitchName(pc,language())+(offset<0?'↓':offset>0?'↑':'');
+      });
+      badge.textContent=extras.length?'＋ '+extras.join(' '):'›';
+      badge.classList.toggle('has-notes',!!extras.length);
+      text.append(detail);button.append(text,badge);
+      button.onclick=()=>{score=info;scale=info.scale;root=info.root;view('tune');};
+      return button;
+    }));
+    if(!matches.length)list.textContent=category==='imported'&&!term
+      ?t('Import songs in Chord pads → Pad presets.','Akor padleri → Pad presetleri bölümünden şarkı aktarabilirsin.')
+      :t('No matching songs.','Eşleşen şarkı bulunamadı.');
     list.scrollTop=0;
   }
 
@@ -258,22 +321,24 @@ export function mountScaleStudio({language,profile,preview,stopPreview,roundedMi
   }
 
   function tune(){
-    const key=bankKey(scale,root);
+    const key=score?'song:'+score.song.id:bankKey(scale,root);
     // Keep each audition separate. Apply saves only the displayed root and scale.
     if(!drafts.has(key))drafts.set(key,{
-      degree:{...(sameBank()?prefs.activeBank.tuning:prefs.tunings[key])},
-      extra:{...prefs.extraCentsByScale?.[key]},
+      degree:{...(score?.tuning??(sameBank()?prefs.activeBank.tuning:prefs.tunings[key]))},
+      extra:{...(score?.extraCents??prefs.extraCentsByScale?.[key])},
     });
     draft=drafts.get(key);
-    el('tune-name').textContent=scaleLabel(scale,language());
-    el('tune-group').textContent=groupLabel(scale.group,language());
+    el('tune-name').textContent=score?songTitle(score.song,language()):scaleLabel(scale,language());
+    el('tune-group').textContent=score?scaleLabel(scale,language()):groupLabel(scale.group,language());
+    el('tune-apply').textContent=score?t('Use notes','Notaları aç'):t('Apply','Uygula');
+    el('tune-root').disabled=!!score;
     el('tune-root').value=root;
     const grid=el('tune-degrees');
     grid.replaceChildren();
     const base=reference(scale);
     rows=scale.steps.map((step,index)=>({kind:'degree',index,base:base+Math.round(step),original:degreeCents(scale,index),limit:100}));
-    for(const pc of prefs.extrasByScale?.[key]??[]){
-      rows.push({kind:'extra',index:pc,base:base+((pc-root+12)%12),original:0,limit:50});
+    for(const pc of score?.extraNotes??prefs.extrasByScale?.[key]??[]){
+      rows.push({kind:'extra',index:pc,base:base+((pc-root+12)%12),original:score?.originalCents[pc]??0,limit:50});
     }
     rows.sort((a,b)=>a.base+a.original/100-b.base-b.original/100);
     for(const row of rows){
@@ -288,7 +353,9 @@ export function mountScaleStudio({language,profile,preview,stopPreview,roundedMi
     }
     selected=rows.find(row=>Object.hasOwn(draft[row.kind],row.index)) ??
       rows.find(row=>Math.abs(row.original)>.01) ?? rows[0];
-    el('tune-context').textContent=part==='trackpad'
+    el('tune-context').textContent=score
+      ? t('Tuning is saved for this song only. Free play keeps your previous notes.','İnce ayar bu şarkı için kaydedilir. Serbest çalımda önceki notaların korunur.')
+      : part==='trackpad'
       ? t('Saved for this root and scale on Trackpad.','Trackpad’de bu kök ve dizi için kaydedilir.')
       : prefs.activeBank && !sameBank()
         ? t('Apply switches to scale pads. To edit a song chord, use Edit pads.','Uygula ile dizi padlerine geçersin. Şarkı akorunu Padleri düzenle ile değiştirebilirsin.')
@@ -297,29 +364,36 @@ export function mountScaleStudio({language,profile,preview,stopPreview,roundedMi
     update();
   }
 
-  function view(browse){
+  function view(tab){
     stop();
+    const pick=tab==='songs',browse=tab==='find',edit=tab==='tune';
     el('scale-library').hidden=!browse;
-    el('scale-tuner').hidden=el('tune-apply').hidden=el('tune-reset-all').hidden=browse;
+    el('trackpad-song-picker').hidden=!pick;
+    el('scale-tuner').hidden=el('tune-apply').hidden=el('tune-reset-all').hidden=!edit;
     el('scale-browse').setAttribute('aria-pressed',String(browse));
-    el('scale-edit').setAttribute('aria-pressed',String(!browse));
-    if(browse)results();
+    el('scale-songs').setAttribute('aria-pressed',String(pick));
+    el('scale-edit').setAttribute('aria-pressed',String(edit));
+    if(pick)showSongs();
+    else if(browse)results();
     else tune();
     el('scale-tuner').scrollTop=0;
-    if(dialog.open)el(browse?'scale-browse':'scale-edit').focus({preventScroll:true});
+    el('tune-degrees').scrollTop=0;
+    if(dialog.open)el(pick?'scale-songs':browse?'scale-browse':'scale-edit').focus({preventScroll:true});
   }
-  function open(target,browse){
+  function open(target,tab){
     part=target;prefs=profile(part);
-    scale=getScale(prefs.scale);root=prefs.root;
+    scale=getScale(prefs.scale);root=prefs.root;score=prefs.score;songs=null;
     drafts.clear();
     dialog.setAttribute('aria-label',t('Scales and tuning','Diziler ve akort'));
-    dialog.innerHTML=markup(t);
+    dialog.innerHTML=markup(t,part==='trackpad');
+    el('trackpad-song-search').oninput=el('trackpad-song-collection').onchange=el('trackpad-song-micro').onchange=showSongs;
     el('tune-root').replaceChildren(...Array.from({length:12},(_,n)=>new Option(pitchName(n,language()),n)));
     const groups=new Set(catalog.filter(row=>row.family==='world').map(row=>row.scale.group));
     el('scale-region').replaceChildren(new Option(t('All traditions','Tüm gelenekler'),''),
       ...Array.from(groups,group=>new Option(groupLabel(group,language()),group)));
-    el('scale-browse').onclick=()=>view(true);
-    el('scale-edit').onclick=()=>view(false);
+    el('scale-browse').onclick=()=>view('find');
+    el('scale-songs').onclick=()=>view('songs');
+    el('scale-edit').onclick=()=>view('tune');
     el('scale-search').oninput=results;
     el('scale-region').onchange=el('scale-collection').onchange=el('scale-micro-only').onchange=results;
     el('tune-root').onchange=event=>{stop();root=Number(event.target.value);tune();};
@@ -349,12 +423,16 @@ export function mountScaleStudio({language,profile,preview,stopPreview,roundedMi
     el('tune-apply').onclick=()=>{
       stop();
       dialog.close();
-      apply(part,scale,root,cleanTuning(scale,draft.degree),draft.extra);
+      apply(part,scale,root,cleanTuning(scale,draft.degree),draft.extra,score);
     };
-    view(browse);
+    view(tab);
     dialog.showModal();
-    if(!browse)el('scale-edit').focus({preventScroll:true});
+    if(tab!=='find')el(tab==='songs'?'scale-songs':'scale-edit').focus({preventScroll:true});
   }
-  dialog.addEventListener('close',()=>{stop();drafts.clear();});
+  dialog.addEventListener('close',()=>{
+    if(dialog.open)return;
+    stop();drafts.clear();songs=null;
+    el('trackpad-song-results')?.replaceChildren();
+  });
   return {refresh,stop};
 }

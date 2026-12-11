@@ -12,6 +12,7 @@ import {DRUM_KIT_TONES} from './drum-kits.js';
 import {makeDrumEditor,makePadLibrary} from './pad-presets.js';
 import {makePadEditor} from './pad-editor.js';
 import {normalizeDrumPattern,mountDrumPattern} from './drum-pattern.mjs';
+import {restoreSongSettings,trackpadProfile,useSongNotes,songTitle} from './trackpad-songs.js';
 import {mountScaleStudio} from './scale-studio.js';
 import {restoreTunings,tunedScale} from './scale-tuning.js';
 import {MusicEngine, BUS, MIX_PARTS, PATTERNS, DEFAULT_CHANNELS, partSound, drumTone,transitionSettings} from './music.js';
@@ -92,6 +93,7 @@ const settings = {
     root:choices(saved.trackpad?.root ?? saved.root,[...Array(12).keys()],0),
     scale:(getScale(saved.trackpad?.scale) ?? getScale(saved.scale) ?? getScale('major')).id,
     octave:choices(saved.trackpad?.octave,trackpadOctaves,4),
+    ...restoreSongSettings(saved.trackpad),
     extrasByScale:restoredExtras,extraCentsByScale:restoredCents,
     tunings:restoreTunings(saved.trackpad?.tunings),
   },
@@ -375,15 +377,22 @@ function preview(pitch,sound){
     previewTimer=setTimeout(stopPreview,520);
   });
 }
+const currentTrackpad=()=>trackpadProfile(settings.trackpad);
+function selectTrackpadSong(song,changes){
+  // Loading a note layout must not touch the running song, BPM or pad banks.
+  useSongNotes(settings.trackpad,song,changes);
+  save();renderTrackpad();midiPanel?.refresh();
+}
 const scaleStudio=mountScaleStudio({
   language:()=>displayLanguage,preview,stopPreview,
-  profile:part=>part==='trackpad'?settings.trackpad:editProfile(),
+  profile:part=>part==='trackpad'?currentTrackpad():editProfile(),
   roundedMidi:part=>engine.routes[part].mode!=='internal' && !engine.routes[part].tuned,
-  apply(part,scale,root,tuning,extraCents){
+  apply(part,scale,root,tuning,extraCents,score){
     const key=bankKey(scale,root);
     if(part==='trackpad'){
+      if(score)return selectTrackpadSong(score.song,{extraNotes:score.extraNotes,tuning,extraCents});
       const prefs=settings.trackpad;
-      prefs.scale=scale.id;prefs.root=root;
+      prefs.songId='';prefs.scale=scale.id;prefs.root=root;
       storeEdits(prefs.tunings,key,tuning);
       storeEdits(prefs.extraCentsByScale,key,extraCents);
       save();renderTrackpad();midiPanel?.refresh();
@@ -446,10 +455,41 @@ trackpadRangeReset.type='button';trackpadRangeReset.id='trackpad-range-reset';tr
 trackpadRangeReset.onclick=()=>engine.setNoteRange('trackpad',null);
 $('#trackpad-controls').append(trackpadRangeReset);
 function defaultPanelNoteRange(part) {
-  if(part==='trackpad')return trackpadDefaultRange(settings.trackpad);
+  if(part==='trackpad')return trackpadDefaultRange(currentTrackpad());
   if(part==='air')return airNoteRange(null,settings.root);
   return {low:0,high:127};
 }
+const songStrip=$('#trackpad-song-strip'),matchButton=$('#trackpad-match'),freeButton=$('#trackpad-free');
+const padSong=()=>resolveSong(profile(0).activeBank);
+matchButton.onclick=()=>selectTrackpadSong(padSong());
+freeButton.onclick=()=>selectTrackpadSong(null);
+$('#trackpad-restore-song').onclick=()=>{
+  const score=currentTrackpad().score;
+  if(score)selectTrackpadSong(score.song,{});
+};
+function renderTrackpadSong({score,mode}){
+  const backing=padSong(),canMatch=backing && backing.id!==score?.song.id;
+  const tr=displayLanguage==='tr';
+  songStrip.hidden=mode==='drums'||(!score&&!canMatch);
+  $('#trackpad-song-active').hidden=!score;
+  $('#trackpad-song-title').textContent=score?songTitle(score.song,displayLanguage):'';
+  freeButton.textContent=tr?'Serbest çal':'Free play';
+  $('#trackpad-restore-song').hidden=!score?.edited;
+  $('#trackpad-restore-song').textContent=tr?'Sıfırla':'Reset';
+  matchButton.hidden=!canMatch;
+  matchButton.textContent=canMatch?(tr?'Pad notalarını aç · ':'Use pad notes · ')+songTitle(backing,displayLanguage):'';
+}
+window.addEventListener('tihulu-song-import-changed',({detail})=>{
+  const prefs=settings.trackpad;
+  if(detail?.deleted){
+    for(const id of detail.ids??[detail.id]){
+      delete prefs.songEdits[id];
+      if(prefs.songId===id)prefs.songId='';
+    }
+    save();
+  }
+  if(mode==='trackpad'){renderTrackpad();midiPanel?.refresh();}
+});
 const extraNotesBox=$('#trackpad-extras'),extraClear=$('#trackpad-extras-clear');
 const extraButtons=Array.from({length:12},(_,note)=>{
   const button=document.createElement('button');
@@ -461,11 +501,12 @@ const extraButtons=Array.from({length:12},(_,note)=>{
 });
 extraClear.onclick=()=>changeExtraNotes(null);
 function changeExtraNotes(note) {
-  const prefs=settings.trackpad,key=currentBank(prefs);
-  const selected=new Set(prefs.extrasByScale[key]);
+  const prefs=currentTrackpad(),key=currentBank(prefs),{score}=prefs;
+  const selected=new Set(score?.extraNotes??prefs.extrasByScale[key]);
   if(note===null)selected.clear();
   else if(selected.has(note))selected.delete(note);
   else if(trackpad.availableNotes?.has(note))selected.add(note);
+  if(score)return selectTrackpadSong(score.song,{...score,extraNotes:[...selected]});
   if(selected.size)prefs.extrasByScale[key]=normalizeExtraNotes([...selected]);
   else delete prefs.extrasByScale[key];
   storeEdits(prefs.extraCentsByScale,key,cleanExtraCents([...selected],prefs.extraCentsByScale[key]));
@@ -474,12 +515,14 @@ function changeExtraNotes(note) {
   applyTrackpadLayout();
 }
 function applyTrackpadLayout(languageOnly=false) {
-  const prefs=settings.trackpad,extraNotes=prefs.extrasByScale[currentBank(prefs)] ?? [];
-  const extraCents=prefs.extraCentsByScale[currentBank(prefs)];
+  const prefs=currentTrackpad(),{score}=prefs;
+  const extraNotes=score?.extraNotes??prefs.extrasByScale[currentBank(prefs)]??[];
+  const extraCents=score?{...score.originalCents,...score.extraCents}:prefs.extraCentsByScale[currentBank(prefs)];
+  renderTrackpadSong(prefs);
   scaleStudio.refresh('trackpad',prefs.mode!=='drums');
   if(languageOnly)trackpad.setLanguage(displayLanguage,settings.drums);
   else trackpad.configure({...prefs,extraNotes,extraCents,noteRange:engine.getNoteRange('trackpad'),gridSize:settings.gridSizes.drums,
-    drums:settings.drums,drumLayout:settings.drumLayout,scale:tunedScale(getScale(prefs.scale),currentTuning(prefs)),lang:displayLanguage});
+    drums:settings.drums,drumLayout:settings.drumLayout,scale:tunedScale(getScale(prefs.scale),score?.tuning??currentTuning(prefs)),lang:displayLanguage});
   extraNotesBox.hidden=prefs.mode==='drums';
   if(extraNotesBox.hidden)return;
   const available=trackpad.availableNotes;
@@ -500,7 +543,7 @@ function applyTrackpadLayout(languageOnly=false) {
     prefs.mode==='fretless'?'trackpadExtraGuides':'trackpadExtraHelp');
 }
 function renderTrackpad(languageOnly=false) {
-  const prefs=settings.trackpad;
+  const prefs=currentTrackpad();
   const drums=prefs.mode==='drums';
   $('#grid-size-trackpad').hidden=!drums;
   $('#trackpad-mode').value=prefs.mode;
@@ -583,7 +626,7 @@ $('#trackpad-controls').addEventListener('change',event=>{
     return;
   }
   if(event.target.id==='trackpad-note-low' || event.target.id==='trackpad-note-high') {
-    const range=engine.getNoteRange('trackpad') ?? trackpadDefaultRange(settings.trackpad),n=Number(event.target.value);
+    const range=engine.getNoteRange('trackpad') ?? trackpadDefaultRange(currentTrackpad()),n=Number(event.target.value);
     engine.setNoteRange('trackpad',event.target.id.endsWith('-low') ? {low:n,high:Math.max(n,range.high)} : {low:Math.min(n,range.low),high:n});
     return;
   }
@@ -595,10 +638,13 @@ $('#trackpad-controls').addEventListener('change',event=>{
     return;
   }
   trackpad.release();
-  Object.assign(settings.trackpad,{
-    mode:$('#trackpad-mode').value,root:Number($('#trackpad-root').value),
-    octave:Number($('#trackpad-octave').value),scale:$('#trackpad-scale').value,
-  });
+  if(event.target.id==='trackpad-root' || event.target.id==='trackpad-scale'){
+    settings.trackpad.songId='';
+    settings.trackpad.root=Number($('#trackpad-root').value);
+    settings.trackpad.scale=$('#trackpad-scale').value;
+  }
+  settings.trackpad.mode=$('#trackpad-mode').value;
+  settings.trackpad.octave=Number($('#trackpad-octave').value);
   save();
   renderTrackpad();
   updateOutput();
