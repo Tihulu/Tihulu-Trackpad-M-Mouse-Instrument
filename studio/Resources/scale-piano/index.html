@@ -22,6 +22,9 @@
 <div class="octave"><button id="octDown" aria-label="Previous octave">−</button><output id="octRange"></output><button id="octUp" aria-label="Next octave">+</button></div></div>
 <div id="keyScroll" class="key-scroll"><div id="keys" class="keys" role="group" aria-labelledby="keyboardTitle"></div></div>
 <div class="console-foot"><div class="legend"><i></i><span data-i="inScale">Scale note</span><i class="locked"></i><span data-i="muted">Locked key</span></div>
+<label class="glide"><span data-i="glide">Glide</span>
+<select id="keyGlide"><option value="auto" data-i="glideAuto">Auto · microtonal</option><option value="0" data-i="glideOff">Off</option>
+<option value="20">20 ms</option><option value="36">36 ms</option><option value="60">60 ms</option><option value="100">100 ms</option><option value="160">160 ms</option></select></label>
 <button id="editMode" type="button" aria-pressed="false" data-i="edit">Edit a key</button></div></section>
 <section class="card song-performance" id="songPerformance" hidden aria-labelledby="loadedSongTitle">
 <div class="card-title"><h2 id="loadedSongTitle"></h2><button id="clearSong" type="button" data-i="clearSong">Close song pads</button></div>

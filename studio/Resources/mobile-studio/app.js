@@ -68,6 +68,7 @@ const settings = {
   trackpad:{
     sound:partSound('trackpad',saved.trackpad?.sound),
     mode:choices(saved.trackpad?.mode,['fretted','fretless','drums'],'fretted'),
+    glide:choices(saved.trackpad?.glide,['auto','0','20','36','60','100','160'],'auto'),
     vibrato:saved.trackpad?.vibrato!==false,
     root:choices(saved.trackpad?.root ?? saved.root,[...Array(12).keys()],0),
     scale:(getScale(saved.trackpad?.scale) ?? getScale(saved.scale) ?? getScale('major')).id,
@@ -326,7 +327,7 @@ const trackpad = createTrackpad($('#trackpad-surface'),{
     if(!contact)return;
     contact.pitch=pitch;
     contact.depth=depth;
-    engine.trackpadMove(owner,pitch,depth);
+    engine.trackpadMove(owner,pitch,depth,settings.trackpad.mode,trackpadGlideMs);
   },
   onDrum(index,velocity) {
     const pad=settings.drums[index], revision=drumRevision[0];
@@ -360,6 +361,21 @@ function defaultPanelNoteRange(part) {
   if(part==='air')return airNoteRange(null,settings.root);
   return {low:0,high:127};
 }
+let trackpadGlideMs=0;
+const glidePicker=$('#trackpad-glide');
+function showTrackpadGlide(){
+  const {mode,glide}=settings.trackpad;
+  const auto=trackpad.microtonal?36:0;
+  trackpadGlideMs=mode==='fretted'?(glide==='auto'?auto:Number(glide)):0;
+  $('#trackpad-glide-row').hidden=mode!=='fretted';
+  glidePicker.value=glide;
+  glidePicker.options[0].textContent=t('glideAuto')+' · '+(auto?auto+' ms':t('off'));
+  glidePicker.dataset.ms=String(trackpadGlideMs);
+}
+glidePicker.onchange=()=>{
+  settings.trackpad.glide=glidePicker.value;
+  showTrackpadGlide();mixer?.renderTrackpadOutput();save();
+};
 function renderTrackpad(languageOnly=false) {
   const prefs=settings.trackpad;
   const drums=prefs.mode==='drums';
@@ -400,6 +416,7 @@ function renderTrackpad(languageOnly=false) {
   if(mode==='trackpad')$('#deck-label').textContent=t(drums?'perc':'poly');
   if(languageOnly)trackpad.setLanguage(displayLanguage,settings.drums);
   else trackpad.configure({...prefs,noteRange:explicitRange,gridSize:settings.gridSizes.drums,drums:settings.drums,scale:getScale(prefs.scale),lang:displayLanguage});
+  showTrackpadGlide();
   mixer?.renderTrackpadOutput();
 }
 function updateTrackpadGuide() {

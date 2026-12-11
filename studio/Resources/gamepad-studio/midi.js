@@ -86,6 +86,19 @@ export class MidiManager {
       return true;
     } catch { return false; }
   }
+  hasTunedVoices(outputId, channel) {
+    // Sustained notes still use a member and follow bends until pedal-up.
+    return [...this.tuning.voices.values()].some(v=>!v.mpe && v.port===outputId && v.route.channel===channel);
+  }
+  revisePitch(outputId, channel, owner, value) {
+    // Rescale held controls without changing their priority or replaying an
+    // older controller over the current one.
+    const control=this._controls.get(destinationKey(outputId,channel,'pitch'));
+    const claim=control?.owners.get(owner);
+    if (!claim) return;
+    claim.value=value;
+    this._applyControl(control);
+  }
   sustainActive(outputId, channel) {
     if (!outputId || !this._port(outputId)) return false;
     return this.melody.sustainActive(outputId,channel) || this._pedalsDown.has(destinationKey(outputId, channel, 'sustain'));

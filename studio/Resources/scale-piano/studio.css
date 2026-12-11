@@ -367,6 +367,25 @@ select,input[type=number],input[type=search] {
 .console-foot {
   min-height:44px;
   padding:7px 18px;
+  gap:8px;
+  flex-wrap:wrap;
+}
+
+.console-foot .glide {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  color:#d1ddc9;
+  font-size:.8rem;
+}
+
+.glide select {
+  width:auto;
+  padding:4px 8px;
+  font-size:.8rem;
+  background:#325447;
+  color:#e6eddc;
+  border:1px solid #6b8270;
 }
 
 .legend {
