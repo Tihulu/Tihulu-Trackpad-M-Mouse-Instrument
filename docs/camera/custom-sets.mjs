@@ -61,13 +61,14 @@ export function readCustomSets(raw){
 
 // A single deadline follows the same background-capable clock as the song
 // transport. A delayed callback must not trigger a burst of missed chords.
-export function customTransport({bpm,onPlay,onRelease,position,finish,loop,timer=performanceTimers,now=()=>performance.now()}) {
+export function customTransport({bpm,onPlay,onRelease,position,finish,loop,scoreClock,timer=performanceTimers,now=()=>performance.now()}) {
   let pending=null,epoch=0,running=false,sounding=false;
   function release(continuing) {
     if(sounding){sounding=false;onRelease(continuing);}
   }
   function stop(){
     epoch++;
+    scoreClock?.cancel();
     if(pending!==null)timer.clearTimeout(pending);
     pending=null;running=false;
     release(false);finish();
@@ -75,30 +76,38 @@ export function customTransport({bpm,onPlay,onRelease,position,finish,loop,timer
   function play(sets,order,singleStep=null) {
     const list=order.filter(i=>sets[i]?.steps.length);
     if(!list.length||running)return;
-    let turn=0,index=singleStep??0,due=now();
+    let turn=0,index=singleStep??0,due=now(),readSingle=false;
     const token=++epoch;
     running=true;
-    function tick(){
-      if(token!==epoch)return;
-      pending=null;
-      if(singleStep!==null&&sounding){stop();return;}
+    function next(){
+      if(singleStep!==null && readSingle)return null;
+      readSingle=true;
       if(index===sets[list[turn]].steps.length){
         index=0;
         if(++turn===list.length){
-          if(!loop()){stop();return;}
+          if(!loop())return null;
           turn=0;
         }
       }
-      release(true);
+      const at=turn, i=index++, step=sets[list[at]].steps[i];
+      return {beats:step.beats,play(){
+        release(true);
+        if(token!==epoch)return;
+        position(list[at],i,at);
+        sounding=true;
+        try {
+          const result=onPlay(step);
+          if(result?.catch)result.catch(()=>{if(token===epoch)stop();});
+        } catch(error){stop();throw error;}
+      }};
+    }
+    if(scoreClock){scoreClock.play(next,stop);return;}
+    function tick(){
       if(token!==epoch)return;
-      const step=sets[list[turn]].steps[index];
-      position(list[turn],index,turn);
-      index++;
-      sounding=true;
-      try {
-        const result=onPlay(step);
-        if(result?.catch)result.catch(()=>{if(token===epoch)stop();});
-      } catch(error){stop();throw error;}
+      pending=null;
+      const step=next();
+      if(!step){stop();return;}
+      step.play();
       if(token!==epoch)return;
       const ms=step.beats*60000/Math.max(20,Math.min(400,Number(bpm())||100)),time=now();
       due=(time-due>Math.min(100,ms*.4)?time:due)+ms;
@@ -109,7 +118,7 @@ export function customTransport({bpm,onPlay,onRelease,position,finish,loop,timer
   return {play,stop,get playing(){return running;}};
 }
 
-export function mountCustomSets(host,{scope,language=()=> 'en',pads=()=>[],padLabel=i=>i+1,bpm,onPlay,onRelease}){
+export function mountCustomSets(host,{scope,language=()=> 'en',pads=()=>[],padLabel=i=>i+1,bpm,onPlay,onRelease,scoreClock}){
   const key='tihulu.customSets.v1:'+scope;
   let data,storageFailed=false,readFailed=false;
   try{data=readCustomSets(globalThis.localStorage.getItem(key));}
@@ -135,7 +144,7 @@ export function mountCustomSets(host,{scope,language=()=> 'en',pads=()=>[],padLa
     }catch{storageFailed=true;}
     warning();
   }
-  const transport=customTransport({bpm:bpm||(()=>data.bpm),loop:()=>data.loop,
+  const transport=customTransport({bpm:bpm||(()=>data.bpm),loop:()=>data.loop,scoreClock,
     onPlay:c=>onPlay(c,api),onRelease,
     position(set,index,turn){
       const changed=playingSet!==set;
@@ -202,7 +211,7 @@ export function mountCustomSets(host,{scope,language=()=> 'en',pads=()=>[],padLa
         if(!editing&&!armed){
           const toggle=playingSet===id&&cursor===i;
           stop();
-          if(!toggle)transport.play(data.sets,[id],i);
+          if(!toggle){transport.play(data.sets,[id],i);paint();}
           return;
         }
         const deselect=!transport.playing&&selected===i;
@@ -224,9 +233,11 @@ export function mountCustomSets(host,{scope,language=()=> 'en',pads=()=>[],padLa
     $('record').textContent=armed?t('● Finish','● Bitir','● Fertig'):'● '+$('record').dataset.caption;
     $('arrange').setAttribute('aria-expanded',String(editing&&!running));
     $('editor').hidden=!editing||running;
-    const n=running?playingSet:data.active,s=data.sets[n];
-    $('counter').textContent=s.steps.length?(running?(cursor+1)+' / ':'')+s.steps.length+' · '+fmt(s.steps.reduce((v,c)=>v+c.beats,0))+' '+t('beats','vuruş','Schläge'):'';
-    $('status').textContent=running?name(n)+' · '+s.steps[cursor].label:armed?t('Recording','Kaydediliyor','Aufnahme'):!visible&&s.steps.length?name(n):'';
+    // Unlock may still be pending. Keep Stop available during this interval.
+    const sounding=running&&playingSet>=0;
+    const n=sounding?playingSet:data.active,s=data.sets[n];
+    $('counter').textContent=s.steps.length?(sounding?(cursor+1)+' / ':'')+s.steps.length+' · '+fmt(s.steps.reduce((v,c)=>v+c.beats,0))+' '+t('beats','vuruş','Schläge'):'';
+    $('status').textContent=sounding?name(n)+' · '+s.steps[cursor].label:armed?t('Recording','Kaydediliyor','Aufnahme'):!visible&&s.steps.length?name(n):'';
     $('stop').hidden=!visible&&!running;
     $('cue').hidden=!data.chain;
     $('cue').textContent=t('Set order','Set sırası','Reihenfolge')+' · '+data.queue.length+' ×';
@@ -352,7 +363,7 @@ export function mountCustomSets(host,{scope,language=()=> 'en',pads=()=>[],padLa
     $('stop').onclick=stop;
     $('play').onclick=()=>{
       armed=false;confirmDelete=false;$('ask').hidden=true;
-      transport.play(data.sets,data.chain?data.queue:[data.active]);
+      transport.play(data.sets,data.chain?data.queue:[data.active]);paint();
     };
     $('record').onclick=()=>{
       const start=!armed;stop();armed=start;paint();

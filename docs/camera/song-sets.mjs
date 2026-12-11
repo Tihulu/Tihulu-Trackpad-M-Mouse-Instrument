@@ -7,7 +7,7 @@ export {songPage, readOrder, legacyArrangement} from './song-order.658d4c88bcf56
 // The host owns all sound, note-off and MIDI routing. This component owns only
 // the ordered turns of the score and a single cancellable playback deadline.
 export function mountSongSets(element, options) {
-  const {song,size=5,scope,language=()=> 'en',bpm=()=>song.bpm,labels,
+  const {song,size=5,scope,language=()=> 'en',bpm=()=>song.bpm,labels,scoreClock,
     onPage=()=>{},onRelease=()=>{},onPlay=()=>{}}=options;
   let plan=readOrder(song,size,scope,{retainLayout:options.retainLayout});
   let {rows,order,loop,follow}=plan;
@@ -31,6 +31,7 @@ export function mountSongSets(element, options) {
   }
   function cancel() {
     epoch++;
+    scoreClock?.cancel();
     if(timer!==null) performanceTimers.clearTimeout(timer);
     timer=null;
   }
@@ -64,6 +65,13 @@ export function mountSongSets(element, options) {
     const tempo=Math.max(20,Math.min(400,Number(bpm())||song.bpm||90));
     return 60000*rows[page*size+i][1]/tempo;
   }
+  function attack(){
+    const token=epoch;
+    sounding=true;
+    try { onPlay(cursor,chords()[cursor]); }
+    catch(error){stop();throw error;}
+    if(token===epoch && playing)paint();
+  }
   function tick() {
     if(!playing||disposed)return;
     release();
@@ -72,11 +80,8 @@ export function mountSongSets(element, options) {
     if(!playing)return;
     cursor++;
     const token=epoch;
-    sounding=true;
-    try { onPlay(cursor,chords()[cursor]); }
-    catch(error){stop();throw error;}
+    attack();
     if(token!==epoch || !playing)return;
-    paint();
     const ms=duration(cursor), now=performance.now();
     // Re-anchor after a suspended tab. Do not emit a burst of missed notes.
     deadline=(now-deadline>Math.min(ms*.4,100)?now:deadline)+ms;
@@ -85,7 +90,32 @@ export function mountSongSets(element, options) {
   function play(){
     if(disposed||playing)return;
     if(turn<0)jump(order[0],0);
-    cancel();cursor=-1;playing=true;deadline=performance.now();tick();
+    cancel();cursor=-1;playing=true;
+    if (!scoreClock) {deadline=performance.now();tick();return;}
+    // Reading the next duration has no visible or audible effect. A clock
+    // waking late can skip old events without replaying them on the wire.
+    let slot=turn, visibleTurn=turn, target=page, index=0;
+    paint();
+    scoreClock.play(()=>{
+      // The current set can be moved in the queue while it is playing.
+      if(turn!==visibleTurn)slot=visibleTurn=turn;
+      if(index>=Math.min(size,rows.length-target*size)){
+        if(++slot>=order.length){
+          if(!loop)return null;
+          slot=0;
+        }
+        target=order[slot];index=0;
+      }
+      const p=target, at=slot, i=index++;
+      return {beats:rows[p*size+i][1],play(){
+        release();
+        if(!playing)return;
+        if(page!==p || turn!==at)jump(p,at);
+        if(!playing)return;
+        visibleTurn=turn;
+        cursor=i;attack();
+      }};
+    },stop);
   }
   function hit(index) {
     if(disposed || !Number.isInteger(index)||index<0||index>=size)return;
