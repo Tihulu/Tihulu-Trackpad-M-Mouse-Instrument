@@ -55,10 +55,9 @@ private func send(_ bytes: [UInt8], to destination: MIDIEndpointRef, via port: M
     defer { raw.deallocate() }
     let list = raw.assumingMemoryBound(to: MIDIPacketList.self)
     let initial = MIDIPacketListInit(list)
-    let appended = bytes.withUnsafeBufferPointer { data in
+    _ = bytes.withUnsafeBufferPointer { data in
         MIDIPacketListAdd(list, capacity, initial, 0, data.count, data.baseAddress!)
     }
-    guard appended != nil else { fail("unable to assemble outgoing MIDI packet") }
     checked(MIDISend(port, destination, list), "MIDI loopback send")
 }
 
@@ -148,7 +147,7 @@ if manual {
     }
     duration = seconds
 }
-let received = Received()
+private let received = Received()
 var client = MIDIClientRef()
 checked(MIDIClientCreateWithBlock("TIHULU MIDI QA" as CFString, &client) { @Sendable _ in },
         "MIDI client creation")
