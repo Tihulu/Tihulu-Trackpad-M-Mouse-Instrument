@@ -1,11 +1,11 @@
-import {cameraLanguage} from './camera-language.822067bf4232ca15c3ae8db55d08f075679520fe.mjs';
-import {Sequencer,SEQUENCE_PATTERNS,transitionSettings} from './accompaniment-clock.822067bf4232ca15c3ae8db55d08f075679520fe.mjs';
-import {mountMeter} from './meter-editor.822067bf4232ca15c3ae8db55d08f075679520fe.mjs';
-import {normalizeMeter,isCommonTime,groupSteps,validSignature,validGroups} from './meter.822067bf4232ca15c3ae8db55d08f075679520fe.mjs';
-import {syncLinkedScore} from './linked-score.822067bf4232ca15c3ae8db55d08f075679520fe.mjs';
-import {drumsAtStep,normalizeParts,mountPartControls,withMeter,chooseDrumStyle} from './drum-pattern.822067bf4232ca15c3ae8db55d08f075679520fe.mjs';
-import {drumBanks,drumVoices,resolveDrumHit,populateDrumBanks} from './drums.822067bf4232ca15c3ae8db55d08f075679520fe.mjs';
-import {performanceTimers} from './performance-timers.822067bf4232ca15c3ae8db55d08f075679520fe.mjs';
+import {cameraLanguage} from './camera-language.ba14b7469b524b264631a32be844f4e091a10dc1.mjs';
+import {Sequencer,SEQUENCE_PATTERNS,transitionSettings} from './accompaniment-clock.ba14b7469b524b264631a32be844f4e091a10dc1.mjs';
+import {mountMeter} from './meter-editor.ba14b7469b524b264631a32be844f4e091a10dc1.mjs';
+import {normalizeMeter,isCommonTime,groupSteps,validSignature,validGroups} from './meter.ba14b7469b524b264631a32be844f4e091a10dc1.mjs';
+import {syncLinkedScore} from './linked-score.ba14b7469b524b264631a32be844f4e091a10dc1.mjs';
+import {drumsAtStep,normalizeParts,mountPartControls,withMeter,chooseDrumStyle} from './drum-pattern.ba14b7469b524b264631a32be844f4e091a10dc1.mjs';
+import {drumBanks,drumVoices,resolveDrumHit,populateDrumBanks} from './drums.ba14b7469b524b264631a32be844f4e091a10dc1.mjs';
+import {performanceTimers} from './performance-timers.ba14b7469b524b264631a32be844f4e091a10dc1.mjs';
 
 const preference='tihulu.handStudio.accompaniment.v1';
 const names=['accompaniment:arp','accompaniment:bass'];

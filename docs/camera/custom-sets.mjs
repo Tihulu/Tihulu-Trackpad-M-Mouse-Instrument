@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {chordVoicing} from './song-import-core.822067bf4232ca15c3ae8db55d08f075679520fe.mjs';
-import {performanceTimers} from './performance-timers.822067bf4232ca15c3ae8db55d08f075679520fe.mjs';
+import {chordVoicing} from './song-import-core.ba14b7469b524b264631a32be844f4e091a10dc1.mjs';
+import {performanceTimers} from './performance-timers.ba14b7469b524b264631a32be844f4e091a10dc1.mjs';
 
 // A set stores the pitches as played, in bass-first order. Pad numbers are
 // optional hints for the lights, never pointers into a mutable instrument bank.

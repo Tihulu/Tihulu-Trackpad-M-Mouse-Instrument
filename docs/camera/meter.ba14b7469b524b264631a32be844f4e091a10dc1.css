@@ -1,0 +1,40 @@
+/* Shared bar editor for Pocket, Hand and Gamepad. */
+.studio-meter {
+  --meter-ink:var(--lime,#a5e6c1);--meter-fill:var(--panel-soft,#25312c);
+  --meter-line:var(--line,#57655f);--meter-warn:#ffd38a;
+  min-width:0;margin:12px 0 16px;font-size:.9rem;text-align:left;
+}
+.sequencing .studio-meter {
+  --meter-ink:#2f6a4d;--meter-fill:#f9faf4;--meter-line:#b8c1b3;--meter-warn:#943722;
+}
+.studio-meter fieldset {min-width:0;padding:0;margin:0;border:0;color:inherit}
+.studio-meter legend {padding:0;margin-bottom:7px;font-size:.94rem;font-weight:650}
+.studio-meter .meter-pick,.studio-meter .meter-pair,.studio-meter .meter-info {
+  display:flex;align-items:center;gap:8px;min-width:0;
+}
+.studio-meter .meter-pick select,.studio-meter .meter-pair label {flex:1;min-width:0}
+.studio-meter .meter-pair {align-items:end}
+.studio-meter .meter-pair span {line-height:44px}
+.studio-meter label {display:grid;gap:5px;font-size:.85rem;color:inherit}
+.studio-meter :is(button,input,select) {
+  display:block;box-sizing:border-box;min-width:0;max-width:100%;min-height:44px;width:100%;
+  background:var(--meter-fill);color:inherit;font:inherit;font-size:16px;
+  border:1px solid var(--meter-line);border-radius:8px;padding:7px 9px;margin:0;
+}
+.studio-meter button {width:auto;color:var(--meter-ink);font-weight:650;font-size:.9rem;cursor:pointer}
+.studio-meter button:disabled,.studio-meter fieldset:disabled {opacity:.6}
+.studio-meter .meter-info {margin-top:7px;gap:12px;font-size:.78rem;font-variant-numeric:tabular-nums}
+.studio-meter .meter-groups {flex:1;display:flex;gap:2px;min-width:0}
+.studio-meter .meter-groups i {
+  flex-basis:0;min-width:0;text-align:center;color:var(--meter-ink);overflow:hidden;
+  font:600 .75rem/1.5 system-ui,sans-serif;border-radius:3px;
+  background:color-mix(in srgb,var(--meter-ink) 10%,transparent);
+  border-inline-start:2px solid var(--meter-ink);
+}
+.studio-meter .meter-custom {margin-top:12px;display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+.studio-meter .meter-apply {width:100%;border-color:var(--meter-ink)}
+.studio-meter small {display:block;margin-top:4px;line-height:1.4;font-size:.78rem}
+.studio-meter .meter-error {color:var(--meter-warn)}
+.studio-meter [hidden],.studio-meter .meter-error:empty {display:none}
+/* Retain the accent marks when a custom bar has many short groups. */
+.studio-meter .meter-groups:has(i:nth-child(15)) i {font-size:0;height:16px}

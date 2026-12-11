@@ -455,9 +455,9 @@ export class PianoEngine {
     this.stopSlide(voice);
     voice.pitch=pitch;
     voice.sound?.glide(pitch,ms);
-    if(this.mode==='internal')return true;
     const ramp=now=>now>=start+ms?pitch:from+(pitch-from)*bounded((now-start)/ms,0,1);
     voice.ramp=ramp;
+    if(this.mode==='internal')return true;
     // Stamp the held pitch at the start of a gesture. A DAW interpolating
     // between sparse bend events should not start sliding during the hold.
     const step=(first=false)=>{
@@ -589,13 +589,20 @@ export class PianoEngine {
     this.onChange();return true;
   }
   releaseKey(voice){
+    // Sample before cancelling. A pedal catches the pitch at key-up, even
+    // when that falls between two MIDI ticks or there is no MIDI output.
+    const held=this.controls.sustain>=64 ? voice.ramp?.(this.clock.now()) : undefined;
     this.stopSlide(voice);
-    if(this.controls.sustain>=64 && voice.position!=null && voice.position!==voice.pitch){
-      // A lift must never start a second note to reach a distant target.
-      if(!voice.member || this.fitsBend(voice,voice.pitch)){
-        voice.position=voice.pitch;
-        if(voice.member)this.bendVoice(voice);
-      }else voice.pitch=voice.position;
+    if(held!=null){
+      // Never re-attack on lift. If the next key would be needed, keep
+      // the last playable position in both the synth and the receiver.
+      if(!voice.member || this.fitsBend(voice,held)){
+        if(voice.position!==held){
+          voice.position=held;
+          if(voice.member)this.bendVoice(voice);
+        }
+      }
+      voice.pitch=voice.position;
       voice.sound?.glide(voice.position,0);
     }
     this.held.delete(voice.owner);voice.down=false;

@@ -69,7 +69,9 @@ test('retargeting, second finger, wheel, pedal release and panic do not leave st
   engine.control('sustain',127);engine.noteOff('a');
   assert.equal(jobs.size,0);
   const [,lo,hi]=messages.filter(([s])=>s===0xe1).at(-1);
-  assert.ok(Math.abs((lo+128*hi-8192)*12/8191-.77)<.001);
+  // After reversing, retain 5 ms of the 60 ms glide plus the 1-semitone wheel.
+  const atLift=69.8+(68.77-69.8)*5/60;
+  assert.ok(Math.abs((lo+128*hi-8192)*12/8191-(atLift-69+1))<.001);
   engine.control('sustain',0);
   engine.glide('b',70.123,100);tick(9);engine.panic();
   const count=messages.length;tick(300);
@@ -179,4 +181,19 @@ test('a simultaneous MIDI pedal and wheel reset ends the Melody gate before chan
   engine.handleMIDI([0xb0,121,0]);
   assert.deepEqual(messages,[[0x80,60,0],[0xe0,0,64]]);
   assert.equal(engine.activeCount,0);
+});
+
+for(const mode of ['poly','melody'])test('sustain holds the fractional pitch at lift between ticks in '+mode,()=>{
+  const {engine,messages,tick,jobs}=setup(mode);
+  engine.noteOn('a',67);
+  engine.glide('a',67+9*12/53,36);tick(13);
+  engine.control('sustain',127);
+  messages.length=0;engine.noteOff('a');tick(50);
+  const expected=67+9*12/53*13/36;
+  assert.ok(Math.abs([...engine.voices][0].pitch-expected)<1e-9);
+  const [,lo,hi]=messages.findLast(([s])=>s>>4===14);
+  assert.ok(Math.abs(67+(lo+128*hi-8192)*engine.receiverRange/8191-expected)<.0008);
+  assert.ok(!messages.some(([s])=>s>>4===9));
+  assert.equal(jobs.size,0);
+  engine.control('sustain',0);assert.equal(engine.activeCount,0);
 });

@@ -1114,3 +1114,26 @@ test('a pedal-held trackpad voice stops sliding at lift between two MIDI ticks',
   assert.deepEqual(wire.filter(([s])=>(s&15)===4),[[0x84,67,0],[0xe4,0,64]]);
   assert.equal(engine.tuned.voices.size,0);
 });
+
+test('lifting just past the member limit never strikes a new key under sustain', async t=>{
+  const {engine,wire,local,advance}=setup(t);
+  await engine.start();
+  engine.setRoute('trackpad',{mode:'both',output:'peer-midi',tuned:true,members:'5-6'});
+  engine.control('trackpad','sustain',1,'pedal');
+  engine.trackpadOn('a',60.25,96);
+  engine.trackpadOn('b',65.33,94);
+  engine.trackpadMove('a',72.25,.3,'fretted',36);
+  advance(9);
+  const before=wire.findLast(([s])=>s===0xe4);
+  wire.length=0;
+  engine.trackpadOff('a');advance(100);
+  assert.deepEqual(wire,[]);
+  const [,lo,hi]=before;
+  const held=60+2*(lo+128*hi-8192)/8191;
+  const freeze=local.findLast(([action])=>action==='noteOff');
+  assert.ok(Math.abs(freeze[4]-held)<.0002);
+  engine.releaseControl('trackpad','pedal');
+  assert.deepEqual(wire.filter(([s])=>s>>4===8),[[0x84,60,0]]);
+  engine.trackpadOff('b');
+  assert.equal(engine.tuned.voices.size,0);
+});
