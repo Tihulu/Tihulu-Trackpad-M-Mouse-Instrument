@@ -133,12 +133,13 @@ export class MusicEngine {
     this.tuned=new TunedMidi(this.midi,(output,channel)=>this._memberControls(output,channel),onNotice);
     this.seq = new Sequencer({
       ...clock,
+      withTime:(time,run)=>this._withMidiTime(time,run),
       onStep: (slot, step, notes) => onStep(SEQUENCE_PART[slot]+(slot===0 || slot===3 ? '2' : ''), step, notes),
-      onGrid: step => {
+      onGrid: (step,time) => {
         for (const [seat,pattern] of this.drumPatterns.entries()) {
           if (!this._drumActive(seat)) continue;
           for (const {id,note,velocity,sendMidi} of drumsAtStep(pattern,step)) {
-            this.drum({voice:({hat:'closedhat',openHat:'openhat',highTom:'tomhigh',midTom:'tommid',lowTom:'tomlow'})[id] ?? id,note},velocity,'backing',seat,sendMidi);
+            this.drum({voice:({hat:'closedhat',openHat:'openhat',highTom:'tomhigh',midTom:'tommid',lowTom:'tomlow'})[id] ?? id,note},velocity,'backing',seat,sendMidi,time);
           }
           onStep(seat===1?'rhythm2':'rhythm',step,[]);
         }
@@ -154,6 +155,10 @@ export class MusicEngine {
     });
     this.setSequence('arp', {enabled: false, pattern: 'up'});
     this.setSequence('bass', {enabled: false, pattern: 'groove'});
+  }
+
+  _withMidiTime(time,run) {
+    return Number.isFinite(time) && this.midi.withTime ? this.midi.withTime(time,run) : run();
   }
 
   async start() {
@@ -475,7 +480,9 @@ export class MusicEngine {
     this.gestures.set(id, {notes:next,velocity,seat,fromLoop,sound,order:++this.stepOrder});
     if (!fromLoop) this.loop.noteOn('chord:'+id,{kind:'chord',notes:next,velocity,seat,sound});
     if (seat === 1 ? this.secondDirectChords : this.directChords) for (const note of next) this._on('chords', voiceOwner, note, velocity, false, seat, sound);
-    this._follow();
+    // A scheduled score boundary is exact. Smooth-change grace is only for
+    // manual input and must not postpone this chord to a later subdivision.
+    this._follow(false,this.seq.inputTick!=null ? seat : -1);
   }
 
   chordOff(owner, changingStep = false, immediate = false) {
@@ -610,7 +617,7 @@ export class MusicEngine {
     }
   }
 
-  drum(pitch, velocity = 110, source = 'live', seat = 0, sendMidi = true) {
+  drum(pitch, velocity = 110, source = 'live', seat = 0, sendMidi = true, time) {
     const assignment = pitch && typeof pitch === 'object' ? pitch : null;
     const note = assignment ? assignment.note : typeof pitch === 'string' ? DRUM_NOTES[pitch] : pitch;
     const name = assignment ? assignment.voice : typeof pitch==='string'?pitch:DRUM_IDS.get(note);
@@ -631,10 +638,11 @@ export class MusicEngine {
     this.seq.clearTimer(this.drumTimers.get(owner));
     this.midi.releaseOwner(owner);
     this.midi.noteOn(route.output, route.channel, note, velocity, owner);
+    const deadline = Number.isFinite(time) ? time+85 : null;
     this.drumTimers.set(owner, this.seq.setTimer(() => {
-      this.midi.releaseOwner(owner);
+      this._withMidiTime(deadline,()=>this.midi.releaseOwner(owner));
       this.drumTimers.delete(owner);
-    }, 85));
+    }, deadline===null ? 85 : Math.max(1,deadline-this.seq.clock())));
   }
 
   _clearDrums(prefix = '') {

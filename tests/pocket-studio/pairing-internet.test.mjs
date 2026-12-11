@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 import {openInternet,readInternetTicket} from '../../docs/mobile-studio/pairing-internet.js';
+import {MidiPeer} from '../../docs/mobile-studio/peer.js';
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function until(check) {
@@ -91,4 +92,44 @@ test('cancel, expired invitation, no crypto and bad token cannot open a new subs
   await assert.rejects(n.add('TI1.1900000000.'+'A'.repeat(43)),/invalid-code/);
   assert.equal(n.sockets.length,0);
   const host=await n.add();host.close();assert.equal(n.sockets[0].readyState,3);
+});
+
+test('Internet peers preserve exact times, flush groups, panic and graceful note-offs',async t=>{
+  const n=network(),events=[],delays=[];
+  t.after(()=>n.shutdown());
+  n.env.setTimeout=(fn,ms)=>{delays.push(ms);return setTimeout(fn,ms);};
+  const host=new MidiPeer({env:n.env,onBytes:(...event)=>events.push(event),onPanic:()=>events.push('panic')});
+  let ready=false;
+  const phone=new MidiPeer({env:n.env,onProfile:()=>{ready=true;}});
+  await phone.internet(await host.internet());
+  await until(()=>ready);
+  assert.equal(phone.rttMs,null);assert.equal(host.rttMs,null);
+  const before=n.wire.length;
+  delays.length=0;
+  phone.send([144,50,100],2100.25);phone.send([146,38,110],2100.25);
+  await until(()=>events.length===2);
+  assert.equal(n.wire.length,before+1);
+  assert.ok(!delays.includes(10),'No relay collection delay on a complete MIDI batch');
+  phone.send([145,57,105],2150);
+  assert.ok(phone.panic());
+  phone.send([144,64,88]);
+  phone.send([128,64,0],2380.75);
+  phone.close();
+  await until(()=>host.state==='closed');
+  assert.deepEqual(events,[
+    [[144,50,100],2100.25],[[146,38,110],2100.25],[[145,57,105],2150],
+    'panic',[[144,64,88]],[[128,64,0],2380.75]
+  ]);
+});
+
+test('invalid relay byte values cannot wrap around into a valid timed command',async t=>{
+  const n=network(),events=[];
+  t.after(()=>n.shutdown());
+  const host=new MidiPeer({env:n.env,onBytes:b=>events.push(b),onPanic:()=>events.push('panic')});
+  const phone=await n.add(await host.internet());
+  await until(()=>phone.packets.length===1);
+  assert.equal(phone.packets[0][1].timedMidi,1);
+  phone.send('midi-batch',[0x150,0x41,0x4e,0x31]);
+  await until(()=>host.state==='failed');
+  assert.deepEqual(events,[]);
 });

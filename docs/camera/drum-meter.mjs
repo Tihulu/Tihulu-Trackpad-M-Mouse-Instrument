@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {normalizeMeter, barSteps, groupSteps, isCommonTime} from './meter.658d4c88bcf56e19774db02c4f15884bef3c3803.mjs';
+import {normalizeMeter, barSteps, groupSteps, isCommonTime} from './meter.bbd8e1eaac2ecd2807dbea62c4f8fc40d7c13575.mjs';
 
 const signature = meter => meter.numerator + '/' + meter.denominator;
 

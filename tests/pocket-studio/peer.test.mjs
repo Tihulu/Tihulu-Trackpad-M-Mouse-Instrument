@@ -255,3 +255,114 @@ test('receiver waits for the phone listener and publishes the latest profile aft
   assert.equal(desktop.sent.length,1);
   s.peer.close();
 });
+
+test('negotiated groups retain one exact sender time, raw and manual packets stay synchronous',async()=>{
+  const p=await pair(),{s,r,sc}=p,events=[];
+  r.peer.onBytes=(...event)=>events.push(event);
+  const raw=[144,60,99],time=924117.125;
+  s.peer.send(raw,time);
+  assert.deepEqual(events,[[raw]]);
+  assert.equal(s.peer.panic(),false);
+  const {desktop}=profileChannel(p);
+  const notes=[[144,50,105],[144,57,105],[144,62,105],[144,65,105],[145,50,110],[146,38,110]];
+  for(const note of notes){
+    const copy=[...note];
+    assert.ok(s.peer.send(copy,time));copy[1]=2;
+  }
+  assert.equal(sc.sent.length,1);
+  await Promise.resolve();
+  assert.equal(sc.sent.length,2);
+  assert.deepEqual(events.slice(1),notes.map(note=>[note,time]));
+  s.peer.send([129,50,0],time+100);
+  s.peer.send([130,38,0],time+101);
+  s.peer.send([193,5],time+101);
+  s.peer.send([208,89]);
+  assert.deepEqual(events.slice(-4),[
+    [[129,50,0],time+100],[[130,38,0],time+101],[[193,5],time+101],[[208,89]]
+  ]);
+  assert.equal(sc.sent.length,5);
+  for(const bad of [NaN,-1,Infinity,null,'23',1e100]){
+    s.peer.send([128,60,0],bad);
+    assert.deepEqual(events.at(-1),[[128,60,0]]);
+  }
+  desktop.send(JSON.stringify({version:1,profile:null,bank:false}));
+  assert.equal(s.peer.panic(),false);
+  s.peer.send(raw,time);
+  assert.deepEqual(events.at(-1),[raw]);
+  const count=sc.sent.length;await Promise.resolve();
+  assert.equal(sc.sent.length,count);
+  s.peer.close();
+});
+
+test('panic follows queued MIDI and never forwards a channel-wide command',async()=>{
+  const p=await pair(),{s,r,sc}=p,events=[];
+  profileChannel(p);
+  r.peer.onBytes=(...event)=>events.push(event);
+  r.peer.onPanic=()=>events.push('panic');
+  assert.equal(r.peer.panic(),false);
+  for(let note=0;note<33;note++)s.peer.send([145,note,89],0);
+  assert.equal(sc.sent.length,1);
+  assert.ok(s.peer.panic());
+  assert.equal(sc.sent.length,3);
+  assert.equal(events.length,34);
+  assert.deepEqual(events.slice(-2),[[[145,32,89],0],'panic']);
+  s.peer.send([129,32,0],56.5);s.peer.close();
+  assert.deepEqual(events.at(-1),[[129,32,0],56.5]);
+  await Promise.resolve();
+  assert.equal(events.length,35);
+  const other=await pair();
+  other.sc.send(sc.sent[2]);
+  assert.equal(other.r.peer.state,'failed');
+});
+
+test('invalid, oversized or unannounced frames never deliver partial MIDI',async()=>{
+  const source=await pair();profileChannel(source);
+  source.s.peer.send([144,50,90],45);source.s.peer.send([145,38,105],45);
+  await Promise.resolve();
+  const valid=source.sc.sent[0];source.s.peer.close();
+  for(const change of [
+    frame=>{frame[0]=2;},frame=>{frame[1]=1;},frame=>{frame[1]=33;},
+    frame=>{frame[frame.length-1]=255;},
+    frame=>new DataView(frame.buffer).setFloat64(2,Infinity),
+    frame=>new DataView(frame.buffer).setFloat64(2,-1),
+    frame=>new DataView(frame.buffer).setFloat64(2,NaN),
+    frame=>frame.slice(0,-1),()=>new Uint8Array(107),null
+  ]){
+    const p=await pair(),frame=valid.slice();
+    if(change)profileChannel(p);
+    p.sc.send(change?.(frame)??frame);
+    assert.deepEqual(p.r.trace.bytes,[]);
+    assert.equal(p.r.peer.state,'failed');
+  }
+});
+
+test('network failure discards unsent attacks and a closing receiver stops mid-batch',async()=>{
+  const p=await pair();profileChannel(p);
+  p.s.peer.send([144,60,100],15);
+  p.sc.dispatchEvent(event('error'));
+  await Promise.resolve();
+  assert.equal(p.sc.sent.length,0);
+  const q=await pair();profileChannel(q);
+  q.r.peer.onBytes=bytes=>{q.r.trace.bytes.push(bytes);q.r.peer.close();};
+  q.s.peer.send([144,51,100],55);q.s.peer.send([145,31,99],55);
+  await Promise.resolve();
+  assert.deepEqual(q.r.trace.bytes,[[144,51,100]]);
+  const slow=await pair();profileChannel(slow);
+  slow.s.peer.send([144,60,100],55);slow.sc.bufferedAmount=33100;
+  await Promise.resolve();
+  assert.equal(slow.s.peer.state,'failed');
+  assert.deepEqual(slow.r.trace.bytes,[]);
+});
+
+test('heartbeat measures a WebRTC round trip without extra packets or unsolicited samples',async()=>{
+  const {r,sc,rc}=await pair();
+  assert.equal(r.peer.rttMs,null);
+  sc.send('pong');assert.equal(r.peer.rttMs,null);
+  sc.other=null;r.tick(1500);
+  assert.deepEqual(rc.sent,['ping']);
+  r.tick(12.5);sc.other=rc;sc.send('pong');
+  assert.equal(r.peer.rttMs,12.5);
+  r.tick(1);sc.send('pong');
+  assert.equal(r.peer.rttMs,12.5);
+  r.peer.close();assert.equal(r.peer.rttMs,null);
+});

@@ -7,6 +7,7 @@ import {DEFAULT_CHANNELS} from './music.js';
 import {MidiPeer} from './peer.js';
 import {PeerSound} from './peer-sound.js';
 import {MidiReceiver} from './receiver.js';
+import {midiDelays} from './midi-playout.js';
 import {mountPairingPanel} from './pairing-panel.js';
 import {readPairingCode} from './pairing-qr.js';
 import {createAutoInvite,sendAutoReply} from './pairing-auto.js';
@@ -49,7 +50,8 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   let restoringInput = '', midiError = '', busyMidi = false, pairMessage = '', busyPair = false, operation = 0;
   let peerProfile = null, qrView;
   let receiverFamily=Object.hasOwn(instrumentFamilies,saved.receiverFamily)?saved.receiverFamily:'';
-  const receiver = new MidiReceiver(id => engine.midi.access?.outputs.get(id));
+  const receiver = new MidiReceiver(id=>engine.midi.access?.outputs.get(id),
+    {delay:midiDelays.includes(saved.receiverDelay)?saved.receiverDelay:25});
   const bleReceiver=new MidiReceiver(id=>engine.midi.access?.outputs.get(id));
   let bleName='', bleState='idle', bleBusy=false, bleWritable=false;
   let daw;
@@ -82,7 +84,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   $('ble-close').onclick=closeBluetooth;
   window.addEventListener('pagehide',closeBluetooth);
   const persist = () => {
-    try { localStorage.setItem(STORE, JSON.stringify({volume, routes:engine.routes, input:preferredInput, receiver:preferredReceiver,receiverFamily})); }
+    try { localStorage.setItem(STORE, JSON.stringify({volume, routes:engine.routes, input:preferredInput, receiver:preferredReceiver,receiverFamily,receiverDelay:receiver.playout.delay})); }
     catch { /* Storage can be unavailable in an embedded or private browser. */ }
   };
   const portLabel = port => {
@@ -213,6 +215,8 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     </div>
     <label class="pair-field" id="peer-port-field"><span data-mix-t="receiverOutput"></span><select class="pair-select" id="receiver-output"></select></label>
     <div id="peer-midi-options" hidden>
+    <label class="pair-field"><span id="receiver-delay-label"></span><select class="pair-select" id="receiver-delay" aria-describedby="receiver-delay-help"></select></label>
+    <p class="pair-help" id="receiver-delay-help"></p>
     <label class="pair-field"><span id="receiver-profile-label"></span><select class="pair-select" id="receiver-profile"></select></label>
     <p class="pair-help" id="receiver-profile-help"></p>
     <p class="pair-help" data-mix-t="receiverTip"></p></div>
@@ -221,7 +225,13 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
         <p id="peer-privacy" class="pair-help" data-qr-t="privacy"></p></section>
       <section><strong data-qr-t="online"></strong><button type="button" class="outline" id="peer-internet" data-qr-t="internet"></button>
         <p class="pair-help" data-qr-t="onlineInfo"></p></section>
-    </div></div>
+    </div>
+    <details id="peer-usb-guide" class="pair-manual">
+      <summary data-qr-t="usbNetwork"></summary>
+      <p class="pair-help" data-qr-t="usbGuide"></p>
+      <button type="button" class="outline" id="peer-usb" data-qr-t="usbPair"></button>
+    </details></div>
+    <p id="peer-midi-stats" class="pair-help" hidden></p>
     <p class="pair-help" role="status" id="peer-status"></p>
     <p class="pair-help" role="status" id="peer-quick-status"></p>
     <div id="peer-bank-info" hidden><span data-qr-t="bankWaiting"></span><output id="peer-bank-name"></output></div>
@@ -266,9 +276,10 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     busyPair=false;drawPair();
   }
 
-  const sendToPeer = bytes => {
-    if (!peer.send(bytes)) throw new Error('peer-closed');
+  const sendToPeer = (bytes,stamp) => {
+    if (!peer.send(bytes,stamp)) throw new Error('peer-closed');
   };
+  sendToPeer.panic=()=>peer.panic();
   const peer = new MidiPeer({
     onState(state) {
       if(['closed','failed','expired','connected','connecting'].includes(state)){
@@ -296,9 +307,10 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
       bank.sendTo(enabled?mirror:null);drawPair();
     },
     onSound(packet) {if(peer.bank && bank.ready)bank.receive(packet);},
-    onBytes(bytes) {
+    onPanic(){receiver.silence();},
+    onBytes(bytes,stamp) {
       if(!receiver.id && peer.bank)return;
-      if (receiver.receive(bytes)) return;
+      if (receiver.receive(bytes,stamp)) return;
       if (!receiver.id || !engine.midi.access?.outputs.get(receiver.id) ||
           engine.midi.access.outputs.get(receiver.id).state === 'disconnected') {
         closeReceiver(); pairMessage = 'peerSelect'; drawPair();
@@ -320,6 +332,15 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     $('peer-midi-options').hidden=!receiver.id;
     const lang=document.documentElement.dataset.desktopLanguage || getLanguage?.() || 'en';
     const index=lang==='tr'?1:lang==='de'?2:0;
+    $('receiver-delay-label').textContent=['Automatic MIDI timing','Otomatik MIDI zamanlaması','Automatisches MIDI-Timing'][index];
+    const presets=[['Direct','Anında','Direkt'],['Light','Hafif','Leicht'],['Balanced','Dengeli','Ausgewogen'],
+      ['Recording','Kayıt','Aufnahme'],['Unstable link','Dalgalı bağlantı','Schwankende Verbindung']];
+    options($('receiver-delay'),midiDelays.map((ms,i)=>[ms,presets[i][index]+' · '+ms+' ms']),receiver.playout.delay);
+    $('receiver-delay-help').textContent=[
+      'Adds a fixed buffer to automatic chords, arp, bass and drums sent to the DAW. Live notes bypass it. Try 100 ms for recording. Change this before playing.',
+      'DAW’a giden otomatik akor, arpej, bas ve davula sabit bekleme süresi ekler. Elle çaldığın notalar beklemez. Kayıt için 100 ms dene. Çalmadan önce seç.',
+      'Puffert automatische Akkorde, Arpeggios, Bass und Drums zur DAW. Live-Noten bleiben direkt. Vor der Aufnahme 100 ms ausprobieren.'
+    ][index];
     $('receiver-profile-label').textContent=['Receiver instrument set','Alıcının enstrüman seti','Instrument-Set des Empfängers'][index];
     options($('receiver-profile'),[['',['Automatic · host name / MIDI program','Otomatik · kanal adı / MIDI programı','Automatisch · Spurname / MIDI-Programm'][index]],
       ...Object.entries(instrumentFamilies).map(([id,names])=>[id,names[index]])],receiverFamily);
@@ -333,13 +354,39 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   function refreshProfiles() {
     peer.setProfile(receiver.id ? receiverSnapshot(receiver.id) : null);
   }
+  $('receiver-delay').onchange=()=>{
+    receiver.setDelay(Number($('receiver-delay').value));persist();drawStats();
+  };
   $('receiver-profile').onchange=()=>{
     receiverFamily=$('receiver-profile').value;
     persist();refreshProfiles();onProfileChange(peerProfile);
   };
 
 
+  // Show only measurements from this connection. The transport round-trip
+  // and clock variation do not measure the DAW or audio device latency.
+  let statsTimer;
+  function drawStats(){
+    clearTimeout(statsTimer);
+    const out=$('peer-midi-stats');
+    out.hidden=peer.state!=='connected';
+    if(out.hidden)return;
+    const lang=document.documentElement.dataset.desktopLanguage||getLanguage?.()||'en';
+    const say=(en,tr,de)=>lang==='tr'?tr:lang==='de'?de:en;
+    const fields=[peer.run?.internet?'Internet QR':'WebRTC'];
+    if(Number.isFinite(peer.rttMs))fields.push(say('Round trip','Gidiş dönüş','Hin und zurück')+' '+Math.round(peer.rttMs)+' ms');
+    if(peer.run?.role==='receiver'&&receiver.id){
+      const {peak,late,frames,delay}=receiver.playout;
+      if(frames)fields.push(say('Buffer','Tampon','Puffer')+' '+delay+' ms',
+        say('Peak variation','En yüksek sapma','Max. Schwankung')+' '+Math.round(peak)+' ms',
+        say('Late','Geç','Verspätet')+' '+late+'/'+frames);
+      else fields.push(say('Waiting for timed MIDI','Zaman damgalı MIDI bekleniyor','Warte auf MIDI mit Zeitstempel'));
+    }
+    out.textContent=fields.join(' · ');
+    if($('mixer').open)statsTimer=setTimeout(drawStats,750);
+  }
   function drawPair() {
+    drawStats();
     const connected=peer.state==='connected',sender=peer.run?.role==='sender';
     const bankActive=connected && !sender && peer.bank;
     const status=quickStatus || (bankActive?(receiver.id?'bankBoth':'bankLive'):mirroring?'bankPhone':'');
@@ -347,6 +394,8 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     $('peer-bank-info').hidden=!bankActive;
     $('peer-monitor-row').hidden=!mirroring;
     $('peer-networks').hidden=connected;
+    $('peer-usb-guide').hidden=connected;
+    $('peer-usb').disabled=busyPair||connected;
     $('peer-relay-info').hidden=!peer.run?.internet || (!sender && !connected);
     $('peer-bank').disabled=busyPair;
     $('peer-backup').hidden=Boolean(peer.run?.internet || connected);
@@ -457,7 +506,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     }
   }
 
-  $('peer-quick').onclick = () => pairing('quick');
+  $('peer-usb').onclick=$('peer-quick').onclick = () => pairing('quick');
   $('peer-internet').onclick = () => pairing('internet');
   $('peer-bank').onchange=async()=>{
     bankChoice=true;
@@ -606,7 +655,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     paintVolume();
     persist();
   };
-  $('mixer-open').onclick = () => { render(); $('mixer').showModal(); };
+  $('mixer-open').onclick = () => { render(); $('mixer').showModal();drawStats(); };
   $('mixer-close').onclick = () => $('mixer').close();
   function openPairing() {
     if(!$('mixer').open)$('mixer-open').click();
@@ -680,7 +729,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   };
   window.addEventListener('hashchange',openPairLink);openPairLink();
   render();
-  return {render,renderTrackpadOutput,portsChanged,inputEvent,closeReceiver,refreshProfiles,stopPitchCheck:()=>pitchCheck.stop(),
+  return {render,renderTrackpadOutput,portsChanged,inputEvent,closeReceiver,refreshProfiles,silenceReceiver:()=>receiver.silence(),stopPitchCheck:()=>pitchCheck.stop(),
     profileFor(route) {
       if(route.mode==='internal' || !ports.outputs.some(port=>port.id===route.output))return null;
       return selectInstrumentProfile(route.output===PEER_ID?peerProfile:receiverSnapshot(route.output),route.channel);

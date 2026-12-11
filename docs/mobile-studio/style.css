@@ -497,3 +497,8 @@ dialog::backdrop{background:#19211cc4}.modal-heading {position:sticky;top:0;z-in
 #peer-networks[hidden],#peer-port-field[hidden] { display:none }
 #pocket-switch-sets {display:block;margin:0 0 2px auto;min-height:34px;padding:5px 10px;border:1px solid #52655a;border-radius:7px;color:#afe7c6;background:#23312a;font:inherit;font-weight:600;font-size:13px}
 #pocket-switch-sets[hidden]{display:none}
+
+#peer-midi-stats:not([hidden]) {background:#e2ede1;color:#254633;border-radius:7px;padding:9px 11px;font-variant-numeric:tabular-nums}
+#peer-usb-guide {margin-block:10px;overflow-wrap:anywhere}
+#peer-usb-guide button {width:100%;min-height:42px;white-space:normal}
+#receiver-delay {min-height:42px}

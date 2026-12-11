@@ -100,12 +100,14 @@ function voiceStep(config, chord, step) {
 export class Sequencer extends MeterClock {
   constructor({
     onNoteOn = () => {}, onNoteOff = () => {}, onStep = () => {}, onBeat = () => {}, onGrid = () => {}, slotCount = SLOT_COUNT, meter,
-    clock = () => globalThis.performance.now(),
+    clock = () => globalThis.performance.now(), withTime = (_time,run)=>run(),
     setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = timer => clearTimeout(timer),
   } = {}) {
     super(meter);
     this.onNoteOn = onNoteOn; this.onNoteOff = onNoteOff; this.onStep = onStep; this.onBeat = onBeat;
     this.loopClock = false; this.performanceLoop = null;
+    this.withTime = withTime;
+    this.scores = new Set(); this.pendingScores = new Set();
     this.onGrid = onGrid; this.gridEnabled = false; this.nextGridTick = 0; this.lastGridTick = null;
     this.clock = clock; this.setTimer = setTimer; this.clearTimer = clearTimer;
     this.running = false; this.bpm = 110;
@@ -121,6 +123,58 @@ export class Sequencer extends MeterClock {
   _ready(part) { return part.config.enabled && !part.waitingForChord && this._chord(part).length > 0; }
   _tickMs() { return 60000 / this.bpm / 4; }
   _phase(time) { return this.origin === null ? 0 : this.originTick + (time - this.origin) / this._tickMs(); }
+  _timeAt(tick) { return this.origin + (tick - this.originTick) * this._tickMs(); }
+
+  // A song or custom set contributes its next chord to the very same wake
+  // as the grid, arp and bass. Waiting for user-gesture audio unlock must not
+  // spend part of the first chord. Each pad set owns its own cancellation.
+  scoreClock(prepare) {
+    let active = null;
+    const cancel = () => {
+      if (!active) return;
+      this.pendingScores.delete(active);
+      this.scores.delete(active);
+      active = null;
+    };
+    const play = (next,stop) => {
+      cancel();
+      const score = active = {next,stop,tick:0};
+      this.pendingScores.add(score);
+      const start = ok => {
+        if (!this.pendingScores.delete(score)) return;
+        if (!ok || !this.running) { stop(); return; }
+        score.tick = Math.max(0,Math.ceil(this.positionTicks - EPSILON));
+        this.scores.add(score);
+        this._pump();
+      };
+      const ready = prepare();
+      if (ready?.then) ready.then(start,()=>start(false));
+      else start(ready);
+    };
+    return {play,cancel};
+  }
+  _scoreSteps(phase) {
+    if (!this.scores.size) return;
+    this._committing = true;
+    try {
+      for (const score of this.scores) {
+        // Read past wholly expired steps without sounding them or painting
+        // intermediate pages. Bound the work after a very long suspension.
+        for (let skipped=0; score.tick <= phase + EPSILON; skipped++) {
+          const tick=score.tick, event=skipped<2048 ? score.next() : null;
+          if (!event || !Number.isFinite(event.beats) || event.beats<=0) {
+            this.withTime(this._timeAt(tick),score.stop);
+            break;
+          }
+          score.tick += event.beats * 4;
+          if (score.tick > phase + EPSILON) {
+            this.playAtTick(tick,()=>this.withTime(this._timeAt(tick),event.play));
+            break;
+          }
+        }
+      }
+    } finally { this._committing = false; }
+  }
 
   /** Current bar step (legacy pattern position for standard 4/4) or -1 while waiting. */
   state(slot) {
@@ -239,6 +293,8 @@ export class Sequencer extends MeterClock {
   stop() {
     this._resetTransitions();
     this.running = false; this.performanceLoop?.stop(); this.performanceLoop?.resetInputs();
+    for (const score of [...this.scores,...this.pendingScores]) score.stop();
+    this.pendingScores.clear(); this.scores.clear();
     this._cancelTimer(); this.origin = null; this.originTick = 0;
     this.nextBeatTick = 0; this.lastBeatTick = null;
     this.chords = Array.from({length:SLOT_COUNT}, () => []);
@@ -295,17 +351,28 @@ export class Sequencer extends MeterClock {
     const inputTime = this.pendingInputTime;
     this._cancelTimer();
     if (!this.running) return;
-    const ready = this.parts.filter(part => this._ready(part));
-    if (!this._changes.size && !ready.length && !this.metronome && !this.gridEnabled && !this.loopClock) { this.origin = null; this.originTick = 0; this.lastBeatTick = null; return; }
     const now = this.clock();
     if (this.origin === null) {
       // The first real chord starts immediately. Later parts join the same phase.
       this.origin = inputTime ?? now; this.originTick = 0; this.nextBeatTick = 0; this.lastBeatTick = null;
       this.nextGridTick = 0; this.lastGridTick = null;
-      for (const part of ready) part.nextTick = 0;
+      for (const part of this.parts) if (this._ready(part)) part.nextTick = 0;
     }
     const phase = this._phase(now), generation = this.generation;
+    // A gate from the previous chord can be overdue in the same callback.
+    // Give it its original release time before replacing that chord.
+    for (const part of this.parts) {
+      if (part.gateEnd !== null && part.gateEnd <= phase + EPSILON) {
+        this.withTime(this._timeAt(part.gateEnd),()=>this._silence(part, false));
+        if (generation !== this.generation) return;
+      }
+    }
+    this._scoreSteps(phase);
+    if (generation !== this.generation) return;
+    const ready = this.parts.filter(part => this._ready(part));
+    if (!this.scores.size && !this._changes.size && !ready.length && !this.metronome && !this.gridEnabled && !this.loopClock) { this.origin = null; this.originTick = 0; this.lastBeatTick = null; return; }
     let wake = this._nextChange(phase,now);
+    for (const score of this.scores) wake = Math.min(wake,score.tick);
     if (this.metronome) {
       this._beat(phase);
       if (generation !== this.generation) return;
@@ -317,15 +384,14 @@ export class Sequencer extends MeterClock {
         this.nextGridTick = tick + 1;
         if (phase - tick <= Math.min(.5, 80 / this._tickMs())) {
           this.lastGridTick = tick;
-          this.onGrid(tick % this.barSteps);
+          const time = this._timeAt(tick);
+          this.withTime(time,()=>this.onGrid(tick % this.barSteps,time));
           if (generation !== this.generation) return;
         }
       }
       wake = Math.min(wake, this.nextGridTick);
     }
     for (const part of ready) {
-      if (part.gateEnd !== null && part.gateEnd <= phase + EPSILON) this._silence(part, false);
-      if (generation !== this.generation) return;
       if (part.nextTick <= phase + EPSILON) {
         // After a suspended or throttled timer, play only a still-open current
         // gate. Past beats never produce a burst of Note On messages on resume.
@@ -333,13 +399,14 @@ export class Sequencer extends MeterClock {
         part.nextTick = tick + stride;
         this._silence(part, false);
         if (generation !== this.generation) return;
-        if (phase < tick + stride * part.config.gate - EPSILON) this._play(part, tick);
+        if (phase < tick + stride * part.config.gate - EPSILON)
+          this.withTime(this._timeAt(tick),()=>this._play(part, tick));
         if (generation !== this.generation) return;
       }
       wake = Math.min(wake, part.nextTick, part.gateEnd ?? Infinity);
     }
     if (!Number.isFinite(wake)) return;
-    const wakeTime = this.origin + (wake - this.originTick) * this._tickMs();
+    const wakeTime = this._timeAt(wake);
     this.timer = this.setTimer(() => {
       if (generation !== this.generation) return;
       this.timer = null; this._pump();

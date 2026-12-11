@@ -134,6 +134,6 @@ export const copy = {
   waitPeer:['Waiting for the other device','Diğer cihaz bekleniyor'],peerReady:['Paired. Choose Paired MIDI receiver for the parts you want to send.','Eşleşti. Göndereceğin partiler için Eşleşen MIDI alıcısı’nı seç.'],
   receiverReady:['Receiving MIDI','MIDI alınıyor'],peerPort:['Paired MIDI receiver','Eşleşen MIDI alıcısı'],peerClosed:['Pairing ended','Eşleşme sonlandı'],peerError:['Pairing failed. Check the code and use the same local network.','Eşleşme başarısız. Kodu kontrol et ve aynı yerel ağa bağlan.'],
   peerWait:['Preparing connection…','Bağlantı hazırlanıyor…'],copyManual:['Select and copy the code.','Kodu seçip kopyala.'],peerSelect:['Connect MIDI and choose an output or enable the computer’s sound bank.','MIDI’yi bağlayıp bir çıkış seç veya bilgisayarın ses bankasını aç.'],
-  receiverTip:['For a DAW on a Mac, choose an enabled IAC bus here and use it as the DAW track input. Keep the receiver and the phone studio open.','Mac’te DAW bağlantısı için burada etkin bir IAC hattı seç, DAW’da o hattı iz girişi yap. Alıcıyı ve telefondaki stüdyoyu açık tut.'],
+  receiverTip:['On Mac, choose your DAW’s virtual MIDI input or an enabled IAC bus. Check the input channels in the DAW. Keep both studios open.','Mac’te DAW’ın sanal MIDI girişini veya etkin bir IAC hattını seç. DAW’daki giriş kanallarını kontrol et. Her iki stüdyoyu da açık tut.'],
 };
 export function translator(lang) { return key=>copy[key]?.[lang==='tr'?1:0] ?? key; }

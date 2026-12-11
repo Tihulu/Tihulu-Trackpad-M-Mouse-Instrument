@@ -5,11 +5,37 @@ Open **Mixer → Pair phone · Wi-Fi / Internet QR** on the receiving computer. 
 ## Choose what plays
 
 * **Play through this computer’s sound bank** is on by default for a fresh Pocket session without a saved MIDI receiver. No MIDI hardware, driver or DAW is needed. Press a pairing button to allow this computer to start audio. Keep this window open. On the phone choose a sound, play the pads, or change the instrument while holding a chord. The computer shows the latest instrument and plays the same pitches using its own local sound bank. Pad overrides and the second seat keep their own sounds.
-* **MIDI** uses the receiving output you select. Choose **Connect MIDI** first if needed. Selecting a port on initial setup switches to MIDI unless you explicitly selected the sound bank. For a DAW on a Mac use an enabled IAC bus and monitor it on the track. Pocket Studio FX can use its DAW track. On the phone select **Paired MIDI receiver** for the parts that should send MIDI, check their channels and select MIDI or both outputs.
+* **MIDI** uses the receiving output you select. Choose **Connect MIDI** first if needed. Selecting a port on initial setup switches to MIDI unless you explicitly selected the sound bank. On Mac, select the DAW’s virtual MIDI input or an enabled IAC bus and monitor the corresponding track. Pocket Studio FX can use its DAW track. On the phone select **Paired MIDI receiver** for the parts that should send MIDI, check their channels and select MIDI or both outputs.
 * **Both** are available by selecting a receiving MIDI port and checking the sound bank. The bank follows all parts independently of channel MIDI. If the DAW also produces sound, you may hear two instruments. Uncheck the bank for MIDI only.
 * On a paired phone, clear **Also play on this phone** to listen through the computer alone. This mutes just the phone’s built-in sound for the session. Disconnection restores monitoring. It does not overwrite the computer’s saved patches or the phone’s MIDI routes. Use the computer’s master volume to set its listening level. Use **Panic** to release notes.
 
 Use matching versions on both devices for new instrument IDs and bank playback. Keep both pages awake. These modes send performance events, not recorded audio. Network latency and device audio buffers affect timing.
+
+## Recording automatic parts
+
+On the computer, open **Mixer → Pair phone**, connect MIDI, then select the DAW’s virtual input under **Receiver MIDI output**. For Logic Pro Virtual In, enable it in **Logic Pro → Settings → MIDI → Inputs**. Use matched channels on the phone and in the DAW. A typical layout uses 1 for chords, 2 for arpeggio, 3 for bass and 10 for drums. Turn off the computer sound bank and phone monitoring when listening through the DAW alone.
+
+**Automatic MIDI timing** adds a fixed playout buffer only to timestamped automatic parts on the paired receiver. Select it before starting, since changing it releases received notes. The computer remembers your choice. Live taps and the local sound bank bypass this buffer. For overdubs where you need immediate feedback, try **Direct** or **Light**. For recording a backing track, start at **Recording** and leave a little lead-in. Align the first beat with your project afterwards. This does not synchronize the DAW transport or compensate its audio latency.
+
+| Setting | Added wait | Use |
+| --- | ---: | --- |
+| Direct | 0 ms | No added delay |
+| Light | 25 ms | Default for automatic parts |
+| Balanced | 50 ms | Occasional short stalls |
+| Recording | 100 ms | More room for uneven packet arrival |
+| Unstable link | 150 ms | When late arrivals persist |
+
+After pairing, the mixer shows the WebRTC heartbeat round trip when available. For timed MIDI, **Peak variation** is the largest measured delay above the fastest observed sender-to-receiver baseline. **Late** counts distinct musical timestamps arriving more than 1 ms past the buffer deadline. These include phone scheduling and browser delays. They do not measure one-way network or DAW audio latency. If the count keeps growing, increase the buffer or try a more stable local connection.
+
+Use an up-to-date Pocket page on both devices. Compatible peers group simultaneous automated MIDI events on the same reliable, ordered connection. Older peers continue to use individual immediate messages. Stop and panic clear pending notes for the receiver. The buffer does not apply to raw MIDI from older devices, Bluetooth MIDI or sound-bank mirroring.
+
+## Trying a local connection over iPhone USB tethering
+
+This is an experimental network path. iPhone Safari cannot expose a physical USB MIDI endpoint. The local WebRTC invitation is the same as **Connect phone**.
+
+1. Connect the iPhone to the Mac with a data cable. Trust the Mac when prompted and enable [Personal Hotspot over USB](https://support.apple.com/guide/iphone/iph45447ca6/ios). Check that **iPhone USB** is connected in the Mac’s Network settings.
+2. To test the cable path, disconnect other network interfaces on the Mac before creating a fresh invitation. The one-scan invitation uses the internet and may consume mobile data.
+3. Choose **iPhone USB tethering → Try local QR over USB tethering**. If both browsers can reach each other, the usual local WebRTC connection opens. Browsers cannot select the cable, verify the physical path or guarantee that iOS exposes a reachable interface to Safari. If the connection fails, return both devices to the same Wi-Fi and create a new QR.
 
 ## One scan on the same Wi-Fi
 

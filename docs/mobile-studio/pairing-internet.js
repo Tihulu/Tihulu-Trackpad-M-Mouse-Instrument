@@ -94,7 +94,7 @@ export async function openInternet({ticket='',signal,onOpen,onData,onClose,env=g
   return new Promise((resolve,reject)=>{
     const ws=new env.WebSocket(ENDPOINT,'mqtt');
     ws.binaryType='arraybuffer';
-    let stage='start',closed=false,peer='',connected=false,sent=0,received=0;
+    let stage='start',closed=false,draining=false,peer='',connected=false,sent=0,received=0;
     let last=0,heart=null,batchTimer=null,batch=[],queued=0,decoding=0;
     let sending=Promise.resolve(),reading=Promise.resolve();
     let timeout=env.setTimeout(()=>stop('unavailable'),12000);
@@ -103,13 +103,20 @@ export async function openInternet({ticket='',signal,onOpen,onData,onClose,env=g
 
     function stop(reason) {
       if(closed)return;
+      // On a deliberate disconnect, finish admitted events before the signed
+      // goodbye. Network failures still discard pending events immediately.
+      draining=connected && reason==='closed' && ws.readyState===1;
+      if(draining) {
+        flush();
+        if(closed)return; // queue or payload bounds can fail inside flush()
+      }
       closed=true;signal.removeEventListener('abort',abort);
       env.clearTimeout(timeout);env.clearInterval(heart);env.clearTimeout(batchTimer);
       batch=[];ws.onclose=ws.onerror=ws.onmessage=ws.onopen=null;
       // Even after the network vanishes the opposite end will release all
       // voices on its heartbeat deadline. Never play an offline message later.
       const end=()=>{try{ws.close();}catch{}};
-      if(connected && reason==='closed' && ws.readyState===1) {
+      if(draining) {
         sendRecord('bye',[]);sending.finally(end);
       }else end();
       if(stage!=='ready')reject(error(reason));
@@ -125,11 +132,11 @@ export async function openInternet({ticket='',signal,onOpen,onData,onClose,env=g
       if(raw.length>MAX-256){stop('overflow');return;}
       queued++;
       sending=sending.then(async()=>{
-        if(closed && type!=='bye')return;
+        if(closed && !draining)return;
         const iv=env.crypto.getRandomValues(new Uint8Array(12));
         const encrypted=await env.crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(outgoing)},key,raw);
-        if(!closed || type==='bye')transmit(packet(0x30,field(outgoing),iv,new Uint8Array(encrypted)));
-      }).catch(()=>stop('unavailable')).finally(()=>queued--);
+        if(!closed || draining)transmit(packet(0x30,field(outgoing),iv,new Uint8Array(encrypted)));
+      }).catch(()=>{draining=false;stop('unavailable');}).finally(()=>queued--);
     }
     function flush() {
       env.clearTimeout(batchTimer);batchTimer=null;
@@ -139,7 +146,9 @@ export async function openInternet({ticket='',signal,onOpen,onData,onClose,env=g
     function send(kind,data) {
       if(!connected || closed)return false;
       batch.push([kind,data]);
-      if(batch.length>=24 || kind==='profile')flush();
+      // Equal-time MIDI voices already arrive in one frame. Do not add a
+      // second 10 ms collection window before encrypting a rhythmic attack.
+      if(batch.length>=24 || kind==='profile' || kind==='midi-batch')flush();
       else if(!batchTimer)batchTimer=env.setTimeout(flush,10);
       return !closed;
     }

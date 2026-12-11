@@ -3,7 +3,7 @@ let detector;
 self.onmessage = async ({data}) => {
   try {
     if (data.kind === "load") {
-      const {loadHands} = await import("./hand-tracker.658d4c88bcf56e19774db02c4f15884bef3c3803.mjs");
+      const {loadHands} = await import("./hand-tracker.bbd8e1eaac2ecd2807dbea62c4f8fc40d7c13575.mjs");
       detector = await loadHands({numHands:data.hands});
       // Initialize the cold inference graph before the paired camera starts its frame deadlines.
       const blank = new OffscreenCanvas(640,480);

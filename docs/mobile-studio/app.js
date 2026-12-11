@@ -713,7 +713,8 @@ function lift(owner,changingStep=false) {
   if(!held.has(owner)) return;
   if(held.get(owner).mode==='test')engine.helperTestOff(owner);
   else engine.chordOff(owner,changingStep,autoOwners.includes(owner));
-  held.delete(owner);lightPads();
+  held.delete(owner);
+  if(!changingStep)lightPads();
 }
 function unlatch(group=0) {engine.chordOff(seatPart('latch',group),false,true);latched[group]=null;lightPads();}
 function playPad(owner,i,part=mode) {
@@ -1199,7 +1200,7 @@ function releaseHands() {
 function panic() {
   for(const sets of freeSets)sets?.stop();
   for(const slot of songControls)slot?.control.stop();
-  midiPanel?.reset();mixer?.stopPitchCheck();epoch++;pendingStart=null;stopSensor();releaseHands();unlatch();unlatch(1);engine.panic();
+  midiPanel?.reset();mixer?.silenceReceiver();mixer?.stopPitchCheck();epoch++;pendingStart=null;stopSensor();releaseHands();unlatch();unlatch(1);engine.panic();
   all('.steps .current').forEach(el=>el.classList.remove('current'));updateSensorUI();signal('released');
 }
 const loopView=mountPerformanceLoop($('#performance-loop'),{loop:engine.loop,lang:()=>displayLanguage,start:unlock});
@@ -1295,16 +1296,16 @@ function syncFreeSets(group,visible) {
   const part=seatPart('chords',group),owner=autoOwners[group];
   freeSets[group]=mountCustomSets(host,{
     scope:pocketScope(group),language:()=>displayLanguage,bpm:()=>settings.tempo,
+    scoreClock:engine.seq.scoreClock(()=>performanceReady() || unlock()),
     pads:()=>Array.from({length:visibleCount(part)},(_,i)=>padSnapshot(i,group)),
-    onPlay(step,control){
+    onPlay(step){
       if(latched[group]!=null)unlatch(group);
       const pad=step.index<visibleCount(part)?chord(step.index,group):null;
       const matches=pad&&pad.notes.length===step.notes.length&&pad.notes.every((v,i)=>v===step.notes[i]);
       const item={mode:part,i:matches?step.index:-1,custom:step};
-      held.set(owner,item);lightPads();
-      const attack=()=>{if(held.get(owner)===item)engine.chordOn(owner,step.notes,100,group,false,step.sound);};
-      if(performanceReady())attack();
-      else return unlock().then(ok=>{if(ok)attack();else if(held.get(owner)===item)control.stop();});
+      held.set(owner,item);
+      engine.chordOn(owner,step.notes,100,group,false,step.sound);
+      queueMicrotask(lightPads);
     },
     onRelease(continuing){if(held.get(owner)?.custom)lift(owner,continuing);}
   });
@@ -1351,6 +1352,7 @@ function syncSongSet(group,visible) {
   }
   const control=mountSongSets(host,{
     song,scope:pocketScope(group),size:count,page:bank.songPage,retainLayout:bank.legacyLayout,
+    scoreClock:engine.seq.scoreClock(()=>performanceReady() || unlock()),
     bpm:()=>settings.tempo,language:()=>displayLanguage,
     labels:()=>Array.from({length:count},(_,i)=>bank.pads[i]?.name),
     onPage:show,
@@ -1358,8 +1360,9 @@ function syncSongSet(group,visible) {
       bank.songAnchor=bank.songPage*count+i;
       if(latched[group]!=null)unlatch(group);
       const item={mode:part,i};
-      held.set(owner,item);lightPads();
-      perform(()=>{if(held.get(owner)===item)playChord(owner,i,group);});
+      held.set(owner,item);
+      playChord(owner,i,group);
+      queueMicrotask(lightPads);
     },
     onRelease(){lift(owner,control.playing);}
   });

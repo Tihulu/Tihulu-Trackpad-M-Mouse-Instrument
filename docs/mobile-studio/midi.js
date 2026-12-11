@@ -91,10 +91,18 @@ export class MidiManager {
     if (!this._channels.has(port)) this._channels.set(port, new Set());
     this._channels.get(port).add(channel);
   }
+  // Only synchronous, transport-owned work has a musical timestamp. A
+  // later finger gesture, preview or pedal must never inherit a due time.
+  withTime(timestamp,play) {
+    const prior=this._scheduledAt;
+    this._scheduledAt=Number.isFinite(timestamp)?timestamp:undefined;
+    try { return play(); } finally { this._scheduledAt=prior; }
+  }
   _sendPort(port, bytes) {
     if (!port || port.state === 'disconnected') return false;
     try {
-      port.send(bytes);
+      if (port===this._peer && Number.isFinite(this._scheduledAt)) port.send(bytes,this._scheduledAt);
+      else port.send(bytes);
       if ((bytes[0] & 0xf0) === 0xb0 && bytes[1] === 64) {
         const key = destinationKey(port.id, (bytes[0] & 15) + 1, 'sustain');
         if (bytes[2] >= 64) this._pedalsDown.add(key);
@@ -241,6 +249,7 @@ export class MidiManager {
   stopPlayer(playerKey) { this.releasePrefix(typeof playerKey === 'number' ? `p${playerKey}:` : String(playerKey)); }
   panic(outputId) {
     const target = outputId || null;
+    if (this._peer && (!target||target===this._peer.id)) this._peer.send.panic?.();
     for (const [key, active] of [...this._notes]) {
       if (target && active.portId !== target) continue;
       for (const owner of [...active.owners]) this._releaseNoteOwner(owner, key);
