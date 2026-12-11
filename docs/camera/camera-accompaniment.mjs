@@ -1,6 +1,8 @@
 import {cameraLanguage} from './camera-language.62d06c027b1f952c1c76f53368fc52f3bd68288e.mjs';
-import {Sequencer,SEQUENCE_PATTERNS,transitionSettings} from './accompaniment-clock.62d06c027b1f952c1c76f53368fc52f3bd68288e.mjs';
-import {drumsAtStep,normalizeParts,mountPartControls} from './drum-pattern.62d06c027b1f952c1c76f53368fc52f3bd68288e.mjs';
+import {Sequencer,SEQUENCE_PATTERNS,transitionSettings} from './accompaniment-clock.mjs';
+import {mountMeter} from './meter-editor.mjs';
+import {normalizeMeter,isCommonTime,groupSteps} from './meter.mjs';
+import {drumsAtStep,normalizeParts,mountPartControls,withMeter} from './drum-pattern.mjs';
 import {drumBanks,drumVoices,resolveDrumHit,populateDrumBanks} from './drums.62d06c027b1f952c1c76f53368fc52f3bd68288e.mjs';
 import {performanceTimers} from './performance-timers.62d06c027b1f952c1c76f53368fc52f3bd68288e.mjs';
 
@@ -22,6 +24,8 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
   let saved;
   try {saved=JSON.parse(localStorage.getItem(preference));} catch {}
   let settings=normalizeParts(saved,SEQUENCE_PATTERNS), bpm=tempo(saved?.bpm);
+  let meter=normalizeMeter(saved?.meter??settings.drums.meter);
+  settings.drums=withMeter(settings.drums,meter);
   let timing=transitionSettings(saved);
   if (legato && typeof saved?.retriggerCommon!=='boolean') timing={...timing,retriggerCommon:!legato.checked};
   let grooveMetronome=saved?.grooveMetronome===true;
@@ -54,12 +58,13 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
     onGrid(step){
       deliver(()=>{
         for(const hit of kitHitsAtStep(settings.drums,step,kit))output?.drumHit(hit);
-        if(grooveMetronome && step%4===0)
-          output?.drumHit({id:'rim',note:76,velocity:step===0?84:65});
+        if(grooveMetronome && step%(16/meter.denominator)===0)
+          output?.drumHit({id:'rim',note:76,velocity:step===0||(!isCommonTime(meter)&&groupSteps(meter).includes(step))?84:65});
       });
       editor?.step(step);
     },
   });
+  clock.setMeter(meter);
   // Chord tones determine the pitched parts; any played note can trigger the drums.
   const playingSources=new Set();
   let locked=false, manuallyStopped=false, chordGate=false, noteGate=false;
@@ -104,12 +109,12 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
     return output && !settings.dry ? [] : notes;
   }
   function configure(){
-    clock.setBpm(bpm);
+    clock.setMeter(meter);clock.setBpm(bpm);
     for(const [lane,part,key] of [[0,'synth','arp'],[1,'bass','bass']])
       clock.configure(lane,{part,pattern:settings[key],enabled:settings[key]!=='off',source:0,follow:true});
     publishChord(true);
   }
-  function snapshot(){return {...normalizeParts(settings,SEQUENCE_PATTERNS),bpm,grooveMetronome,kit,...timing};}
+  function snapshot(){return {...normalizeParts(settings,SEQUENCE_PATTERNS),bpm,meter,grooveMetronome,kit,...timing};}
   function save(){try{localStorage.setItem(preference,JSON.stringify(snapshot()));}catch{}}
   function setTempo(value){
     bpm=tempo(value);speed.value=String(bpm);clock.setBpm(bpm);save();
@@ -160,6 +165,11 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
     get('grooveMetronomeLabel').textContent=say('Drum sequencer metronome','Davul sekansörü metronomu');
     get('accompanimentTempo').textContent=say('Tempo (BPM)','Tempo (BPM)');
     start.textContent=say('Start accompaniment','Eşliği başlat');stop.textContent=say('Stop accompaniment','Eşliği durdur');
+    const meterHost=get('accompanimentMeter');
+    if(meterHost)mountMeter(meterHost,{value:meter,lang:cameraLanguage,onChange(value){
+      meter=value;settings.drums=withMeter(settings.drums,meter);
+      editor?.set(settings.drums,cameraLanguage);clock.setMeter(meter);save();
+    }});
     editor=mountPartControls(fields,{value:settings,patterns:SEQUENCE_PATTERNS,lang:cameraLanguage,
       soundLabel:(id,original)=>{
         const mapped=resolveDrumHit(kit,{id});
@@ -206,6 +216,7 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
     restore(raw){
       if(!raw)return;
       locked=false;manuallyStopped=false;settings=normalizeParts(raw,SEQUENCE_PATTERNS);bpm=tempo(raw.bpm);
+      meter=normalizeMeter(raw.meter??settings.drums.meter);settings.drums=withMeter(settings.drums,meter);
       timing=transitionSettings({...timing,...raw});
       kit=validatedKit(raw.kit);
       grooveMetronome=raw.grooveMetronome===true;save();configure();render();
