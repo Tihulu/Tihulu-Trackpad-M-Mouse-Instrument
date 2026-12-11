@@ -189,6 +189,79 @@ test('melody sends one highest chord tone, preserves harmony and applies helper 
   perf.button(0,0,false);
 });
 
+test('Melody stick bends keep a held Nihavend pad in tune between the built-in sound and the DAW',()=>{
+  const {ps,perf,out,freq}=rig();
+  const bank=normalizeBank({scale:'tr.nihavend-song53',tonic:67,voicing:'note',midi:'melody'});
+  const [from]=tonesForDegree(bank,1), [to]=tonesForDegree(bank,2);
+  ps[0].worldBank=bank;
+  ps[0].buttons[0]={type:'note',note:from,mode:'hold'};
+  ps[0].axes.lx={action:'pitch',mode:'spring',invert:false,sensitivity:1};
+  let local=0;
+  perf.audio.setControl=(target,action,value)=>{if(target===0 && action==='pitch')local=value;};
+  perf.button(0,0,true);
+  const note=out.find(m=>m[0]===0x90)[1];
+  const travel=(to-from)/1.5;
+  for(const raw of [0,travel/2,travel,1,0,-.5,-1,0]){
+    perf.axis(0,'lx',raw);
+    const [,lo,hi]=out.filter(m=>m[0]===0xe0).at(-1);
+    const external=note+(lo+128*hi-8192)/4096;
+    const internal=freq[0].n+local*2;
+    assert.ok(Math.abs(external-(from+raw*1.5))<.0005);
+    assert.ok(Math.abs(internal-external)<.0005,`stick ${raw} produced ${internal} internally and ${external} via MIDI`);
+  }
+  assert.equal(freq.length,1);
+  assert.equal(out.filter(m=>m[0]===0x90).length,1);
+  perf.button(0,0,false);
+  assert.deepEqual(out.slice(-2),[[0x80,note,0],[0xe0,0,64]]);
+});
+
+test('a Voices chord bends as a unit even at both ends of the stick',()=>{
+  const {ps,perf,out}=rig(),notes=[64,67.4,69.6];
+  ps[0].worldBank=normalizeBank({midi:'voices',members:[5,6]});
+  ps[0].buttons[0]={type:'chord',notes,mode:'hold'};
+  ps[0].axes.lx={action:'pitch',mode:'spring',invert:false,sensitivity:1};
+  let local=0;
+  perf.audio.setControl=(target,action,value)=>{if(target===0 && action==='pitch')local=value;};
+  perf.button(0,0,true);
+  for(const raw of [1,-1,0]){
+    perf.axis(0,'lx',raw);
+    for(const [index,ch] of [0,4,5].entries()){
+      const note=out.find(m=>m[0]===0x90+ch)[1];
+      const [,lo,hi]=out.findLast(m=>m[0]===0xe0+ch);
+      const external=note+(lo+128*hi-8192)/4096;
+      assert.ok(Math.abs(external-(notes[index]+local*2))<.0005,`channel ${ch+1} sounded ${external} at stick ${raw}`);
+    }
+    assert.equal(local*2,raw*1.5);
+  }
+  perf.button(0,0,false);
+});
+
+test('editing another pad cannot change Voices bend range until the stick returns to center',()=>{
+  const {ps,perf,out}=rig();
+  ps[0].buttons[1]={type:'note',note:62.4,mode:'hold'};
+  ps[0].axes.lx={action:'pitch',mode:'spring',invert:false,sensitivity:1};
+  perf.button(0,0,true);
+  perf.axis(0,'lx',-.5);
+  ps[0].buttons[1].note=62;
+  perf.axis(0,'lx',-1);
+  perf.axis(0,'lx',0);
+  perf.axis(0,'lx',-1);
+  assert.deepEqual(out.filter(m=>m[0]===0xe0),[[0xe0,0,40],[0xe0,0,16],[0xe0,0,64],[0xe0,0,0]]);
+  perf.button(0,0,false);
+});
+
+test('internal-only, MPE and standard pitch controls retain full wheel travel',()=>{
+  for(const [output,midi] of [['internal','melody'],['both','mpe'],['both','nearest'],['both','voices']]){
+    const {ps,perf,out}=rig(),local=[];
+    ps[0].worldBank=normalizeBank({midi,members:[5]});
+    ps[0].output=output;
+    perf.audio.setControl=(...args)=>local.push(args);
+    perf.control(0,'pitch',1);
+    assert.deepEqual(local,[[0,'pitch',1]]);
+    assert.deepEqual(out,output==='internal'?[]:[[0xe0,127,127]]);
+  }
+});
+
 test('MPE checks channel conflicts and imported mode settings before sending any master controls',()=>{
   const {ps,perf,out}=rig();
   ps[1].worldBank=normalizeBank({midi:'mpe',members:[1,5,10,14],voiceMembers:[5,6],mpeChannels:[1,5,10,14]});

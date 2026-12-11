@@ -2,6 +2,7 @@
 import {canonicalPanelAction,controlRest} from '../mobile-studio/panel-controls.js';
 import {noteInRange,normalizeNoteRange} from '../mobile-studio/note-range.js';
 import {performanceTimers} from './performance-timers.mjs';
+import {TUNED_WHEEL_SCALE} from './melody-midi.js';
 import {midiMembers,midiMainChannel,midiControlTarget,midiTuningMode} from './world-bank.js?v=xbox-tuning-1';
 import { sequencePart } from './sequence-settings.js';
 import { padSoundFor } from './pad-behavior.js?v=seq-1';
@@ -10,6 +11,9 @@ const clamp = (v, min, max) => Math.min(max, Math.max(min, Number(v) || 0));
 const neutral = action => controlRest[action] ?? ({ pitch: 0, sustain: false, expression: 1, volume: 1, pan: .5, brightness: .82, reverb: .08 })[action] ?? 0;
 const actionFor = action => action === 'cc:64' ? 'sustain' : canonicalPanelAction(action);
 const pedalDown = value => typeof value === 'boolean' ? value : Number(value) >= 0.5;
+const fractional = note => Number.isFinite(note) && !Number.isInteger(note);
+const hasTunedPads = player => Object.values(player.buttons ?? {}).some(pad =>
+  pad?.type === 'note' ? fractional(pad.note) : pad?.type === 'chord' && pad.notes.some(fractional));
 const idlePedal = () => ({ active: false, held: false, latched: false });
 const localActions = new Set([...Object.keys(controlRest),'sustain']);
 const sequenceTone = player => player?.role === 'pads' ? sequencePart(player.padPreset) : null;
@@ -551,13 +555,25 @@ export class Performance {
       if (val) this.looper?.noteOn(owner,{slot,sustain:true});
       else this.looper?.noteOff(owner);
     }
+    // Reserve tuning room for every voice, including whole notes in a mixed
+    // chord. Keep the same travel until the wheel returns to center.
+    let localValue = val, midiValue = partialPedal ? clamp(value, 0, 1) : val;
+    if (action === 'pitch' && sendMidi && val) {
+      if (midiMode === 'voices') {
+        route.wheelScale = this.controlRoutes.get(owner)?.wheelScale ?? (hasTunedPads(receiver) ? TUNED_WHEEL_SCALE : 1);
+        localValue = midiValue = val * route.wheelScale;
+      } else if (midiMode === 'melody') {
+        // MelodyMidi scales the MIDI wheel itself before adding the note's tuning.
+        localValue = val * TUNED_WHEEL_SCALE;
+      }
+    }
     this.controlRoutes.set(owner, route);
     if (this.canInternal(p)) {
       if (action === 'sustain' && !val) this.localControls.delete(owner);
-      else this.localControls.set(owner, { target, action, value: val, order: route.order });
+      else this.localControls.set(owner, { target, action, value: localValue, order: route.order });
       this._applyLocal(target, action);
     }
-    if (sendMidi) this.midi.control(p.midiOutput, channel, midiAction, partialPedal ? clamp(value, 0, 1) : val, owner,midiMode);
+    if (sendMidi) this.midi.control(p.midiOutput, channel, midiAction, midiValue, owner,midiMode);
     if (action === 'sustain') this._syncPedals(source);
     else this.onControl(slot, action, val, source);
     this.onEvent({ slot, kind: 'control', action, value: val, channel, midi: sendMidi, internal: this.canInternal(p) });

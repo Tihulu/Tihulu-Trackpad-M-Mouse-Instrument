@@ -128,6 +128,19 @@ async function run(url) {
     }
     const touch=(type,touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
     const c=await point(48,1),cs=await point(49,1),d=await point(50,1),g=await point(55,2);
+    assert.equal(await page.inputValue('#keyGlide'),'auto');
+    await page.evaluate(()=>{wire.length=0;});await touch('touchStart',[c,g]);
+    await touch('touchMove',[cs,g]);await expectPressed(49,true);
+    await page.waitForFunction(()=>wire.filter(([s])=>(s>>4)===14 && (s&15)!==0).length>=4);
+    await page.waitForTimeout(85);
+    await touch('touchEnd',[]);
+    const slide=await messages(), held=ons(slide);
+    assert.deepEqual(held.map(m=>m[1]),[48,55]);
+    const bends=slide.filter(([s])=>s===held[0][0]+0x50).map(([,lo,hi])=>lo+128*hi);
+    assert.ok(Math.abs((bends.at(-1)-8192)*1200/8191-84.624877)<.08);
+    assert.equal(slide.filter(([s])=>s===held[1][0]+0x50).length,1,'the other held key stays in tune');
+    await page.selectOption('#keyGlide','0');
+    await page.locator('#keys').scrollIntoViewIfNeeded();
     await page.evaluate(()=>{wire.length=0;});await touch('touchStart',[c,g]);
     await expectPressed(48,true);await expectPressed(55,true);
     await touch('touchMove',[cs,g]);await expectPressed(48,false);await expectPressed(49,true);await expectPressed(55,true);

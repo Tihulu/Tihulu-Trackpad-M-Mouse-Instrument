@@ -39,6 +39,7 @@ const strings = {
   midiSound:['Your MIDI instrument supplies the sound. Choose built-in sound or both to play this bank.','Sesi MIDI enstrümanın üretir. Bu bankayı çalmak için dahili ses veya iki çıkışı birlikte seç.'],
   keyboard:['Keyboard','Klavye'], inScale:['Scale note','Dizi sesi'],muted:['Locked key','Kilitli tuş'],
   edit:['Edit a key','Tuş düzenle'],done:['Finish editing','Çalıma dön'],tuneKey:['Key tuning','Tuş akordu'],
+  glide:['Glide','Kayma'],glideAuto:['Auto · microtonal','Otomatik · mikrotonal'],glideOff:['Off','Kapalı'],
   editorHelp:['Select a piano key, including a locked one, to edit its tuning.','Akordunu düzenlemek için piyanodan bir tuş seç. Kilitli tuşları da seçebilirsin.'],
   whichKey:['Physical key','Fiziksel tuş'],scope:['Apply to','Uygulama alanı'],only:['Only this key','Yalnız bu tuş'],
   every:['Same degree in all octaves','Her oktavdaki aynı derece'],offset:['Offset from anchor (¢)','Referans notaya göre sent (¢)'],
@@ -83,6 +84,7 @@ const state={noteRange:normalizeNoteRange(saved.noteRange) ?? null,lang:saved.la
   tonic:isKey(saved.tonic)?saved.tonic:55,octave:Number.isInteger(saved.octave)?Math.max(-1,Math.min(9,saved.octave)):3,
   lock:saved.lock!==false, mode:['internal','both','midi'].includes(saved.mode)?saved.mode:'internal',
   midiTuning:saved.midiTuning==='melody'?'melody':'poly',
+  keyGlide:['0','20','36','60','100','160'].includes(saved.keyGlide)?saved.keyGlide:'auto',
   chordInstrument:CHORD_PRESETS.some(p=>p.id===saved.chordInstrument)?saved.chordInstrument:'',
   drumLayout:DRUM_KIT_PRESETS.some(p=>p.id===saved.drumLayout)?saved.drumLayout:'classic',
   drumTone:DRUM_KIT_TONES.some(p=>p.id===saved.drumTone)?saved.drumTone:'studio',
@@ -680,6 +682,21 @@ function releaseManual(){
   localPresses.clear();
   for(const owner of songPresses.keys())if(owner!==autoSongOwner)liftSong(owner);
 }
+$('keyGlide').value=state.keyGlide;
+$('keyGlide').onchange=e=>{state.keyGlide=e.target.value;save();};
+function glideKey(owner,k){
+  const held=engine.held.get(owner);
+  if(!held || k===null || customSets?.recording || state.keyGlide==='0')return false;
+  const next=noteData(k),tuned=n=>Math.abs(n-Math.round(n))>1e-6;
+  const ms=state.keyGlide==='auto'
+    ? (tuned(held.pitch) || (next.enabled && tuned(next.pitch)) || map.scale.steps.some(tuned) ? 36 : 0)
+    : Number(state.keyGlide);
+  if(!ms)return false;
+  // Keep the previous pitch while crossing a locked key, never sound that key.
+  if(!next.enabled)return true;
+  if(!engine.glide(owner,next.pitch,ms))return false;
+  localPresses.set(owner,k);pressedKey(owner,k);paintPerformance();return true;
+}
 $('keys').addEventListener('pointerdown',e=>{
   const b=e.target.closest('.key');if(!b||e.button!==0)return;
   e.preventDefault();const owner='ptr:'+e.pointerId,k=Number(b.dataset.note);
@@ -689,6 +706,7 @@ $('keys').addEventListener('pointermove',e=>{
   const owner='ptr:'+e.pointerId;if(!localPresses.has(owner)||editing)return;
   const b=document.elementFromPoint(e.clientX,e.clientY)?.closest('#keys .key');
   const k=b?Number(b.dataset.note):null;if(k===localPresses.get(owner))return;
+  if(glideKey(owner,k))return;
   lift(owner);localPresses.set(owner,k);if(k!==null)press(owner,k);
 });
 for(const type of ['pointerup','pointercancel','lostpointercapture'])$('keys').addEventListener(type,e=>{

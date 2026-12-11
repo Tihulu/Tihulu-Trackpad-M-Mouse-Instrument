@@ -1,4 +1,4 @@
-import {normalizeChordSlot, chordOctaveChoices} from "./music.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs";
+import {normalizeChordSlot, chordOctaveChoices} from "./music.822067bf4232ca15c3ae8db55d08f075679520fe.mjs";
 
 const pitchClasses = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
 

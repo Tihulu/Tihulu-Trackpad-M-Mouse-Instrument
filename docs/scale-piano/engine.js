@@ -53,6 +53,22 @@ const later = (param,value,time,seconds=.013) => {
   param.setTargetAtTime(value,time,seconds);
 };
 
+// All partials and samples follow the same linear path in cents. Keep the
+// detune parameter free for the vibrato LFO and the live pitch wheel.
+function pitchRamp(ctx,pitch,parameters){
+  let from=pitch,to=pitch,start=0,end=0;
+  return (target,ms)=>{
+    const now=ctx.currentTime;
+    from=now>=end ? to : from+(to-from)*bounded((now-start)/(end-start),0,1);
+    start=now;end=now+ms/1000;to=target;
+    for(const [param,initial] of parameters){
+      param.cancelScheduledValues(now);
+      param.setValueAtTime(initial*2**(((ms?from:to)-pitch)/12),now);
+      if(ms)param.exponentialRampToValueAtTime(initial*2**((to-pitch)/12),end);
+    }
+  };
+}
+
 class Synth {
   constructor(context) {
     this.ctx=context; this.waves=new Map(); this.live=new Set();
@@ -88,6 +104,7 @@ class Synth {
     source.connect(amp);amp.connect(this.volume);
     let finished=false, releaseStage=null;
     const voice={
+      glide:pitchRamp(ctx,pitch,[[source.playbackRate,source.playbackRate.value]]),
       bend:semitones=>{if(!finished)later(source.detune,semitones*100,ctx.currentTime,.007);},
       stop:(immediate=false)=>{
         if (finished || (releaseStage && !immediate)) return;
@@ -186,6 +203,7 @@ class Synth {
         if(sound.brightnessDecay)filter.frequency.setTargetAtTime(Math.min(nyquist,bodyCutoff),now+(age<.001?0:.013),sound.brightnessDecay);
         later(filter.Q,.6+12*values.resonance/127,now);
       },
+      glide:pitchRamp(ctx,pitch,oscillators.map(([osc])=>[osc.frequency,osc.frequency.value])),
       bend:semitones=>{for (const [osc,detune] of oscillators) later(osc.detune,semitones*100+detune,ctx.currentTime,.007);},
       stop:(immediate=false)=>{
         if (finished || (releaseStage && !immediate)) return;
@@ -206,7 +224,9 @@ class Synth {
 }
 
 export class PianoEngine {
-  constructor({onStatus=()=>{},onChange=()=>{},createContext,loadSamples}={}) {
+  constructor({onStatus=()=>{},onChange=()=>{},createContext,loadSamples,
+    clock={now:()=>performance.now(),set:(fn,ms)=>setTimeout(fn,ms),clear:id=>clearTimeout(id)}}={}) {
+    this.clock=clock;
     this.onStatus=onStatus;this.onChange=onChange;
     this.createContext=createContext || (()=>new (globalThis.AudioContext || globalThis.webkitAudioContext)({latencyHint:'interactive'}));
     this.loadSamples=loadSamples || (async context=>(await import('./samples.js')).loadKanun(context));
@@ -370,12 +390,50 @@ export class PianoEngine {
     this.initialized.add(member);return true;
   }
   bendAmount(voice){
-    const fraction=(voice.pitch-voice.note+this.wheelSemitones)/this.receiverRange;
+    const fraction=((voice.position??voice.pitch)-voice.note+this.wheelSemitones)/this.receiverRange;
     return bounded(Math.round(8192+fraction*(fraction<0?8192:8191)),0,16383);
   }
   bendVoice(voice){
+    // A long slide may outgrow the receiver's bend range. Change only this
+    // finger's anchor, sending the new bend before Note On, with no reset.
+    if(voice.down && voice.position!=null &&
+       Math.abs(voice.position-voice.note+this.wheelSemitones)>this.receiverRange){
+      const member=voice.member;
+      if(!this.send([0x80+member-1,voice.note,0])){this.remember(member);return false;}
+      const target=Math.round(voice.pitch);
+      voice.note=Math.abs(voice.position-target+this.wheelSemitones)<=this.receiverRange
+        ? target : Math.round(voice.position);
+      const amount=this.bendAmount(voice);
+      if(this.send([0xe0+member-1,amount&127,amount>>7]) && this.send([0x90+member-1,voice.note,voice.velocity]))return true;
+      this.remember(member);return false;
+    }
     const amount=this.bendAmount(voice);
     return this.send([0xe0+voice.member-1,amount&127,amount>>7]);
+  }
+  stopSlide(voice){
+    if(voice.slide==null)return;
+    this.clock.clear(voice.slide);voice.slide=null;
+  }
+  glide(owner,pitch,ms){
+    const voice=this.held.get(String(owner));
+    if(!voice || !Number.isFinite(ms) || ms<=0 || !Number.isFinite(pitch) ||
+       pitch<0 || pitch>127 || !noteInRange(pitch,this.noteRange))return false;
+    if(voice.sound && !this.synth.live.has(voice.sound))return false;
+    this.stopSlide(voice);
+    const from=voice.position??voice.pitch, start=this.clock.now();
+    voice.pitch=pitch;
+    voice.sound?.glide(pitch,ms);
+    if(this.mode==='internal')return true;
+    // Stamp the held pitch at the start of a gesture. A DAW interpolating
+    // between sparse bend events should not start sliding during the hold.
+    const step=(first=false)=>{
+      if(!voice.down || this.held.get(voice.owner)!==voice)return;
+      const elapsed=first?0:Math.max(0,this.clock.now()-start);
+      voice.position=elapsed>=ms?pitch:from+(pitch-from)*(elapsed/ms);
+      if(voice.member)this.bendVoice(voice);
+      voice.slide=elapsed>=ms?null:this.clock.set(step,Math.min(5,ms-elapsed));
+    };
+    step(true);return true;
   }
   startMember(voice){
     if (!this.output) return;
@@ -414,6 +472,9 @@ export class PianoEngine {
         if (!this.sendControl(cc,this.melodyOutput && control==='sustain'?0:this.controls[control])) return;
       }
     }
+    // An inactive Melody finger can move while another one owns the output.
+    // On return it needs one attack, anchored at its current position.
+    if(voice.position!=null)voice.note=Math.round(voice.position);
     voice.member=member;
     if (!this.initMember(member)||!this.bendVoice(voice)||!this.send([0x90+member-1,voice.note,voice.velocity])) {
       this.remember(member);voice.member=null;this.onStatus('MIDI output unavailable.');return;
@@ -470,7 +531,7 @@ export class PianoEngine {
         const play=bank=>{
           if (bank && this.voices.has(voice) && voice.down && this.synth===synth &&
               this.soundGeneration===soundGeneration && this.audioGeneration===audioGeneration)
-            voice.sound=synth.playSample(bank,pitch,voice.velocity,this.wheelSemitones);
+            voice.sound=synth.playSample(bank,voice.pitch,voice.velocity,this.wheelSemitones);
         };
         if (this.sampleBank) play(this.sampleBank);else void this.preloadSamples().then(play);
       } else if (synth) voice.sound=synth.play(instrument,pitch,voice.velocity,this.wheelSemitones);
@@ -484,6 +545,12 @@ export class PianoEngine {
     this.onChange();return true;
   }
   releaseKey(voice){
+    this.stopSlide(voice);
+    if(this.controls.sustain>=64 && voice.position!=null && voice.position!==voice.pitch){
+      voice.position=voice.pitch;
+      if(voice.member)this.bendVoice(voice);
+      voice.sound?.glide(voice.pitch,0);
+    }
     this.held.delete(voice.owner);voice.down=false;
     if (!this.melodyOutput && voice.member) {
       // Retry a lost pedal edge before key-up so the receiver sustains it.
@@ -494,6 +561,7 @@ export class PianoEngine {
     if (this.controls.sustain<64 || (this.mode==='midi' && !voice.member)) this.retire(voice);
   }
   retire(voice,cut=false){
+    this.stopSlide(voice);
     if(cut && voice.member && !this.melodyOutput){
       if(voice.down && !this.send([0x80+voice.member-1,voice.note,0]))this.remember(voice.member);
       if(!this.send([0xb0+voice.member-1,120,0]))this.remember(voice.member);
@@ -558,6 +626,7 @@ export class PianoEngine {
   }
   panic(){
     this.stopPreview();
+    for(const voice of this.voices)this.stopSlide(voice);
     if(this.mode!=='internal' && this.output){
       const pedalReset=this.sendControl(64,0);
       for(const voice of this.voices) if(voice.member && (voice.down || voice===this.melodyVoice) && !this.send([0x80+voice.member-1,voice.note,0]))this.remember(voice.member);
