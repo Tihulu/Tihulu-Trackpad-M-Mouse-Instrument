@@ -236,6 +236,55 @@ test('a Voices chord bends as a unit even at both ends of the stick',()=>{
   perf.button(0,0,false);
 });
 
+test('Voices reserves bend travel for loop notes outside the current pad bank, including sustained notes',()=>{
+  for (const heldFirst of [false,true]) for (const sign of [-1,1]) {
+    const {ps,perf,out,freq}=rig();
+    ps[0].worldBank=normalizeBank({midi:'voices',members:[5,6]});
+    ps[0].axes.lx={action:'pitch',mode:'spring',invert:false,sensitivity:1};
+    const pitch=67+(sign>0?11:42)*12/53;
+    const gesture={slot:0,notes:[pitch],velocity:96};
+    let local=0;
+    perf.audio.setControl=(target,action,value)=>{if(target===0 && action==='pitch')local=value;};
+    if (heldFirst) perf.axis(0,'lx',sign);
+    perf.replayGesture('take',gesture);
+    const note=out.find(m=>m[0]===0x94)[1];
+    function check(raw){
+      const [,lo,hi]=out.findLast(m=>m[0]===0xe4);
+      const external=note+(lo+128*hi-8192)/4096;
+      assert.ok(Math.abs(external-(pitch+raw*1.5))<.0005,'stick '+raw+' sounded '+external+' for '+pitch);
+      assert.ok(Math.abs(external-(freq[0].n+local*2))<.0005);
+    }
+    if (heldFirst) check(sign);
+    for(const raw of [sign,0,-sign,0]) {perf.axis(0,'lx',raw);check(raw);}
+    perf.setPedal(0,true);
+    perf.releaseLoopGesture('take',gesture);
+    perf.axis(0,'lx',sign);
+    check(sign);
+    assert.equal(out.filter(m=>m[0]===0x94).length,1);
+    perf.setPedal(0,false);
+    perf.axis(0,'lx',0);
+    perf.axis(0,'lx',sign);
+    assert.equal(local,sign);
+  }
+});
+
+test('a loop cannot promote an older bend over a centered controller or alter another channel',()=>{
+  const {ps,perf,out}=rig();
+  ps[0].worldBank=normalizeBank({midi:'voices',members:[5]});
+  ps[1].worldBank=normalizeBank({midi:'voices',members:[6]});
+  perf.control(0,'pitch',-1,'first');
+  perf.control(0,'pitch',0,'last');
+  perf.control(1,'pitch',1,'other');
+  const gesture={slot:0,notes:[63.25],velocity:96};
+  out.length=0;
+  perf.replayGesture('take',gesture);
+  assert.deepEqual(out,[[0xe4,0,72],[0x94,63,96]]);
+  perf.releasePanelControl(0,'last');
+  assert.deepEqual(out.slice(-2),[[0xe0,0,16],[0xe4,0,24]]);
+  perf.releaseLoopGesture('take',gesture);
+  assert.ok(!out.some(m=>(m[0]&15)===1));
+});
+
 test('editing another pad cannot change Voices bend range until the stick returns to center',()=>{
   const {ps,perf,out}=rig();
   ps[0].buttons[1]={type:'note',note:62.4,mode:'hold'};

@@ -1039,3 +1039,78 @@ test('Helper keyboard plays a solo above the backing chord and its notes keep th
   engine.chordOff('latch');
   assert.equal(engine.voices.size,0);
 });
+
+test('new frets faster than the MIDI timer still travel from the interpolated pitch', async t => {
+  const {engine,wire,advance}=setup(t);
+  await engine.start();
+  engine.setRoute('trackpad',{mode:'both',output:'peer-midi',tuned:true,members:'5'});
+  engine.trackpadOn('solo',67,96);
+  const move=n=>engine.trackpadMove('solo',67+n*12/53,0,'fretted',36);
+  const heard=()=>{
+    const [,a,b]=wire.findLast(([s])=>s===0xe4);
+    return 67+2*(a+128*b-8192)/8191;
+  };
+  move(9);
+  advance(4);move(13);
+  const first=67+(9*12/53)*4/36;
+  assert.ok(Math.abs(heard()-first)<.0002);
+  advance(4);move(0);
+  const second=first+(67+13*12/53-first)*4/36;
+  assert.ok(Math.abs(heard()-second)<.0002);
+  advance(36);
+  assert.equal(heard(),67);
+  assert.deepEqual(notesFor(wire,0x94),[67]);
+  engine.trackpadOff('solo');
+  wire.length=0;advance(100);assert.deepEqual(wire,[]);
+});
+
+test('combined panel and trackpad bends use the sounding pitch across MIDI limits', async t => {
+  const {engine,wire,advance}=setup(t);
+  await engine.start();
+  engine.setRoute('trackpad',{mode:'both',output:'peer-midi',tuned:true,members:'5'});
+  const pitch=()=>{
+    const key=notesFor(wire,0x94).at(-1);
+    const [,lsb,msb]=wire.findLast(([s])=>s===0xe4);
+    const bend=lsb+128*msb-8192;
+    return key+2*bend/(bend<0?8192:8191);
+  };
+  const to=67+9*12/53;
+  engine.control('trackpad','pitch',.5,'wheel');
+  engine.trackpadOn('solo',67,95);
+  engine.trackpadMove('solo',to,0,'fretted',36);
+  for(let ms=5;ms<=35;ms+=5){
+    advance(5);
+    assert.ok(Math.abs(pitch()-(68+(to-67)*ms/36))<.0002,'clipped bend at '+ms+' ms, got '+pitch());
+  }
+  advance(1);
+  assert.ok(Math.abs(pitch()-(to+1))<.0002);
+  engine.control('trackpad','pitch',1,'wheel');
+  assert.ok(Math.abs(pitch()-(to+2))<.0002);
+  engine.releaseControl('trackpad','wheel');
+  assert.ok(Math.abs(pitch()-to)<.0002);
+  engine.trackpadOff('solo');
+  assert.deepEqual(notesFor(wire,0x94),notesFor(wire,0x84));
+  engine.control('trackpad','pitch',1,'wheel');
+  engine.trackpadOn('fresh',to,90);
+  assert.ok(Math.abs(pitch()-(to+2))<.0002);
+  engine.trackpadOff('fresh');
+});
+
+test('a pedal-held trackpad voice stops sliding at lift between two MIDI ticks', async t => {
+  const {engine,wire,advance}=setup(t);
+  await engine.start();
+  engine.setRoute('trackpad',{mode:'both',output:'peer-midi',tuned:true,members:'5'});
+  engine.control('trackpad','sustain',1,'pedal');
+  engine.trackpadOn('held',67,95);
+  engine.trackpadMove('held',67+9*12/53,0,'fretted',36);
+  advance(13);
+  engine.trackpadOff('held');
+  const [,a,b]=wire.findLast(([s])=>s===0xe4);
+  assert.ok(Math.abs(2*(a+128*b-8192)/8191-9*12/53*13/36)<.0002);
+  wire.length=0;
+  advance(100);
+  assert.deepEqual(wire,[]);
+  engine.releaseControl('trackpad','pedal');
+  assert.deepEqual(wire.filter(([s])=>(s&15)===4),[[0x84,67,0],[0xe4,0,64]]);
+  assert.equal(engine.tuned.voices.size,0);
+});

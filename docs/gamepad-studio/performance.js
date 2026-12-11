@@ -95,7 +95,24 @@ export class Performance {
   sendPitch(player, note, velocity, owner) {
     const mode=midiTuningMode(player);
     const members=mode==='mpe' || !Number.isInteger(note)?midiMembers(player,this.getPlayers()):null;
-    return this.midi.noteOn(player.midiOutput,midiMainChannel(player),note,velocity,owner,members,mode);
+    const channel=midiMainChannel(player);
+    // A loop or sequencer can add a tuned voice after the stick moved, even
+    // when the current bank is entirely integral. Reserve room before attack.
+    if (mode==='voices' && members?.length) this._reserveTuning(player.midiOutput,channel);
+    return this.midi.noteOn(player.midiOutput,channel,note,velocity,owner,members,mode);
+  }
+  _reserveTuning(output,channel) {
+    for (const [owner,route] of this.controlRoutes) {
+      if (route.wheelScale!==1 || route.output!==output || route.channel!==channel) continue;
+      route.wheelScale=TUNED_WHEEL_SCALE;
+      const value=route.value*route.wheelScale;
+      this.midi.revisePitch?.(output,channel,owner,value);
+      const local=this.localControls.get(owner);
+      if (local) {
+        local.value=value;
+        this._applyLocal(local.target,'pitch');
+      }
+    }
   }
 
   setSequenceTransport(transport) {
@@ -560,7 +577,8 @@ export class Performance {
     let localValue = val, midiValue = partialPedal ? clamp(value, 0, 1) : val;
     if (action === 'pitch' && sendMidi && val) {
       if (midiMode === 'voices') {
-        route.wheelScale = this.controlRoutes.get(owner)?.wheelScale ?? (hasTunedPads(receiver) ? TUNED_WHEEL_SCALE : 1);
+        route.wheelScale = this.controlRoutes.get(owner)?.wheelScale ??
+          (hasTunedPads(receiver) || this.midi.hasTunedVoices?.(p.midiOutput,channel) ? TUNED_WHEEL_SCALE : 1);
         localValue = midiValue = val * route.wheelScale;
       } else if (midiMode === 'melody') {
         // MelodyMidi scales the MIDI wheel itself before adding the note's tuning.

@@ -71,3 +71,20 @@ test('default and zero duration preserve continuous smoothing and cancel any pen
   audio.glideNote(71,5,'left',60);
   assert.equal(events.length,count);
 });
+
+test('pedal holds the actual pitch at lift, cancelling the unfinished target',()=>{
+  const {audio,left,right}=setup();
+  audio._players[5].controls.sustain=1;
+  audio.glideNote(67+9*12/53,5,'left',36);
+  audio.context.currentTime=2.013;
+  audio.noteOff(67,5,'left');
+  const expected=hz(67+9*12/53*13/36);
+  near(left.hz,expected);
+  for(const {osc,multiple} of left.pitched){
+    const events=osc.frequency.events;
+    assert.equal(events.at(-2)[0],'cancel');
+    assert.equal(events.at(-1)[0],'set');
+    near(events.at(-1)[1],expected*multiple);
+  }
+  assert.ok(right.pitched.every(t=>!t.osc.frequency.events.length));
+});
