@@ -205,7 +205,10 @@ $('drumPads').onpointerdown=e=>{
   if(!button||e.button!==0)return;
   e.preventDefault();hitDrum(button.dataset.hit);
 };
-$('drumPads').onclick=e=>{if(e.detail===0)hitDrum(e.target.closest('[data-hit]')?.dataset.hit);};
+// A touch can emit a zero-detail click after its pointerdown attack. Only
+// keyboard and assistive clicks need to start a note without a pointer.
+const clickWithoutPointer=e=>e.detail===0 && !e.pointerType && !e.sourceCapabilities?.firesTouchEvents;
+$('drumPads').onclick=e=>{if(clickWithoutPointer(e))hitDrum(e.target.closest('[data-hit]')?.dataset.hit);};
 function abortNotes(){
   songSets?.stop();
   capturePending=false;customSets?.stop();
@@ -631,7 +634,7 @@ $('songPads').addEventListener('pointerdown',event=>{
 });
 for(const type of ['pointerup','pointercancel','lostpointercapture'])$('songPads').addEventListener(type,event=>liftSong('song:ptr:'+event.pointerId));
 $('songPads').addEventListener('click',event=>{
-  const button=event.target.closest('[data-song-chord]');if(!button || event.detail!==0)return;
+  const button=event.target.closest('[data-song-chord]');if(!button || !clickWithoutPointer(event))return;
   const owner='song:audition:'+ ++songAudition;pressSong(owner,Number(button.dataset.songChord));
   setTimeout(()=>liftSong(owner),300);
 });

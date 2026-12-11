@@ -336,7 +336,9 @@ export class PianoEngine {
   flushDebt(){
     const port=this.output,id=port?.id??port,debt=this.debts.get(id),controls=this.controlDebts.get(id);
     if (!debt && !controls) return true;
-    if (debt && !this.send([0xb0,64,0])) return false;
+    // Recover a missed Note Off on its own member. Lifting the common pedal
+    // here would also silence unrelated sustained notes on a live route.
+    if (debt && (this.melodyOutput || this.controls.sustain<64) && !this.send([0xb0,64,0])) return false;
     for (const channel of [...(debt ?? [])]) {
       const ctrl=0xb0+channel-1;
       if (!this.send([ctrl,120,0])||!this.send([ctrl,123,0])||!this.send([0xe0+channel-1,0,64])) return false;
@@ -367,19 +369,37 @@ export class PianoEngine {
     if (!this.sendBendRange(member)) return false;
     this.initialized.add(member);return true;
   }
-  bendVoice(voice){
+  bendAmount(voice){
     const fraction=(voice.pitch-voice.note+this.wheelSemitones)/this.receiverRange;
-    const amount=bounded(Math.round(8192+fraction*(fraction<0?8192:8191)),0,16383);
+    return bounded(Math.round(8192+fraction*(fraction<0?8192:8191)),0,16383);
+  }
+  bendVoice(voice){
+    const amount=this.bendAmount(voice);
     return this.send([0xe0+voice.member-1,amount&127,amount>>7]);
   }
   startMember(voice){
     if (!this.output) return;
-    const occupied=new Set([...this.voices].map(v=>v.member));
-    const available=this.channels.filter(ch=>!occupied.has(ch)).sort((a,b)=>(this.used.get(a)||0)-(this.used.get(b)||0));
-    const member=available[0];
+    // After Note Off the DAW owns the pedal tail. Keep its member untouched
+    // while possible, but never count it as a physically held key.
+    const owners=new Map();
+    for(const v of this.voices)if(v.member)owners.set(v.member,v);
+    const free=this.channels.filter(ch=>!owners.get(ch)?.down)
+      .sort((a,b)=>(this.used.get(a)||0)-(this.used.get(b)||0));
+    const bend=this.bendAmount(voice);
+    const member=free.findLast(ch=>owners.get(ch)?.pitch===voice.pitch)
+      ?? free.find(ch=>!owners.has(ch))
+      ?? free.find(ch=>this.bendAmount(owners.get(ch))===bend)
+      ?? free[0];
     if (!member) {
       if(!this.full){this.full=true;this.onStatus('All MIDI voice channels are in use.');}
       return;
+    }
+    const previous=owners.get(member);
+    if(previous){
+      // Its Note Off was already sent. Detach before any later source cleanup
+      // can send All Sound Off to the new owner. Local audio sustains separately.
+      previous.member=null;
+      if(this.mode==='midi')this.voices.delete(previous);
     }
     this.attackMember(voice,member);
   }
@@ -431,11 +451,18 @@ export class PianoEngine {
     if (!noteInRange(pitch,this.noteRange)) {this.noteOff(owner);return false;}
     owner=String(owner);
     if (this.held.has(owner)) this.releaseKey(this.held.get(owner));
+    if(this.voices.size>=96 && this.mode==='both'){
+      // Long pedals can outlive the local synth's 64-voice pool.
+      for(const v of this.voices)if(!v.down && !v.member && !this.synth?.live.has(v.sound))this.voices.delete(v);
+    }
     if (this.voices.size>=96) return false;
     const voice={owner,pitch,preset:instrument.id,note:Math.round(pitch),velocity:byte(velocity)||1,down:true,member:null,sound:null};
+    if (!this.melodyOutput && this.mode!=='internal') {
+      this.startMember(voice);
+      if(this.mode==='midi' && this.output && !voice.member){this.onChange();return false;}
+    }
     this.voices.add(voice);this.held.set(owner,voice);
     if (this.melodyOutput) this.syncMelody();
-    else if (this.mode!=='internal') this.startMember(voice);
     if (this.mode!=='midi') {
       void this.startAudio();
       const synth=this.synth,soundGeneration=this.soundGeneration,audioGeneration=this.audioGeneration;
@@ -458,8 +485,13 @@ export class PianoEngine {
   }
   releaseKey(voice){
     this.held.delete(voice.owner);voice.down=false;
-    if (!this.melodyOutput && voice.member && !this.send([0x80+voice.member-1,voice.note,0])) this.remember(voice.member);
-    if (this.controls.sustain<64 || (this.melodyOutput && this.mode==='midi' && !voice.member)) this.retire(voice);
+    if (!this.melodyOutput && voice.member) {
+      // Retry a lost pedal edge before key-up so the receiver sustains it.
+      if(this.controlDebts.get(this.output?.id??this.output)?.has(64))this.sendControl(64,this.controls.sustain);
+      if (!this.send([0x80+voice.member-1,voice.note,0])) this.remember(voice.member);
+      this.used.set(voice.member,++this.serial);
+    }
+    if (this.controls.sustain<64 || (this.mode==='midi' && !voice.member)) this.retire(voice);
   }
   retire(voice,cut=false){
     if(cut && voice.member && !this.melodyOutput){
@@ -491,8 +523,9 @@ export class PianoEngine {
       for(const v of this.voices){if(v.member)this.bendVoice(v);v.sound?.bend(this.wheelSemitones);}
     }else{
       const cc=controlNumber(name),wireControl=!(this.melodyOutput&&name==='sustain');
-      if(cc!=null&&wireControl&&this.output&&this.mode!=='internal'&&!this.sendControl(cc,value))
-        for(const v of this.voices)if(v.member)this.remember(v.member);
+      // sendControl queues failed CCs by port. A missed control is not a
+      // missed note release and must not schedule panic on every held key.
+      if(cc!=null&&wireControl&&this.output&&this.mode!=='internal')this.sendControl(cc,value);
       if(name==='sustain'&&value<64){for(const v of [...this.voices])if(!v.down)this.retire(v);this.syncMelody();}
       if(name!=='sustain')this.synth?.controls(this.controls);
     }

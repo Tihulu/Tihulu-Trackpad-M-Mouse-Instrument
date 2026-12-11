@@ -40,18 +40,92 @@ test('independent tuned chord, RPN range, wheel and CC expression on the MPE low
   engine.panic();assert.equal(engine.activeCount,0);
   for(const ch of [1,2,3])assert.deepEqual(bends(messages).filter(([s])=>s===0xe0+ch).at(-1).slice(1),[0,64]);
 });
-test('sustain reserves member pitch after real note off, never detunes another voice when full',()=>{
+test('MPE can reuse a released member under sustain, but never takes one from a held key',()=>{
   const {engine,messages,status}=setup([2,3]);
   engine.handleMIDI([0x90,60,75],{mapNote:n=>n+.27});engine.control('sustain',127);
   engine.handleMIDI([0x80,60,30],{mapNote:()=>null});
   assert.ok(messages.some(x=>x[0]===0x81&&x[1]===60));
-  engine.noteOn('touch',62.24);engine.noteOn('touch2',66.05);
-  assert.equal(attacks(messages).length,2);assert.equal(status.length,1);
-  assert.ok(!messages.some(x=>x[0]===0x99||x[0]===0x90));
+  engine.noteOn('touch',62.24);
+  assert.deepEqual(attacks(messages).at(-1),[0x92,62,96]);
+  messages.length=0;
+  assert.equal(engine.noteOn('touch2',66.05),true);
+  assert.deepEqual(messages,[[0xe1,34,64],[0x91,66,96]]);
+  assert.deepEqual(status,[]);
+  assert.equal(engine.noteOn('excess',70.18),false);
+  assert.equal(engine.held.has('excess'),false);
+  assert.equal(engine.activeCount,2);assert.equal(status.length,1);
+  assert.equal(messages.length,2,'no MIDI traffic when every member is physically held');
   const before=messages.length;engine.control('pitch',-.5);
-  assert.deepEqual(bends(messages.slice(before)).map(x=>x[0]),[0xe1,0xe2]);
+  assert.deepEqual(bends(messages.slice(before)).map(x=>x[0]).sort(),[0xe1,0xe2]);
+  engine.noteOff('touch2');
   engine.control('sustain',0);engine.noteOn('after',68.2);
   assert.deepEqual(attacks(messages).at(-1),[0x91,68,96]);
+});
+test('a long microtonal pedal phrase has a tuned attack and one release per press',()=>{
+  const {engine,messages,status}=setup();
+  const usb={source:'usb',mapNote:n=>n+(n%7-3)*.073};
+  engine.handleMIDI([0xb3,64,127],usb);
+  engine.control('sustain',127,'panel');
+  for(let i=0;i<240;i++){
+    const n=40+i%36;
+    engine.handleMIDI([0x93,n,88],usb);
+    const [bend,on]=messages.slice(-2);
+    assert.ok(PIANO_CHANNELS.includes((on[0]&15)+1));
+    assert.deepEqual(on,[0x90+(bend[0]&15),n,88]);
+    assert.equal(bend[0]>>4,14);
+    assert.ok(Math.abs((word(bend)-8192)*12/8192-(usb.mapNote(n)-n))<.001);
+    engine.handleMIDI(i%2?[0x83,n,64]:[0x93,n,0],usb);
+    assert.deepEqual(messages.at(-1),[on[0]-16,n,0]);
+    assert.ok(engine.activeCount<=PIANO_CHANNELS.length);
+  }
+  engine.handleMIDI([0xb3,64,0],usb);
+  assert.equal(engine.controls.sustain,127);
+  assert.ok(!messages.some(([s,c,v])=>s>>4===11 && (c===120||c===123||c===64&&v<64)));
+  assert.equal(attacks(messages).length,240);
+  assert.equal(messages.filter(([s])=>s>>4===8).length,240);
+  engine.releaseControl('panel');
+  assert.deepEqual(messages.at(-1),[0xb0,64,0]);
+  assert.equal(engine.activeCount,0);assert.deepEqual(status,[]);
+});
+test('repeated keys and matching bends reuse safe members, cleanup cannot touch their new owners',()=>{
+  const {engine,messages}=setup([2,3]);
+  engine.control('sustain',127);
+  engine.noteOn('old:1',60.25);engine.noteOff('old:1');
+  engine.noteOn('old:2',60.25);engine.noteOff('old:2');
+  engine.noteOn('old:3',62.15);engine.noteOff('old:3');
+  engine.noteOn('held',67.15);
+  assert.deepEqual(attacks(messages).map(([s])=>s),[0x91,0x91,0x92,0x92]);
+  messages.length=0;engine.releaseSource('old:');
+  assert.deepEqual(messages,[[0xb1,120,0]]);
+  engine.control('sustain',0);
+  assert.equal(engine.activeCount,1);
+  engine.noteOff('held');assert.deepEqual(messages.at(-1),[0x82,67,0]);
+});
+test('a failed member Note Off is cleaned up without lifting the common pedal',()=>{
+  const {engine,output,messages}=setup([2,3]);
+  engine.control('sustain',127);
+  engine.noteOn('a',60);engine.noteOn('b',64);engine.noteOff('b');
+  const send=output.send;
+  output.send=()=>{throw Error('transient send failure');};
+  engine.noteOff('a');output.send=send;
+  messages.length=0;engine.noteOn('c',60);
+  assert.ok(messages.some(([s,c])=>s===0xb1&&c===120));
+  assert.ok(!messages.some(([s,cc])=>s===0xb0&&cc===64 || (s&15)===2));
+  assert.deepEqual(attacks(messages),[[0x91,60,96]]);
+  engine.panic();assert.equal(engine.activeCount,0);
+  assert.deepEqual(messages.filter(([s,c])=>s===0xb0&&c===64),[[0xb0,64,0]]);
+});
+test('a missed CC64 is retried before key-up without clearing held members on the next attack',()=>{
+  const {engine,output,messages}=setup([2,3]);
+  engine.noteOn('bass',48);engine.noteOn('a',60);
+  const send=output.send;
+  output.send=()=>{throw Error('transient send failure');};
+  engine.handleMIDI([0xb2,64,127]);output.send=send;
+  messages.length=0;engine.noteOff('a');engine.noteOn('b',62);
+  assert.deepEqual(messages,[[0xb0,64,127],[0x82,60,0],[0xe2,0,64],[0x92,62,96]]);
+  engine.noteOff('b');engine.handleMIDI([0xb2,64,0]);engine.noteOff('bass');
+  assert.deepEqual(messages.slice(-3),[[0x82,62,0],[0xb0,64,0],[0x81,48,0]]);
+  assert.equal(engine.activeCount,0);
 });
 test('raw key ownership survives mapping changes, input disconnect clears only its own controls and voices',()=>{
   const {engine,messages}=setup();let target=60.5;

@@ -90,6 +90,31 @@ async function run(url) {
     assert.equal(await page.inputValue('#modulation'),'54');assert.equal(await page.isChecked('#sustain'),true);
     await page.evaluate(()=>{playInput(0x82,48,0);playInput(0x92,49,0);playInput(0xb2,64,0);playInput(0xe2,0,64);});
     await expectPressed(48,false);await expectPressed(49,false);
+    // Keep a tuned bass key down across more attacks than both the MPE pool and the voice cap.
+    const phrase=Array.from({length:120},(_,i)=>[49,50,60][i%3]);
+    for(const route of ['midi','both']){
+      await page.selectOption('#mode',route);
+      await page.evaluate(notes=>{
+        wire.length=0;playInput(0x92,48,89);playInput(0xb2,64,127);
+        for(const note of notes){playInput(0x92,note,95);playInput(0x82,note,0);}
+      },phrase);
+      const sustained=await messages(), phraseOns=ons(sustained);
+      assert.equal(phraseOns.length,phrase.length+1,'no missing attacks under sustain');
+      assert.deepEqual(phraseOns.map(m=>m[1]),[48,...phrase]);
+      const bass=phraseOns[0], bassMember=bass[0]&15;
+      const pedal=bytes=>bytes.filter(([s,cc])=>s>>4===11 && cc===64);
+      // A newly connected route initializes CC64 before the first Note On.
+      assert.deepEqual(pedal(sustained.slice(sustained.indexOf(bass))),[[0xb0,64,127]]);
+      assert.ok(!sustained.some(([s,cc])=>s>>4===11 && [120,123].includes(cc)),'no channel panic to make room');
+      await page.evaluate(()=>playInput(0xb2,64,0));await expectPressed(48,true);
+      const lifted=await messages();
+      assert.deepEqual(pedal(lifted.slice(sustained.length)),[[0xb0,64,0]]);
+      assert.ok(!lifted.slice(sustained.indexOf(bass)+1).some(([s])=>(s&15)===bassMember),
+        'the held bass member is neither reused nor retuned through pedal lift');
+      await page.evaluate(()=>playInput(0x82,48,0));await expectPressed(48,false);
+      assert.deepEqual((await messages()).slice(lifted.length),[[0x80+bassMember,48,0]]);
+    }
+    await page.selectOption('#mode','midi');
     await click('editMode');const preEdit=ons(await messages()).length;
     await page.evaluate(()=>playInput(0x92,72,90));assert.equal(await page.inputValue('#editKey'),'72');
     assert.equal(ons(await messages()).length,preEdit,'physical edit selection is silent');
@@ -131,7 +156,7 @@ async function run(url) {
     const allowed=denied.locator('.key[aria-disabled=false]').first();await allowed.focus();await denied.keyboard.down('Enter');
     await denied.waitForFunction(()=>audible());await denied.keyboard.up('Enter');assert.equal(await allowed.getAttribute('aria-pressed'),'false');
     assert.deepEqual(errors,[]);
-    console.log('Scale Piano UI passed: 320–768 px, two-finger touch glissando, input keyboard/multichannel output, two tuning scopes and reload, TR/EN, CC controls, disconnect, and audible internal sound after MIDI permission denial.');
+    console.log('Scale Piano UI passed: 320–768 px, two-finger touch glissando, input keyboard/multichannel output, two tuning scopes and reload, TR/EN, long MPE pedal phrases (MIDI and Both), CC controls, disconnect, and audible internal sound after MIDI permission denial.');
   } finally {await browser.close();}
 }
 run(process.argv[2]).catch(err=>{console.error(err);process.exitCode=1;});
