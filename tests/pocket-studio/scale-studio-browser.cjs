@@ -139,6 +139,24 @@ async function check(url) {
     // Keep the same contact across a 53-division Nihâvend run and its return.
     // Each fret must use the same MIDI key and cents in both directions.
     await page.selectOption('#trackpad-scale','tr.nihavend-song53');
+    const glide=page.locator('#trackpad-glide');
+    assert.equal(await glide.inputValue(),'auto');
+    assert.equal(await glide.getAttribute('data-ms'),'36');
+    await checkPitch(1,67+9*12/53);
+    await page.evaluate(()=>window.messages.length=0);
+    await page.keyboard.down('Space');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(ch=>window.messages.some(([s,a,b])=>s===(224|ch) && a+128*b-8192===3864),channel);
+    await page.keyboard.up('Space');
+    const connected=await page.evaluate(()=>window.messages);
+    assert.equal(connected.filter(([s])=>s===(144|channel)).length,1);
+    const bends=connected.filter(([s])=>s===(224|channel)).map(([,a,b])=>a+128*b-8192);
+    assert.equal(bends.shift(),155);
+    assert.equal(bends.shift(),155,'Mark the start of the glide at the held tuning');
+    assert.equal(bends.pop(),0);
+    assert.ok(bends.length>1 && bends.every((v,i)=>v>(bends[i-1]??155)));
+    assert.equal(bends.at(-1),3864);
+    await glide.selectOption('0');
     await checkPitch(0,67);
     await page.evaluate(()=>window.messages.length=0);
     await page.keyboard.down('Space');
@@ -159,6 +177,11 @@ async function check(url) {
     const steps=[0,9,13,22,26,31,26,31,35,31];
     played.forEach(({pitch},i)=>near(pitch,67+steps[i]*12/53,.00025));
     assert.equal(bend,0);
+    await page.reload();
+    await surface.waitFor();
+    assert.equal(await glide.inputValue(),'0');
+    await page.selectOption('#trackpad-mode','fretless');
+    assert.equal(await glide.isVisible(),false);
     assert.deepEqual(errors,[]);
     console.log('PASS Pocket mobile World search, Uşşak comma edits, separate pad tuning and extra E♭.',engine);
   } finally {

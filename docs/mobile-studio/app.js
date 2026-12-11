@@ -94,6 +94,7 @@ const settings = {
   trackpad:{
     sound:partSound('trackpad',saved.trackpad?.sound),
     mode:choices(saved.trackpad?.mode,['fretted','fretless','drums'],'fretted'),
+    glide:choices(saved.trackpad?.glide,['auto','0','20','36','60','100','160'],'auto'),
     vibrato:saved.trackpad?.vibrato!==false,
     root:choices(saved.trackpad?.root ?? saved.root,[...Array(12).keys()],0),
     scale:(getScale(saved.trackpad?.scale) ?? getScale(saved.scale) ?? getScale('major')).id,
@@ -457,7 +458,7 @@ const trackpad = createTrackpad($('#trackpad-surface'),{
     if(!contact)return;
     contact.pitch=pitch;
     contact.depth=depth;
-    engine.trackpadMove(owner,pitch,depth,settings.trackpad.mode);
+    engine.trackpadMove(owner,pitch,depth,settings.trackpad.mode,trackpadGlideMs);
   },
   onDrum(index,velocity) {
     const pad=settings.drums[index], revision=drumRevision[0];
@@ -547,6 +548,21 @@ function changeExtraNotes(note) {
   // Retire just the Trackpad contacts. Leave the song and its clock running.
   applyTrackpadLayout();
 }
+let trackpadGlideMs=0;
+const glidePicker=$('#trackpad-glide');
+function showTrackpadGlide(){
+  const {mode,glide}=settings.trackpad;
+  const auto=trackpad.microtonal?36:0;
+  trackpadGlideMs=mode==='fretted'?(glide==='auto'?auto:Number(glide)):0;
+  $('#trackpad-glide-row').hidden=mode!=='fretted';
+  glidePicker.value=glide;
+  glidePicker.options[0].textContent=t('glideAuto')+' · '+(auto?auto+' ms':t('off'));
+  glidePicker.dataset.ms=String(trackpadGlideMs);
+}
+glidePicker.onchange=()=>{
+  settings.trackpad.glide=glidePicker.value;
+  showTrackpadGlide();mixer?.renderTrackpadOutput();save();
+};
 function applyTrackpadLayout(languageOnly=false) {
   const prefs=currentTrackpad(),{score}=prefs;
   const extraNotes=score?.extraNotes??prefs.extrasByScale[currentBank(prefs)]??[];
@@ -556,6 +572,8 @@ function applyTrackpadLayout(languageOnly=false) {
   if(languageOnly)trackpad.setLanguage(displayLanguage,settings.drums);
   else trackpad.configure({...prefs,extraNotes,extraCents,noteRange:engine.getNoteRange('trackpad'),gridSize:settings.gridSizes.drums,
     drums:settings.drums,drumLayout:settings.drumLayout,scale:tunedScale(getScale(prefs.scale),score?.tuning??currentTuning(prefs)),lang:displayLanguage});
+  showTrackpadGlide();
+  mixer?.renderTrackpadOutput();
   extraNotesBox.hidden=prefs.mode==='drums';
   if(extraNotesBox.hidden)return;
   const available=trackpad.availableNotes;
@@ -614,7 +632,6 @@ function renderTrackpad(languageOnly=false) {
   updateTrackpadGuide();
   if(mode==='trackpad')$('#deck-label').textContent=t(drums?'perc':'poly');
   applyTrackpadLayout(languageOnly);
-  mixer?.renderTrackpadOutput();
 }
 function updateTrackpadGuide() {
   const {mode:trackpadMode,vibrato}=settings.trackpad, drums=trackpadMode==='drums';

@@ -435,5 +435,6 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
     readout();
   }
   return {configure, release, refresh, setVibrato, setLanguage,
+    get microtonal() { return layout?.pitches?.some(p=>Math.abs(p-Math.round(p))>1e-8) ?? false; },
     get availableNotes() { return layout?.availableNotes; }};
 }

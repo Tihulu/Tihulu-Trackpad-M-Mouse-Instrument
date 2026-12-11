@@ -82,6 +82,14 @@ test('live drum voice, backing kit, seat levels, trackpad glides and air use onl
   phone.trackpadMove('f',67.04,.9);
   assert.equal(audio.find('glideNote').at(-1)[1],67.04);
   assert.equal(audio.find('setNoteVibrato').at(-1)[1],.9);
+  phone.trackpadMove('f',68.93,.9,'fretted',36);
+  const timed=audio.find('glideNote').at(-1);
+  assert.equal(timed[1],68.93);
+  assert.equal(timed[4],36);
+  phone.trackpadMove('f',68.93,.4,'fretted',36);
+  assert.equal(audio.find('glideNote').at(-1),timed);
+  assert.equal(audio.find('setNoteVibrato').at(-1)[1],.4);
+  assert.equal(validSoundEvent(['move','k',72,.5,9999]),false);
   phone.trackpadOff('f');
   phone.air(60.75,.52);
   assert.equal(receiver.current.label,'Hava');

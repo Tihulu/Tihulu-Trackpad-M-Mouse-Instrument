@@ -27,7 +27,8 @@ export function validSoundEvent(event) {
     case 'patch': return n===4 && seat(b) && (percussion(a) ? kits.has(c) : pitched.has(a) && isPadSound(c));
     case 'on': return n===7 && pitched.has(a) && key(b) && pitch(c) && velocity(d) && isPadSound(e) && seat(f);
     case 'off': return n===3 && bus(a) && key(b);
-    case 'move': return n===4 && key(a) && pitch(b) && unit(c);
+    case 'move': return key(a) && pitch(b) && unit(c) &&
+      (n===4 || (n===5 && Number.isFinite(d) && d>=0 && d<=160));
     case 'air': return n===3 && pitch(a) && unit(b);
     case 'hit': return n===7 && drums.has(a) && velocity(b) && key(c) && kits.has(d) && seat(e) && typeof f==='boolean';
     case 'cc': return n===4 && bus(a) && typeof b==='string' && (b==='sustain' || Object.hasOwn(controlRest,b)) &&
@@ -135,7 +136,8 @@ export class PeerSound {
         this._select(a,f,e); break;
       case 'off': audio.noteOff(0,a,b); break;
       case 'move':
-        audio.glideNote(b,BUS.trackpad,a);
+        // An explicit zero updates only the Y axis during a glide.
+        if (d !== 0) audio.glideNote(b,BUS.trackpad,a,d);
         audio.setNoteVibrato(c,BUS.trackpad,a); break;
       case 'air': audio.glideAir(a,b,BUS.air,'air:local'); this._select('air',0,'air'); break;
       case 'hit':

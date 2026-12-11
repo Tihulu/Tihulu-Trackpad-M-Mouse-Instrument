@@ -133,7 +133,6 @@ export class MusicEngine {
       },
       onMessage: message => { this._input(message.data); onMidiContext(message); },
     });
-    this.tuned=new TunedMidi(this.midi,(output,channel)=>this._memberControls(output,channel),onNotice);
     this.seq = new Sequencer({
       ...clock,
       withTime:(time,run)=>this._withMidiTime(time,run),
@@ -150,6 +149,7 @@ export class MusicEngine {
       onNoteOn: (slot, note, velocity, owner) => this._on(SEQUENCE_PART[slot], owner, note, velocity, false, SEQUENCE_SEAT[slot]),
       onNoteOff: (slot, note, owner) => this._off(SEQUENCE_PART[slot], owner, note),
     });
+    this.tuned=new TunedMidi(this.midi,(output,channel)=>this._memberControls(output,channel),onNotice,this.seq);
     this.loop = new PerformanceLoop({transport:this.seq,
       noteOn:(owner,event)=>this._loopInput(owner,event,true),
       noteOff:(owner,event)=>this._loopInput(owner,event,false),
@@ -557,19 +557,27 @@ export class MusicEngine {
     else this.midi.releaseOwner(owner);
   }
 
-  trackpadMove(owner, pitch, depth = 0, mode = 'fretless') {
+  trackpadMove(owner, pitch, depth = 0, mode = 'fretless', glideMs = 0) {
     const voice = this.trackpadVoices.get(owner);
     if (!voice || !isPitch(pitch)) return;
     if (!noteInRange(pitch, this.noteRanges.trackpad)) { this.trackpadOff(owner); return; }
     depth = Number.isFinite(depth) ? bound(depth, 0, 1) : 0;
     if (pitch === voice.pitch && depth === voice.depth) return;
-    this.mirror?.(['move',voice.key,pitch,depth]);
+    const duration = mode === 'fretted' && Number.isFinite(glideMs) ? bound(glideMs,0,160) : 0;
+    if (this.mirror) {
+      const move = ['move',voice.key,pitch,depth];
+      if (duration) move.push(pitch === voice.pitch ? 0 : duration);
+      this.mirror(move);
+    }
     if (voice.local) {
-      if (pitch !== voice.pitch) this.audio.glideNote(pitch, BUS.trackpad, voice.key);
+      if (pitch !== voice.pitch) {
+        if (duration) this.audio.glideNote(pitch, BUS.trackpad, voice.key, duration);
+        else this.audio.glideNote(pitch, BUS.trackpad, voice.key);
+      }
       if (depth !== voice.depth) this.audio.setNoteVibrato(depth, BUS.trackpad, voice.key);
     }
     if (voice.wire) {
-      if (voice.tuned) this.tuned.retune(voice.key, pitch, voice.velocity, depth, mode);
+      if (voice.tuned) this.tuned.retune(voice.key, pitch, voice.velocity, depth, mode, duration);
       else {
         if (depth !== voice.depth) this._trackpadModulation(voice, depth);
         if (!Number.isInteger(pitch) && !voice.rounded) { this.notice('roundedWire'); voice.rounded = true; }

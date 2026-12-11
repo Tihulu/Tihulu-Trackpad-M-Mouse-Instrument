@@ -35,8 +35,9 @@ export function validateRoutes(routes) {
 }
 
 export class TunedMidi {
-  constructor(midi, stateFor, notice) {
+  constructor(midi, stateFor, notice, timer) {
     this.midi=midi;this.stateFor=stateFor;this.notice=notice;this.voices=new Map();
+    this.timer=timer;
   }
   start(key, part, route, pitch, velocity, vibrato = 0) {
     const prior=this.voices.get(key);
@@ -51,19 +52,60 @@ export class TunedMidi {
     this.midi.releaseOwner(key);
     return false;
   }
-  retune(key, pitch, velocity, vibrato = 0, mode = 'fretless') {
+  cancelGlide(voice) {
+    if (!voice.glide) return;
+    this.timer.clearTimer(voice.glide.handle);
+    voice.glide = null;
+  }
+  retune(key, pitch, velocity, vibrato = 0, mode = 'fretless', duration = 0) {
     const voice = this.voices.get(key);
     if (!voice || voice.released) return;
+    const depthChanged = vibrato !== voice.vibrato;
+    voice.vibrato = vibrato;
+    // A Y move must neither restart a slide nor snap to the destination.
+    if (pitch === voice.glide?.target) {
+      if (depthChanged) this.write(key, voice, this.stateFor(voice.output, voice.base));
+      return;
+    }
+    this.cancelGlide(voice);
+    if (duration > 0 && mode === 'fretted') {
+      // Use the last sounding fractional pitch on reversals. Interpolate the
+      // whole musical interval in semitones, never the two raw bend numbers.
+      const from = voice.note + 2 * voice.bend;
+      if (depthChanged) this.write(key, voice, this.stateFor(voice.output, voice.base));
+      if (from === pitch) return;
+      this.midi.repeatPitch(voice.output, voice.channel, key);
+      const start = this.timer.clock();
+      const glide = voice.glide = {target:pitch};
+      const advance = () => {
+        if (voice.glide !== glide || this.voices.get(key) !== voice || voice.released) return;
+        const elapsed = Math.max(0, this.timer.clock() - start);
+        const done = elapsed >= duration;
+        const current = done ? pitch : from + (pitch - from) * (elapsed / duration);
+        this.setPitch(key, voice, current, velocity, false, pitch);
+        if (voice.glide !== glide) return;
+        if (done) voice.glide = null;
+        else glide.handle = this.timer.setTimer(advance, Math.min(5, duration - elapsed));
+      };
+      glide.handle = this.timer.setTimer(advance, Math.min(5, duration));
+      return;
+    }
+    this.setPitch(key, voice, pitch, velocity, mode === 'fretted');
+  }
+  setPitch(key, voice, pitch, velocity, stepped, destination = pitch) {
     // Frets use the same key and cent offset as a fresh touch from either
     // direction. Fretless slides keep one sounding key through the bend range.
     const nearest = Math.round(pitch);
-    const reanchor = mode === 'fretted' ? nearest !== voice.note : Math.abs(pitch - voice.note) > 2;
+    const reanchor = stepped ? nearest !== voice.note : Math.abs(pitch - voice.note) > 2;
     if (reanchor) {
+      if (!stepped && voice.glide) this.midi.repeatPitch(voice.output, voice.channel, key);
       this.midi.noteOff(voice.output, voice.channel, voice.note, key);
-      voice.note = nearest;
+      // Cross the receiver's bend limit at the current interpolated pitch.
+      // Retune before the attack, keeping the same member, finger and CC1.
+      const next = Math.round(destination);
+      voice.note = Math.abs(pitch - next) <= 2 ? next : nearest;
     }
     voice.bend = (pitch - voice.note) / 2;
-    voice.vibrato = vibrato;
     this.write(key, voice, this.stateFor(voice.output, voice.base));
     if (reanchor && !this.midi.noteOn(voice.output, voice.channel, voice.note, velocity, key)) this.end(key, voice);
   }
@@ -96,10 +138,12 @@ export class TunedMidi {
   off(key) {
     const v=this.voices.get(key);
     if(!v)return;
+    this.cancelGlide(v);
     if(this.stateFor(v.output,v.base).sustain>=.5)v.released=true;
     else this.end(key,v);
   }
   end(key,v) {
+    this.cancelGlide(v);
     // MidiManager sends the note-off before resetting the bend and CCs.
     this.midi.releaseOwner(key);this.voices.delete(key);
   }

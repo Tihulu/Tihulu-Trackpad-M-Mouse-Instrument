@@ -616,6 +616,9 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     }
     $('trackpad-route-status').hidden=!status;
     $('trackpad-route-status').textContent=status?tr(status):'';
+    const tip=$('trackpad-glide-tip');
+    tip.hidden=!(Number($('trackpad-glide').dataset.ms)>0);
+    tip.textContent=tip.hidden?'':tr(external && !route.tuned?'glideMidi':'glideTip');
   }
   $('trackpad-output-mode').onchange=event=>{
     const part=trackpadPart();

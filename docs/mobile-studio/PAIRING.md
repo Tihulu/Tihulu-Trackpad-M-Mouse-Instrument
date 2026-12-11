@@ -15,6 +15,12 @@ Use matching versions on both devices for new instrument IDs and bank playback. 
 
 On the computer, open **Mixer → Pair phone**, connect MIDI, then select the DAW’s virtual input under **Receiver MIDI output**. For Logic Pro Virtual In, enable it in **Logic Pro → Settings → MIDI → Inputs**. Use matched channels on the phone and in the DAW. A typical layout uses 1 for chords, 2 for arpeggio, 3 for bass and 10 for drums. Turn off the computer sound bank and phone monitoring when listening through the DAW alone.
 
+### Trackpad glide
+
+In **Fretted** mode, **Glide** beside **Output** controls how long a held finger takes to reach the next fret. **Auto** uses 36 ms when the playable notes include microtonal pitches. Select **Off** for separate MIDI keys or choose a time from 20 to 160 ms. The choice is saved on this device. **Fretless** follows finger position directly.
+
+For a DAW, turn on **Per-note MIDI tuning** for Trackpad and set the receiving instrument's pitch bend range to **±2 semitones**. Keep its own portamento off when comparing. A slide uses the tuned pitches at both ends. The receiver may see several pitch changes on a single held MIDI key. When the next pitch exceeds the bend range the sender changes keys, which can retrigger the synth envelope. Ordinary single-channel MIDI rounds to whole notes.
+
 ### Computer Sequencer
 
 1. On the computer select **Automatic MIDI timing → Computer Sequencer · Local QR**, then **Connect phone**. Use the same local network on both devices. You can also switch a connected pair while stopped.

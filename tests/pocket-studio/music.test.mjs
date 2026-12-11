@@ -717,6 +717,73 @@ test('fretted MIDI changes key before the next attack, retaining cents, CC1 and 
   assert.deepEqual(wire.slice(-2),[[0x85,67,0],[0xe5,0,64]]);
 });
 
+test('one tuned finger glides between actual 53-division pitches across key boundaries without backtracking', async t => {
+  const {engine, wire, advance}=setup(t);
+  await engine.start();
+  engine.setRoute('trackpad',{mode:'midi',output:'peer-midi',tuned:true,members:'5-6'});
+  const pitches=[0,9,13,22,26,31,26,31,35,31].map(step=>67+step*12/53);
+  engine.trackpadOn('solo',pitches[0],96);
+  engine.trackpadOn('other',60.46,104);
+  let key=67, bend=0;
+  for(let i=1;i<pitches.length;i++){
+    const from=pitches[i-1],to=pitches[i];
+    const heard=[];
+    wire.length=0;
+    engine.trackpadMove('solo',to,.2,'fretted',36);
+    advance(36);
+    for(const [s,a,b] of wire){
+      assert.equal(s&15,4);
+      if(s===0xb4)continue;
+      if(s===0x84){assert.equal(a,key);key=null;continue;}
+      if(s===0x94){assert.equal(key,null);key=a;}
+      if(s===0xe4)bend=a+b*128-8192;
+      if(key!==null)heard.push(key+2*bend/(bend<0?8192:8191));
+    }
+    assert.ok(heard.length>=8);
+    assert.ok(Math.abs(heard[0]-from)<.0002);
+    assert.ok(Math.abs(heard.at(-1)-to)<.0002);
+    for(let j=1;j<heard.length;j++)
+      assert.ok((heard[j]-heard[j-1])*Math.sign(to-from)>=0,'unexpected detour '+heard);
+    advance(80);
+  }
+  engine.trackpadOff('solo');
+  assert.equal(engine.tuned.voices.size,1);
+  engine.trackpadOff('other');
+  assert.equal(engine.tuned.voices.size,0);
+});
+
+test('changing direction, moving Y and lifting during a timed glide cannot revive obsolete targets', async t => {
+  const {engine,wire,advance}=setup(t);
+  await engine.start();
+  engine.setRoute('trackpad',{mode:'midi',output:'peer-midi',tuned:true,members:'5'});
+  const move=(pitch,depth=0)=>engine.trackpadMove('solo',pitch,depth,'fretted',100);
+  const pitch=()=>{
+    const [,lsb,msb]=wire.findLast(([s])=>s===0xe4);
+    return 69+(msb*128+lsb-8192)/4096;
+  };
+  engine.trackpadOn('solo',69.04);
+  move(69.94);
+  advance(25);
+  assert.ok(Math.abs(pitch()-69.265)<.0002);
+  move(69.94,.4);
+  advance(25);
+  assert.ok(Math.abs(pitch()-69.49)<.0002);
+  move(68.77,.4);
+  advance(50);
+  assert.ok(Math.abs(pitch()-69.13)<.0002);
+  engine.trackpadOff('solo');
+  engine.trackpadOn('solo',66.15);
+  wire.length=0;
+  advance(200);
+  assert.deepEqual(wire,[]);
+  move(72.4);
+  advance(10);
+  engine.panic();
+  wire.length=0;
+  advance(200);
+  assert.deepEqual(wire,[]);
+});
+
 test('Trackpad route changes and replacement receivers cannot revive stale touches', async t => {
   const fresh = [];
   const {engine, wire, local} = setup(t);
