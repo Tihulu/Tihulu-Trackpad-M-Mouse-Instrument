@@ -115,7 +115,22 @@ export function mountSongSets(element, options) {
         visibleTurn=turn;
         cursor=i;attack();
       }};
-    },stop);
+    },stop,()=>{
+      // Only a paired score transport requests this snapshot. Use the actual
+      // queue, including repeated pages, without its filler pads. Starting
+      // halfway through a song still loops back to the first queued page.
+      const steps=[];
+      let startAt=0;
+      for(const [at,p] of order.entries()){
+        if(at===turn)startAt=steps.length;
+        for(let n=p*size;n<Math.min(rows.length,(p+1)*size);n++){
+          if(steps.length>=stepLimit)return null;
+          const [index,beats]=rows[n];
+          steps.push({chord:plan.palette[index],index:n,beats});
+        }
+      }
+      return {steps,startAt,loop};
+    });
   }
   function hit(index) {
     if(disposed || !Number.isInteger(index)||index<0||index>=size)return;
@@ -152,7 +167,7 @@ export function mountSongSets(element, options) {
     const same=order[turn]===next[selected];
     order=next;keep();
     // Adding repetitions or moving the current occurrence must not cut a chord.
-    if(same){turn=selected;refresh();return;}
+    if(same){turn=selected;scoreClock?.orderChanged?.();refresh();return;}
     go(order[selected],selected);
   }
   function changedSteps(offset) {
@@ -335,7 +350,7 @@ export function mountSongSets(element, options) {
     find('.ss-next').onclick=()=>go((page+1)%pages());
     find('.ss-prev').disabled=find('.ss-next').disabled=pages()===1;
     find('.ss-loop').checked=loop;
-    find('.ss-loop').onchange=e=>{loop=e.target.checked;keep();paint();};
+    find('.ss-loop').onchange=e=>{loop=e.target.checked;scoreClock?.setLoop?.(loop);keep();paint();};
     find('.ss-follow').checked=follow;
     find('.ss-follow').onchange=e=>{follow=e.target.checked;if(!playing)cancel();keep();paint();};
     find('.ss-play').onclick=play;find('.ss-stop').onclick=stop;

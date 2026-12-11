@@ -101,7 +101,13 @@ export function customTransport({bpm,onPlay,onRelease,position,finish,loop,score
         } catch(error){stop();throw error;}
       }};
     }
-    if(scoreClock){scoreClock.play(next,stop);return;}
+    if(scoreClock){
+      scoreClock.play(next,stop,()=>({
+        steps:singleStep===null?list.flatMap(i=>sets[i].steps):[sets[list[0]].steps[singleStep]],
+        startAt:0,loop:singleStep===null && loop(),single:singleStep!==null,
+      }));
+      return;
+    }
     function tick(){
       if(token!==epoch)return;
       pending=null;
@@ -358,7 +364,7 @@ export function mountCustomSets(host,{scope,language=()=> 'en',pads=()=>[],padLa
       $('bpm').onchange=e=>{if(e.target.checkValidity()){data.bpm=e.target.valueAsNumber;save();}else e.target.value=data.bpm;};
     }
     $('loop').checked=data.loop;
-    $('loop').onchange=e=>{data.loop=e.target.checked;save();};
+    $('loop').onchange=e=>{data.loop=e.target.checked;scoreClock?.setLoop?.(data.loop);save();};
     $('cue').onclick=()=>{stop();data.chain=false;save();refresh();};
     $('stop').onclick=stop;
     $('play').onclick=()=>{
