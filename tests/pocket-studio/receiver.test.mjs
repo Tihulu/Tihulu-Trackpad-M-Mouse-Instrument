@@ -76,3 +76,42 @@ test('a remote breath reset restores full breath and leaves the bow and synth co
   rx.silence();
   assert.deepEqual(sent.one.at(-1),[0xb4,2,127]);
 });
+
+test('live phone and two computer scores release a shared pitch only after the last player lifts',()=>{
+  const {rx,sent}=rig();
+  const on=[0x94,67,114],off=[0x84,67,0];
+  rx.receiveScore(on,0);
+  rx.receive(on);
+  rx.receiveScore(on,1);
+  rx.receiveScore(off,0);
+  rx.receiveScore(off,1);
+  assert.deepEqual(sent.one,[on]);
+  rx.receive(off);
+  assert.deepEqual(sent.one,[on,off]);
+  rx.receive(on);
+  rx.receiveScore(on,1);
+  rx.receive(off);
+  assert.deepEqual(sent.one,[on,off,on]);
+  rx.receiveScore(off,1);
+  assert.deepEqual(sent.one,[on,off,on,off]);
+  assert.equal(rx.notes.size,0);
+  assert.equal(rx.noteOwners.size,0);
+});
+
+test('score panic and port changes cannot strand or transfer shared pitches',()=>{
+  const {rx,sent}=rig();
+  const on=[0x90,60,100],off=[0x80,60,0];
+  assert.equal(rx.receiveScore([0xb0,64,127],0),false);
+  assert.equal(rx.receiveScore(on,2),false);
+  rx.receiveScore(on,1);
+  rx.receive(on);
+  rx.select('two');
+  rx.receiveScore(off,1);
+  rx.receive(on);
+  rx.receiveScore(on,0);
+  rx.silence();
+  rx.receiveScore(off,0);
+  assert.deepEqual(sent.one,[on,off]);
+  assert.deepEqual(sent.two,[on,off]);
+  assert.equal(rx.noteOwners.size,0);
+});

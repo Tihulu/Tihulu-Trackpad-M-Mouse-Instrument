@@ -1,13 +1,13 @@
-import {cameraLanguage, cameraText, putCameraText} from "./camera-language.bbd8e1eaac2ecd2807dbea62c4f8fc40d7c13575.mjs";
-import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.bbd8e1eaac2ecd2807dbea62c4f8fc40d7c13575.mjs";
-import {matchesSongSearch} from "./song-search.bbd8e1eaac2ecd2807dbea62c4f8fc40d7c13575.mjs";
-import {mountSongImport, readImportedSongs} from "./song-import.bbd8e1eaac2ecd2807dbea62c4f8fc40d7c13575.mjs";
-import {normalizeChordSlot} from "./music.bbd8e1eaac2ecd2807dbea62c4f8fc40d7c13575.mjs";
-import {songPage, readOrder, mountSongSets} from "./song-sets.bbd8e1eaac2ecd2807dbea62c4f8fc40d7c13575.mjs";
+import {cameraLanguage, cameraText, putCameraText} from "./camera-language.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
+import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
+import {matchesSongSearch} from "./song-search.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
+import {mountSongImport, readImportedSongs} from "./song-import.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
+import {normalizeChordSlot} from "./music.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
+import {songPage, readOrder, mountSongSets} from "./song-sets.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
 
 const availableSongs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
 export const findRepertoireSong=id=>availableSongs().find(song=>song.id===id);
-import {studioScales} from "./scale-catalog.bbd8e1eaac2ecd2807dbea62c4f8fc40d7c13575.mjs";
+import {studioScales} from "./scale-catalog.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
 
 const prefix = "tihulu.handStudio.presets.v1.";
 const viewKey = "tihulu.handStudio.view.v1";

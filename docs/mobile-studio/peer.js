@@ -19,11 +19,35 @@ const PONG='pong';
 // that has not seen it must keep sending one ordinary channel message at a time.
 const TIMED_MIDI=1;
 const PANIC=Uint8Array.of(0x50,0x41,0x4e,0x31); // PAN1, never a MIDI packet
+// Keep transport controls on the same ordered channel as live notes and panic.
+// The epoch distinguishes a new opt-in from commands in flight at revocation.
+const SEQUENCE=Uint8Array.of(0x53,0x45,0x51,0x31); // SEQ1
+const SEQUENCE_HEADER=8; // magic + big-endian uint32 epoch
+const MAX_SEQUENCE=SEQUENCE_HEADER+24*1024;
 const MAX_MESSAGES=32;
 const HEADER=10; // version, count, and one big-endian float64 sender time in ms
 const MAX_FRAME=HEADER+3*MAX_MESSAGES;
 const validTime=ms=>Number.isFinite(ms) && ms>=0 && ms<=Number.MAX_SAFE_INTEGER;
 const packetLength=status=>(status&0xe0)===0xc0?2:3;
+
+function validCommand(command) {
+  return command && ['start','settings','stop'].includes(command.type) &&
+    Number.isSafeInteger(command.id) && command.id>0 && (command.group===0 || command.group===1);
+}
+
+function encodeSequence(command,epoch) {
+  if(!validCommand(command))return null;
+  try {
+    const json=JSON.stringify(command);
+    if(json.length+SEQUENCE_HEADER>MAX_SEQUENCE)return null;
+    const payload=new TextEncoder().encode(json);
+    if(payload.length+SEQUENCE_HEADER>MAX_SEQUENCE)return null;
+    const bytes=new Uint8Array(payload.length+SEQUENCE_HEADER);
+    bytes.set(SEQUENCE);new DataView(bytes.buffer).setUint32(4,epoch);
+    bytes.set(payload,SEQUENCE_HEADER);
+    return bytes;
+  } catch {return null;}
+}
 
 export function validMidiPacket(bytes) {
   if (!(Array.isArray(bytes) || bytes instanceof Uint8Array)) return false;
@@ -114,10 +138,11 @@ function gather(pc,abort,env) {
 }
 
 export class MidiPeer {
-  constructor({onState=()=>{},onBytes=()=>{},onPanic=()=>{},onOpen=()=>{},onClose=()=>{},onProfile=()=>{},onSound=()=>{},onBank=()=>{},env=globalThis}={}) {
+  constructor({onState=()=>{},onBytes=()=>{},onPanic=()=>{},onSequence=()=>{},onOpen=()=>{},onClose=()=>{},onProfile=()=>{},onSound=()=>{},onBank=()=>{},env=globalThis}={}) {
     this.onState=onState;this.onBytes=onBytes;this.onOpen=onOpen;this.onClose=onClose;this.env=env;
     this.onProfile=onProfile;this.profile=null;
     this.onSound=onSound;this.onBank=onBank;this.onPanic=onPanic;this.bank=false;
+    this.onSequence=onSequence;this.computerSequencer=false;
     this.run=null;this.state='idle';
   }
 
@@ -128,6 +153,7 @@ export class MidiPeer {
   }
 
   get rttMs(){return this.run?.rttMs??null;}
+  get canSequence(){return this.run?.role==='sender' && this.run.sequenceEpoch>0;}
 
   async internet(ticket='') {
     this.close();
@@ -246,7 +272,8 @@ export class MidiPeer {
         else if(run.pingAt!=null){run.rttMs=run.lastPacket-run.pingAt;run.pingAt=null;}
         return;
       }
-      if(run.role!=='receiver' || !(e.data instanceof ArrayBuffer) || e.data.byteLength>MAX_FRAME) {
+      if(run.role!=='receiver' || !(e.data instanceof ArrayBuffer) ||
+         e.data.byteLength>(run.sequenceEpoch?MAX_SEQUENCE:MAX_FRAME)) {
         this.finish(run,'failed');return;
       }
       const bytes=new Uint8Array(e.data);
@@ -265,8 +292,25 @@ export class MidiPeer {
   readFrame(run,bytes) {
     if(this.run!==run || !run.acceptTiming || !run.opened || run.role!=='receiver')return false;
     if(bytes.length===PANIC.length && PANIC.every((v,i)=>v===bytes[i])) {
+      run.sequenceIds=null;
       this.onPanic();
       return true;
+    }
+    if(!run.internet && run.sequenceEpoch && SEQUENCE.every((v,i)=>v===bytes[i])) {
+      if(bytes.length<=SEQUENCE_HEADER || bytes.length>MAX_SEQUENCE)return false;
+      const epoch=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(4);
+      if(!epoch || epoch>run.sequenceEpoch)return false;
+      if(!run.acceptSequence || epoch!==run.sequenceEpoch)return true;
+      try {
+        const json=new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(SEQUENCE_HEADER));
+        const command=JSON.parse(json);
+        if(!validCommand(command))return false;
+        const ids=run.sequenceIds??=[0,0];
+        if(command.type==='start' && command.id>ids[command.group])ids[command.group]=command.id;
+        if(command.type==='stop' && ids[command.group]===command.id)ids[command.group]=0;
+        this.onSequence(command);
+        return true;
+      }catch{return false;}
     }
     const frame=decodeFrame(bytes);
     if(!frame)return false;
@@ -287,8 +331,11 @@ export class MidiPeer {
     const clear=()=>{
       if(this.run!==run || run.profileChannel!==channel)return;
       run.profileChannel=null;run.profileSent=null;run.profileReady=false;
-      if(run.role==='sender'){run.timed=false;this.onProfile(null);this.onBank(false);}
-      else if(this.bank)this.onSound(['panic']);
+      if(run.role==='sender'){run.timed=false;run.sequenceEpoch=0;this.onProfile(null);this.onBank(false);}
+      else {
+        this.revokeSequence(run);
+        if(this.bank)this.onSound(['panic']);
+      }
     };
     const open=()=>{
       if(this.run!==run || run.profileChannel!==channel)return;
@@ -322,10 +369,41 @@ export class MidiPeer {
     const profile=message.profile===null?null:normalizeInstrumentProfile(message.profile);
     if(message.profile!==null && !profile)return false;
     run.timed=message.timedMidi===TIMED_MIDI;
+    const before=run.sequenceEpoch;
+    run.sequenceEpoch=(!run.internet && run.timed && message.computerSequencer===1 &&
+      Number.isInteger(message.sequenceEpoch) && message.sequenceEpoch>0 && message.sequenceEpoch<=0xffffffff)
+        ?message.sequenceEpoch:0;
     this.onProfile(profile);
     const enabled=message.bank===true;
-    if(run.mirror!==enabled){run.mirror=enabled;this.onBank(enabled);}
+    if(run.mirror!==enabled || before!==run.sequenceEpoch){run.mirror=enabled;this.onBank(enabled);}
     return true;
+  }
+
+  revokeSequence(run) {
+    run.acceptSequence=false;
+    const active=run.sequenceIds?.some(Boolean);
+    run.sequenceIds=null;
+    if(active)this.onPanic();
+  }
+
+  setComputerSequencer(value) {
+    this.computerSequencer=Boolean(value);
+    if(!this.computerSequencer && this.run?.role==='receiver')this.revokeSequence(this.run);
+    return this.sendProfile(this.run);
+  }
+
+  sendSequence(command) {
+    const run=this.run;
+    if(!this.canSequence || !run.opened)return false;
+    const bytes=encodeSequence(command,run.sequenceEpoch);
+    const limit=run.pc.sctp?.maxMessageSize;
+    const stop=command?.type==='stop' && validCommand(command);
+    // Avoid starting a score that would overflow the MIDI buffer. Stop
+    // gets priority, with a disconnect as the final all-notes-off fallback.
+    if(bytes && !(limit>0 && bytes.length>limit) && this.flush(run) && this.run===run &&
+       (stop || run.channel.bufferedAmount+bytes.length<=MAX_BUFFER) && this.write(run,bytes,true))return true;
+    if(stop)this.finish(run,'failed');
+    return false;
   }
 
   setBank(value) {
@@ -355,6 +433,11 @@ export class MidiPeer {
     if(this.run!==run || !run?.opened || !run.profileReady || run.role!=='receiver')return false;
     if(!run.internet && channel?.readyState!=='open')return false;
     const snapshot={version:1,profile:this.profile,bank:this.bank,timedMidi:TIMED_MIDI};
+    if(!run.internet && this.computerSequencer) {
+      if(!run.acceptSequence)run.sequenceEpoch=(run.sequenceEpoch || 0)+1;
+      run.acceptSequence=true;
+      snapshot.computerSequencer=1;snapshot.sequenceEpoch=run.sequenceEpoch;
+    }
     const payload=JSON.stringify(snapshot);
     if(payload.length>MAX_PROFILE || channel?.bufferedAmount>MAX_PROFILE*2){channel?.close();return false;}
     if(run.profileSent===payload)return true;

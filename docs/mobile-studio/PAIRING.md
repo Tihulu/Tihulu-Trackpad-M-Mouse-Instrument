@@ -15,7 +15,21 @@ Use matching versions on both devices for new instrument IDs and bank playback. 
 
 On the computer, open **Mixer → Pair phone**, connect MIDI, then select the DAW’s virtual input under **Receiver MIDI output**. For Logic Pro Virtual In, enable it in **Logic Pro → Settings → MIDI → Inputs**. Use matched channels on the phone and in the DAW. A typical layout uses 1 for chords, 2 for arpeggio, 3 for bass and 10 for drums. Turn off the computer sound bank and phone monitoring when listening through the DAW alone.
 
-**Automatic MIDI timing** adds a fixed playout buffer only to timestamped automatic parts on the paired receiver. Select it before starting, since changing it releases received notes. The computer remembers your choice. Live taps and the local sound bank bypass this buffer. For overdubs where you need immediate feedback, try **Direct** or **Light**. For recording a backing track, start at **Recording** and leave a little lead-in. Align the first beat with your project afterwards. This does not synchronize the DAW transport or compensate its audio latency.
+### Computer Sequencer
+
+1. On the computer select **Automatic MIDI timing → Computer Sequencer · Local QR**, then **Connect phone**. Use the same local network on both devices. You can also switch a connected pair while stopped.
+2. Scan the invitation on the phone. In its mixer, route the desired backing parts to the paired MIDI output. Choose MIDI to monitor through the DAW alone. For a live Trackpad solo, assign a spare channel such as 5.
+3. Load a song or create a custom set. Choose your accompaniment on the phone and press **Play**. Check for **Computer Sequencer · Playing** on the computer. Keep both pages open. Use **Stop song** to end the score while sustaining your solo. Use **Panic** to release everything from this session.
+
+For Veridis Quo, try **107 BPM**, **Synthwave** arpeggio and **Groove** bass at **1/8**, with the **House** kit set to trigger on notes and drum latch off. Start DAW recording with some lead-in. Align the first downbeat in your project. The DAW and Pocket transports have independent clocks.
+
+Play transfers the current arrangement, pad edits, channel assignments and accompaniment settings over the ordered local connection. The computer generates the DAW notes and gates on its own clock. Live playing, Start, Stop and setting changes still depend on the network. A detected disconnect silences the receiver. Running the built-in sound bank in parallel still uses the phone's performance stream.
+
+Internet QR, older peers, tuned MIDI channel pools and scores that exceed the 24 KiB transfer limit use the previous MIDI timing setting. Editing the playback order during playback returns the remaining steps to the normal MIDI stream at the next chord. Press Stop and Play again to transfer the new order.
+
+### Direct and buffered MIDI
+
+The other **Automatic MIDI timing** options set a fixed playout buffer for timestamped automatic parts on the paired receiver. Select it before starting, since changing it releases received notes. The computer remembers your choice. Live taps and the local sound bank bypass this buffer. For overdubs where you need immediate feedback, try **Direct** or **Light**. For recording a backing track, start at **Recording** and leave a little lead-in. Align the first beat with your project afterwards. This does not synchronize the DAW transport or compensate its audio latency.
 
 | Setting | Added wait | Use |
 | --- | ---: | --- |

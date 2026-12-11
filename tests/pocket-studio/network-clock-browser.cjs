@@ -47,6 +47,9 @@ async function loadSong(phone){
   await phone.check('#drum-pattern .drum-enable input');
 }
 
+const attacks=(notes,status)=>notes.filter(([s,,v])=>s===status&&v>0).map(([,n])=>n);
+const expected=[[50,57,62,65],[43,55,59,62],[45,52,57,60]];
+
 function check(frames,out){
   // Inspect the negotiated wire format independently of the application's decoder.
   const stamped=frames.filter(f=>f.bytes[0]===1).map(({at,bytes})=>{
@@ -60,9 +63,7 @@ function check(frames,out){
     assert.equal(notes.length,bytes[1]);
     return {at,stamp,notes};
   });
-  const attacks=(notes,status)=>notes.filter(([s,,v])=>s===status&&v>0).map(([,n])=>n);
   const chords=stamped.filter(f=>attacks(f.notes,0x90).length).slice(0,3);
-  const expected=[[50,57,62,65],[43,55,59,62],[45,52,57,60]];
   const eighth=30000/107;
   assert.equal(chords.length,3,'Missing timed chord frames');
   const start=chords[0].stamp;
@@ -82,8 +83,13 @@ function check(frames,out){
   }
   // Sender and receiver have different clocks. Only compare receiver arrival
   // and virtual port delivery times here, with ample OS scheduling headroom.
+  checkDownbeats(out,chords[0].at);
+  assert.deepEqual(heldNotes(out),[],'Stop left an active note on the DAW port');
+}
+
+function checkDownbeats(out,arrival){
   const ons=out.filter(({bytes:[s,,v]})=>(s&240)===0x90&&v);
-  assert.ok(ons[0].at-chords[0].at>=85,'100 ms buffer did not hold the first attack');
+  if(arrival!=null)assert.ok(ons[0].at-arrival>=85,'100 ms buffer did not hold the first attack');
   const direct=ons.filter(({bytes:[s]})=>s===0x90);
   assert.deepEqual(direct.slice(0,12).map(e=>e.bytes[1]),expected.flat());
   for(const [i,notes] of expected.entries()){
@@ -93,16 +99,19 @@ function check(frames,out){
     assert.deepEqual(attacks(downbeat,0x92),[[38,43,45][i]],'Bass missed the shared downbeat');
     assert.deepEqual(attacks(downbeat,0x99),[36],'Kick missed the shared downbeat');
   }
+}
+
+function heldNotes(out){
   const held=new Set();
   for(const {bytes:[s,n,v]} of out){
     const key=[s&15,n].join('/');
     if((s&240)===0x90&&v)held.add(key);
     if((s&240)===0x80||((s&240)===0x90&&!v))held.delete(key);
   }
-  assert.equal(held.size,0,'Stop left an active note on the DAW port');
+  return [...held];
 }
 
-async function run(url){
+async function withPairedSong(url,delay,test){
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:[
     '--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream',
     '--allow-loopback-in-peer-connection','--disable-features=WebRtcHideLocalIpsWithMdns',
@@ -124,7 +133,7 @@ async function run(url){
     await computer.goto(url+'#pairing');
     await computer.click('#midi-connect');
     await computer.selectOption('#receiver-output','logic');
-    await computer.selectOption('#receiver-delay','100');
+    await computer.selectOption('#receiver-delay',delay);
     await computer.click('#peer-quick');
     const invitation=await readRenderedQR(computer);
     await phone.goto(url+invitation.hash);
@@ -132,6 +141,13 @@ async function run(url){
       computer.waitForFunction(()=>document.querySelector('#peer-status').textContent==='Receiving MIDI'),
       phone.waitForFunction(()=>document.querySelector('#peer-status').textContent.startsWith('Paired.')),
     ]);
+    await test(computer,phone);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+}
+
+async function run(url){
+  await withPairedSong(url,'100',async(computer,phone)=>{
     await loadSong(phone);
     await phone.click('#pocket-sets-0 .ss-play');
     await computer.waitForFunction(()=>logicOut.some(({bytes:[s,n,v]})=>s===0x90&&n===45&&v>0));
@@ -147,8 +163,8 @@ async function run(url){
     const {frames,out}=await computer.evaluate(()=>({frames:framesIn,out:logicOut}));
     assert.equal(out.length,count,'MIDI continued after stopping the score');
     check(frames,out);
-    assert.deepEqual(errors,[]);
-    console.log('PASS WebRTC QR to Logic virtual port, Veridis Quo at 107 BPM, aligned chord/arp/bass/House timestamps, buffered playout and stop.');
-  }finally{await browser.close();}
+  });
+  console.log('PASS WebRTC QR to Logic virtual port, Veridis Quo at 107 BPM, aligned chord/arp/bass/House timestamps, buffered playout and stop.');
 }
-run(process.argv[2]).catch(e=>{console.error(e);process.exitCode=1;});
+module.exports={withPairedSong,loadSong,checkDownbeats,heldNotes};
+if(require.main===module)run(process.argv[2]).catch(e=>{console.error(e);process.exitCode=1;});

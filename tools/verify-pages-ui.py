@@ -157,6 +157,7 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
                       ("pocket-studio/media-playback-browser.cjs", "mobile-studio/")]
             if engine == "chromium":
                 checks.extend([("pocket-studio/network-clock-browser.cjs", "mobile-studio/"),
+                               ("pocket-studio/computer-sequencer-browser.cjs", "mobile-studio/"),
                                ("performance-studio/ensemble-browser.cjs", ""),
                                ("performance-studio/window-browser.cjs", ""),
                                ("pocket-studio/daw-pairing-browser.cjs", "")])

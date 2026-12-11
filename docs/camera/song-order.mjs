@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A preset is a palette, not a list of pad assignments. Keep pitch and spelling
 // together and only reference the palette by index in the editable arrangement.
-import {chordVoicing, normalizeChordSymbol, tuneVoicing} from './song-import-core.bbd8e1eaac2ecd2807dbea62c4f8fc40d7c13575.mjs';
-import {studioScales} from './scale-catalog.bbd8e1eaac2ecd2807dbea62c4f8fc40d7c13575.mjs';
+import {chordVoicing, normalizeChordSymbol, tuneVoicing} from './song-import-core.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
+import {studioScales} from './scale-catalog.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
 
-import {popEvents} from './pop-events.bbd8e1eaac2ecd2807dbea62c4f8fc40d7c13575.mjs';
-import {standardEvents} from './standard-events.bbd8e1eaac2ecd2807dbea62c4f8fc40d7c13575.mjs';
-import {makamEvents} from './makam-events.bbd8e1eaac2ecd2807dbea62c4f8fc40d7c13575.mjs';
-import {jazzStudyEvents} from './jazz-study-events.bbd8e1eaac2ecd2807dbea62c4f8fc40d7c13575.mjs';
-import {easternEvents} from './eastern-events.bbd8e1eaac2ecd2807dbea62c4f8fc40d7c13575.mjs';
-import {hymnEvents} from './hymn-events.bbd8e1eaac2ecd2807dbea62c4f8fc40d7c13575.mjs';
-import {worldEvents} from './world-events.bbd8e1eaac2ecd2807dbea62c4f8fc40d7c13575.mjs';
+import {popEvents} from './pop-events.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
+import {standardEvents} from './standard-events.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
+import {makamEvents} from './makam-events.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
+import {jazzStudyEvents} from './jazz-study-events.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
+import {easternEvents} from './eastern-events.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
+import {hymnEvents} from './hymn-events.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
+import {worldEvents} from './world-events.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
 
 const reviewed = {
   ...popEvents,...standardEvents,...makamEvents,...jazzStudyEvents,...easternEvents,...hymnEvents,...worldEvents,

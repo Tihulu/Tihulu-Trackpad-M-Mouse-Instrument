@@ -95,6 +95,9 @@ export class MusicEngine {
     this.rhythmTones = FOLLOWERS.map(()=>null);
     this.drumPatterns = [normalizeDrumPattern(),normalizeDrumPattern()];
     this.transitions=FOLLOWERS.map(()=>transitionSettings());
+    // Each automatic score can delegate its DAW notes independently. Keep
+    // local sound, USB, live gestures and note ownership on the normal path.
+    this.computerOwners=[null,null];
     this.chordActive = [false,false];
     this.chordSource = [null,null];
     this.drumLatched = [new Set(),new Set()];
@@ -323,6 +326,10 @@ export class MusicEngine {
     const lane=FOLLOWERS[seat];
     return this.seq.configure(lane[part], {...settings, part: part === 'arp' ? 'synth' : 'bass', source: lane.source, follow: true});
   }
+  sequenceSettings(part,seat=0) {
+    const {enabled,pattern,rate,gate}=this.seq.state(FOLLOWERS[seat][part]);
+    return {enabled,pattern,rate,gate};
+  }
   setTransition(value,seat=0) {
     if(!FOLLOWERS[seat])return;
     const previous=this.transitions[seat];
@@ -420,7 +427,10 @@ export class MusicEngine {
       return;
     }
     const route = this.routes[part], bus = BUS[part];
-    const local = internal(route), wire = !localOnly && external(route);
+    const computer=this.computerOwners[seat];
+    const delegated=computer!==null && route.output==='peer-midi' &&
+      (part==='arp' || part==='bass' || (part==='chords' && owner===touchPrefix(seat)+computer));
+    const local = internal(route), wire = !localOnly && external(route) && !delegated;
     if (local) this.audio.noteOn(note, velocity, bus, key, timbre, mixSeat);
     this.mirror?.(['on',part,key,note,velocity,timbre,seat]);
     if (wire && route.tuned) this.tuned.start(key,part,route,note,velocity);
@@ -633,7 +643,8 @@ export class MusicEngine {
       else this.audio.playDrum(name,velocity,BUS.drums,owner,tone);
     }
     this.mirror?.(['hit',name,velocity,owner,source==='backing' ? this.rhythmTones[seat]??this.drumTones[seat] : this.drumTones[seat],seat,source==='backing']);
-    if (!external(route) || !sendMidi) return;
+    if (!external(route) || !sendMidi ||
+        (source==='backing' && route.output==='peer-midi' && this.computerOwners[seat]!==null)) return;
     // A second hit must articulate even if it arrives within the previous gate.
     this.seq.clearTimer(this.drumTimers.get(owner));
     this.midi.releaseOwner(owner);

@@ -13,6 +13,7 @@ export class MidiReceiver {
     this.getPort = getPort;
     this.id = '';
     this.notes = new Map();
+    this.noteOwners = new Map();
     this.controls = new Map();
     this.pending = new Map();
   }
@@ -41,6 +42,7 @@ export class MidiReceiver {
           this.pending.get(this.id).set(key, reset);
         }
         records.delete(key);
+        if(records===this.notes)this.noteOwners.delete(key);
       }
     }
   }
@@ -83,16 +85,30 @@ export class MidiReceiver {
     return this._receive(bytes);
   }
 
-  _receive(bytes) {
+  // The local scores and the phone can hold the same pitch on the same
+  // channel. Only the last owner may send its release to the DAW.
+  receiveScore(bytes,group) {
+    if(!this.id || !validMidiPacket(bytes) || bytes[0]>=0xa0 || (group!==0 && group!==1))return false;
+    return this._receive(bytes,group);
+  }
+
+  _receive(bytes,owner='phone') {
     const [status, a, b] = bytes, kind = status & 240, ch = status & 15;
     const noteKey = 'note-' + ch + '-' + a;
     if (kind === 0x80 || (kind === 0x90 && b === 0)) {
-      if (!this.notes.has(noteKey)) return true;
+      const owners=this.noteOwners.get(noteKey);
+      if (!owners?.has(owner)) return true;
+      if(owners.size>1){owners.delete(owner);return true;}
       if (!this._send(this.id, bytes)) return false;
+      this.noteOwners.delete(noteKey);
       this.notes.delete(noteKey); return true;
     }
     if (kind === 0x90) {
+      const owners=this.noteOwners.get(noteKey) || new Set();
+      if(owners.size && !owners.has(owner)){owners.add(owner);return true;}
       if (!this._send(this.id, bytes)) return false;
+      owners.add(owner);
+      this.noteOwners.set(noteKey,owners);
       this.notes.set(noteKey, [0x80 | ch, a, 0]); return true;
     }
     if (kind !== 0xe0 && (kind !== 0xb0 || !neutralCC.has(a))) return false;

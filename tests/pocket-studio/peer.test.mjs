@@ -366,3 +366,104 @@ test('heartbeat measures a WebRTC round trip without extra packets or unsolicite
   assert.equal(r.peer.rttMs,12.5);
   r.peer.close();assert.equal(r.peer.rttMs,null);
 });
+
+const start={type:'start',group:0,id:1,bpm:107,steps:Array.from({length:60},()=>({notes:[50,57,62,65],beats:4}))};
+const stop={type:'stop',group:0,id:1};
+
+test('computer sequencer requires local opt-in and shares reliable ordering with MIDI and panic',async()=>{
+  const p=await pair(),{r,s,sc}=p,events=[],modes=[];
+  r.peer.onSequence=command=>events.push(command);
+  r.peer.onBytes=(...args)=>events.push(args);
+  r.peer.onPanic=()=>events.push('panic');
+  s.peer.onProfile=()=>modes.push(s.peer.canSequence);
+  assert.equal(s.peer.sendSequence(start),false);
+  profileChannel(p);
+  assert.equal(s.peer.canSequence,false);
+  assert.equal(s.peer.sendSequence(start),false);
+  assert.ok(r.peer.setComputerSequencer(true));
+  assert.equal(r.peer.sendSequence(start),false);
+  assert.deepEqual(modes,[false,true]);
+  const live=[148,76,90],settings={type:'settings',id:1,group:0,bpm:120};
+  assert.ok(s.peer.send(live,1));
+  assert.ok(s.peer.sendSequence(start));
+  assert.ok(s.peer.sendSequence(settings));
+  assert.ok(s.peer.send(live));
+  assert.ok(s.peer.send(live,2));
+  assert.ok(s.peer.sendSequence(stop));
+  assert.ok(s.peer.panic());
+  await Promise.resolve();
+  assert.deepEqual(events,[[live,1],start,settings,[live],[live,2],stop,'panic']);
+  assert.equal(sc.sent.length,7);
+  assert.equal(r.peer.setComputerSequencer(false),true);
+  assert.equal(s.peer.sendSequence(start),false);
+  assert.deepEqual(modes,[false,true,false]);
+  assert.equal(events.length,7);
+  s.peer.close();
+});
+
+test('sequence permission loss stops active groups and ignores delayed starts after re-enabling',async()=>{
+  const p=await pair(),{r,s,sc}=p,events=[];
+  r.peer.onSequence=command=>events.push(command);
+  r.peer.onPanic=()=>events.push('panic');
+  r.peer.setComputerSequencer(true);
+  const {phone}=profileChannel(p);
+  assert.ok(s.peer.sendSequence(start));
+  const other={...start,group:1,id:2};
+  assert.ok(s.peer.sendSequence(other));
+  assert.ok(s.peer.sendSequence(stop));
+  assert.ok(r.peer.setComputerSequencer(false));
+  sc.send(sc.sent[0]);
+  assert.ok(r.peer.setComputerSequencer(true));
+  sc.send(sc.sent[0]);
+  assert.ok(s.peer.sendSequence(other));
+  phone.close();
+  assert.deepEqual(events,[start,other,stop,'panic',other,'panic']);
+  assert.equal(s.peer.canSequence,false);
+  assert.equal(s.peer.sendSequence(start),false);
+  assert.ok(s.peer.send([144,60,100]));
+  assert.deepEqual(r.trace.bytes,[[144,60,100]]);
+  s.peer.close();
+});
+
+test('sender declines invalid or oversized scores, preserves timed fallback and fails closed on stop pressure',async()=>{
+  const p=await pair(),{r,s,sc}=p;
+  r.peer.setComputerSequencer(true);profileChannel(p);
+  const circular={...start};circular.self=circular;
+  for(const command of [null,{},circular,{...start,type:'synth'},{...start,id:0},{...start,group:2},
+    {...start,id:1.5},{...start,steps:'x'.repeat(24576)},{...start,steps:'ş'.repeat(13000)}]) {
+    assert.equal(s.peer.sendSequence(command),false);
+  }
+  s.connections[0].sctp={maxMessageSize:1024};
+  assert.equal(s.peer.sendSequence(start),false);
+  s.connections[0].sctp.maxMessageSize=65536;
+  sc.bufferedAmount=32000;
+  assert.equal(s.peer.sendSequence(start),false);
+  assert.equal(sc.sent.length,0);
+  assert.ok(s.peer.send([144,65,90],567));
+  sc.bufferedAmount=0;
+  assert.ok(s.peer.sendSequence(start));
+  assert.deepEqual(r.trace.bytes,[[144,65,90]]);
+  sc.bufferedAmount=33000;
+  assert.equal(s.peer.sendSequence(stop),false);
+  assert.equal(r.trace.closed,1);
+  assert.equal(s.peer.canSequence,false);
+});
+
+test('invalid and unannounced sequence commands cannot reach MIDI or the sequencer',async()=>{
+  const source=await pair();source.r.peer.setComputerSequencer(true);profileChannel(source);
+  source.s.peer.sendSequence(start);
+  const valid=source.sc.sent[0],prefix=valid.slice(0,8);
+  source.s.peer.close();
+  for(const payload of [null,[],[255],new Array(24577).fill(32),
+    ...['{','null','[]',JSON.stringify({...start,group:9}),JSON.stringify({...start,id:'1'}),
+      JSON.stringify({...start,type:'midi'})].map(text=>new TextEncoder().encode(text))]) {
+    const p=await pair(),events=[];
+    p.r.peer.onSequence=c=>events.push(c);
+    if(payload)p.r.peer.setComputerSequencer(true);
+    profileChannel(p);
+    p.sc.send(payload?Uint8Array.from([...prefix,...payload]):valid);
+    assert.deepEqual(events,[]);
+    assert.deepEqual(p.r.trace.bytes,[]);
+    assert.equal(p.r.peer.state,'failed');
+  }
+});

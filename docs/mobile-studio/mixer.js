@@ -7,6 +7,8 @@ import {DEFAULT_CHANNELS} from './music.js';
 import {MidiPeer} from './peer.js';
 import {PeerSound} from './peer-sound.js';
 import {MidiReceiver} from './receiver.js';
+import {ComputerSequencer} from './computer-sequencer.js';
+import {ScoreSender} from './score-sender.js';
 import {midiDelays} from './midi-playout.js';
 import {mountPairingPanel} from './pairing-panel.js';
 import {readPairingCode} from './pairing-qr.js';
@@ -52,6 +54,19 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   let receiverFamily=Object.hasOwn(instrumentFamilies,saved.receiverFamily)?saved.receiverFamily:'';
   const receiver = new MidiReceiver(id=>engine.midi.access?.outputs.get(id),
     {delay:midiDelays.includes(saved.receiverDelay)?saved.receiverDelay:25});
+  let computerMode=saved.computerSequencer===true;
+  const computer=new ComputerSequencer({
+    deliver:(bytes,group)=>receiver.receiveScore(bytes,group),
+    onChange(active){
+      $('receiver-delay').disabled=active;
+      $('receiver-output').disabled=active;
+      drawStats();
+    },
+  });
+  function silenceReceiver(){
+    computer.stopAll();
+    receiver.silence();
+  }
   const bleReceiver=new MidiReceiver(id=>engine.midi.access?.outputs.get(id));
   let bleName='', bleState='idle', bleBusy=false, bleWritable=false;
   let daw;
@@ -84,7 +99,8 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   $('ble-close').onclick=closeBluetooth;
   window.addEventListener('pagehide',closeBluetooth);
   const persist = () => {
-    try { localStorage.setItem(STORE, JSON.stringify({volume, routes:engine.routes, input:preferredInput, receiver:preferredReceiver,receiverFamily,receiverDelay:receiver.playout.delay})); }
+    scores.sync();
+    try { localStorage.setItem(STORE, JSON.stringify({volume, routes:engine.routes, input:preferredInput, receiver:preferredReceiver,receiverFamily,receiverDelay:receiver.playout.delay,computerSequencer:computerMode})); }
     catch { /* Storage can be unavailable in an embedded or private browser. */ }
   };
   const portLabel = port => {
@@ -307,7 +323,10 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
       bank.sendTo(enabled?mirror:null);drawPair();
     },
     onSound(packet) {if(peer.bank && bank.ready)bank.receive(packet);},
-    onPanic(){receiver.silence();},
+    onPanic:silenceReceiver,
+    onSequence(command){
+      if(computerMode && receiver.id)computer.receive(command);
+    },
     onBytes(bytes,stamp) {
       if(!receiver.id && peer.bank)return;
       if (receiver.receive(bytes,stamp)) return;
@@ -316,13 +335,17 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
         closeReceiver(); pairMessage = 'peerSelect'; drawPair();
       }
     },
-    onProfile(profile) { peerProfile=profile;onProfileChange(profile); },
+    onProfile(profile) {
+      if(!peer.canSequence)scores.disconnect();
+      peerProfile=profile;onProfileChange(profile);
+    },
     onClose() {
       bank.close();
-      receiver.silence();engine.setPeerOutput(null);
+      scores.disconnect();silenceReceiver();engine.setPeerOutput(null);
       peerProfile=null;onProfileChange(null);
     },
   });
+  const scores=new ScoreSender(engine,peer,drawStats);
 
   function receiverSnapshot(output) {
     if (!output || !ports.outputs.some(port=>port.id===output)) return null;
@@ -335,8 +358,14 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     $('receiver-delay-label').textContent=['Automatic MIDI timing','Otomatik MIDI zamanlaması','Automatisches MIDI-Timing'][index];
     const presets=[['Direct','Anında','Direkt'],['Light','Hafif','Leicht'],['Balanced','Dengeli','Ausgewogen'],
       ['Recording','Kayıt','Aufnahme'],['Unstable link','Dalgalı bağlantı','Schwankende Verbindung']];
-    options($('receiver-delay'),midiDelays.map((ms,i)=>[ms,presets[i][index]+' · '+ms+' ms']),receiver.playout.delay);
-    $('receiver-delay-help').textContent=[
+    const choices=midiDelays.map((ms,i)=>[ms,presets[i][index]+' · '+ms+' ms']);
+    choices.push(['computer','Computer Sequencer · '+['Local QR','Yerel QR','Lokaler QR'][index]]);
+    options($('receiver-delay'),choices,computerMode?'computer':receiver.playout.delay);
+    $('receiver-delay-help').textContent=computerMode ? [
+      'Use Connect phone on the same network. Press Play on the phone to run song or custom set MIDI here. Live notes stay direct. Internet QR, tuned MIDI and large scores use the previous timing setting.',
+      'Aynı ağda Telefon bağla ile eşleştir. Telefonda Play’e basınca şarkının veya kendi setinin MIDI eşliği bu bilgisayarda çalar. Canlı notalar anında gelir. İnternet QR, mikrotonal MIDI ve büyük düzenlemeler önceki zamanlama ayarını kullanır.',
+      'Im selben Netz mit Telefon verbinden koppeln. Play am Telefon startet die MIDI-Begleitung für Songs und eigene Sets hier. Live-Noten bleiben direkt. Internet-QR, mikrotonales MIDI und große Arrangements nutzen das vorige Timing.'
+    ][index] : [
       'Adds a fixed buffer to automatic chords, arp, bass and drums sent to the DAW. Live notes bypass it. Try 100 ms for recording. Change this before playing.',
       'DAW’a giden otomatik akor, arpej, bas ve davula sabit bekleme süresi ekler. Elle çaldığın notalar beklemez. Kayıt için 100 ms dene. Çalmadan önce seç.',
       'Puffert automatische Akkorde, Arpeggios, Bass und Drums zur DAW. Live-Noten bleiben direkt. Vor der Aufnahme 100 ms ausprobieren.'
@@ -352,10 +381,15 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     ][index];
   }
   function refreshProfiles() {
+    const enabled=computerMode && !!receiver.id;
+    if(peer.computerSequencer!==enabled)peer.setComputerSequencer(enabled);
     peer.setProfile(receiver.id ? receiverSnapshot(receiver.id) : null);
   }
   $('receiver-delay').onchange=()=>{
-    receiver.setDelay(Number($('receiver-delay').value));persist();drawStats();
+    if(computer.active){drawProfiles();return;}
+    computerMode=$('receiver-delay').value==='computer';
+    if(!computerMode)receiver.setDelay(Number($('receiver-delay').value));
+    persist();refreshProfiles();drawProfiles();drawStats();
   };
   $('receiver-profile').onchange=()=>{
     receiverFamily=$('receiver-profile').value;
@@ -375,12 +409,21 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     const say=(en,tr,de)=>lang==='tr'?tr:lang==='de'?de:en;
     const fields=[peer.run?.internet?'Internet QR':'WebRTC'];
     if(Number.isFinite(peer.rttMs))fields.push(say('Round trip','Gidiş dönüş','Hin und zurück')+' '+Math.round(peer.rttMs)+' ms');
-    if(peer.run?.role==='receiver'&&receiver.id){
+    const selected=peer.run?.role==='receiver' ? computerMode && receiver.id : peer.canSequence;
+    if(selected){
+      const running=computer.active || scores.sessions.size;
+      const last=receiver.playout.lastArrival;
+      const streamed=peer.run?.internet || scores.fallback.size || (last!==null && performance.now()-last<2500);
+      fields.push('Computer Sequencer',running ? say('Playing','Çalıyor','Spielt') :
+        streamed ? say('MIDI fallback','Standart MIDI','MIDI-Ersatzmodus') :
+        say('Ready for Play','Play için hazır','Bereit für Play'));
+    }
+    if(peer.run?.role==='receiver'&&receiver.id&&!computer.active){
       const {peak,late,frames,delay}=receiver.playout;
       if(frames)fields.push(say('Buffer','Tampon','Puffer')+' '+delay+' ms',
         say('Peak variation','En yüksek sapma','Max. Schwankung')+' '+Math.round(peak)+' ms',
         say('Late','Geç','Verspätet')+' '+late+'/'+frames);
-      else fields.push(say('Waiting for timed MIDI','Zaman damgalı MIDI bekleniyor','Warte auf MIDI mit Zeitstempel'));
+      else if(!selected)fields.push(say('Waiting for timed MIDI','Zaman damgalı MIDI bekleniyor','Warte auf MIDI mit Zeitstempel'));
     }
     out.textContent=fields.join(' · ');
     if($('mixer').open)statsTimer=setTimeout(drawStats,750);
@@ -416,7 +459,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     ++operation;
     stopAuto();
     busyPair = false;
-    receiver.silence();
+    silenceReceiver();
     engine.setPeerOutput(null);
     peer.close();bank.close();internetInvite='';online=false;
     $('peer-code').value = ''; $('peer-paste').value = '';
@@ -621,6 +664,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     ports = list;
     receiver.refresh(); bleReceiver.refresh();
     if (receiver.id && !ports.outputs.some(p => p.id === receiver.id)) {
+      computer.stopAll();
       receiver.select(''); bleReceiver.select('');
       if (peer.run?.role === 'receiver' && !peer.bank) { closeReceiver(); pairMessage = 'peerSelect'; }
     }
@@ -729,7 +773,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   };
   window.addEventListener('hashchange',openPairLink);openPairLink();
   render();
-  return {render,renderTrackpadOutput,portsChanged,inputEvent,closeReceiver,refreshProfiles,silenceReceiver:()=>receiver.silence(),stopPitchCheck:()=>pitchCheck.stop(),
+  return {render,renderTrackpadOutput,portsChanged,inputEvent,closeReceiver,refreshProfiles,scores,silenceReceiver,stopPitchCheck:()=>pitchCheck.stop(),
     profileFor(route) {
       if(route.mode==='internal' || !ports.outputs.some(port=>port.id===route.output))return null;
       return selectInstrumentProfile(route.output===PEER_ID?peerProfile:receiverSnapshot(route.output),route.channel);

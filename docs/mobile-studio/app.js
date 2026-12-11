@@ -143,6 +143,7 @@ for(const group of [0,1]){
 }
 const seatPart=(part,group=editGroup())=>part+(group===1?'2':'');
 function save() {
+  mixer?.scores.sync();
   const preferences=resumeTabletop ? {...settings,tabletop:{...settings.tabletop,enabled:true}} : settings;
   try { localStorage.setItem(storageKey,JSON.stringify(preferences)); } catch {}
 }
@@ -1296,7 +1297,7 @@ function syncFreeSets(group,visible) {
   const part=seatPart('chords',group),owner=autoOwners[group];
   freeSets[group]=mountCustomSets(host,{
     scope:pocketScope(group),language:()=>displayLanguage,bpm:()=>settings.tempo,
-    scoreClock:engine.seq.scoreClock(()=>performanceReady() || unlock()),
+    scoreClock:mixer.scores.clock(group,owner,()=>performanceReady() || unlock()),
     pads:()=>Array.from({length:visibleCount(part)},(_,i)=>padSnapshot(i,group)),
     onPlay(step){
       if(latched[group]!=null)unlatch(group);
@@ -1335,14 +1336,17 @@ function syncSongSet(group,visible) {
   if(!song){host.hidden=true;return;}
   resizeSong(bank,song,group,side);
   const part=seatPart('chords',group),owner=autoOwners[group];
+  function songPad(chord,index){
+    const base=asSongPad(chord),edit=bank.overrides[index];
+    return edit?.base===JSON.stringify(base)?edit.pad:base;
+  }
   function show(chords,page){
     clearPadHolds(part);
     bank.songPage=page;bank.legacyLayout=control.legacyLayout;
     if(Math.floor(bank.songAnchor/count)!==page)bank.songAnchor=page*count;
     bank.pads={};
     chords.forEach((chord,i)=>{
-      const base=asSongPad(chord), edit=bank.overrides[page*count+i];
-      bank.pads[i]=edit?.base===JSON.stringify(base)?edit.pad:base;
+      bank.pads[i]=songPad(chord,page*count+i);
     });
     for(const el of all('.pad[data-part="'+part+'"]')) {
       const i=Number(el.dataset.index);
@@ -1352,7 +1356,8 @@ function syncSongSet(group,visible) {
   }
   const control=mountSongSets(host,{
     song,scope:pocketScope(group),size:count,page:bank.songPage,retainLayout:bank.legacyLayout,
-    scoreClock:engine.seq.scoreClock(()=>performanceReady() || unlock()),
+    scoreClock:mixer.scores.clock(group,owner,()=>performanceReady() || unlock(),
+      step=>songPad(step.chord,step.index)?.notes),
     bpm:()=>settings.tempo,language:()=>displayLanguage,
     labels:()=>Array.from({length:count},(_,i)=>bank.pads[i]?.name),
     onPage:show,
