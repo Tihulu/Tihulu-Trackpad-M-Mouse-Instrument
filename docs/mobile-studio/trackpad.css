@@ -17,7 +17,7 @@
 }
 .trackpad-surface:focus-visible { outline: 3px solid #b5edcc; outline-offset: 2px; }
 .trackpad-empty-range { margin: 0; padding: 28px 18px; color: #e4ede6; font-size: 13px; }
-.trackpad-range-field { min-width: 115px; }
+.trackpad-range-field { min-width: 0; }
 #trackpad-range-reset { align-self: end; min-height: 32px; }
 .trackpad-guides { position: absolute; inset: 0; pointer-events: none; }
 .trackpad-guide { position: absolute; top: 0; bottom: 0; pointer-events: none; }
@@ -43,6 +43,69 @@
   color: #e4ede6;
 }
 .trackpad-guide:first-child .trackpad-degree, .trackpad-guide:last-child .trackpad-degree { color: #c6f4d5; }
+.trackpad-guide.extra { box-shadow: inset 0 3px #ffda97; background: #ffc67319; }
+.trackpad-surface[data-mode=fretless] .trackpad-guide.extra {
+  border-left: 2px solid #ffda97;
+  box-shadow: none;
+}
+.trackpad-surface .trackpad-guide.extra .trackpad-degree { color: #ffdfa8; }
+.trackpad-degree.stagger { top: 32px; }
+.trackpad-surface[data-mode=fretless] .trackpad-degree.stagger { top: 48px; }
+#trackpad-extras {
+  margin: -7px 0 12px;
+  border: 1px solid #516056;
+  border-radius: 6px;
+  background: #29342f;
+}
+#trackpad-extras summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  min-height: 38px;
+  font-size: 13px;
+  font-weight: 650;
+  list-style: none;
+  touch-action: manipulation;
+}
+#trackpad-extras summary::-webkit-details-marker { display: none; }
+#trackpad-extras summary::before {
+  content: '+';
+  color: #b5edcc;
+  font: 500 19px/1 var(--mono);
+}
+#trackpad-extras[open] summary::before { content: '−'; }
+#trackpad-extras summary span { flex: none; }
+#trackpad-extra-names {
+  margin-left: auto;
+  font-size: 12px;
+  color: #ffda97;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.trackpad-extra-actions, #trackpad-extra-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.trackpad-extra-actions { align-items: start; padding: 0 9px; }
+#trackpad-extra-options { flex: 1 1 224px; }
+#trackpad-extras button {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 4px 7px;
+  border-radius: 5px;
+  border: 1px solid #607267;
+  background: #35423b;
+  font-size: 14px;
+  font-weight: 650;
+}
+#trackpad-extra-options button { flex: 1 0 40px; max-width: 78px; }
+#trackpad-extras button[aria-pressed=true] { background: #ffda97; color: #312516; border-color: #ffda97; }
+#trackpad-extras #trackpad-extras-clear { margin-left: auto; font-size: 12px; background: transparent; }
+#trackpad-extra-help { margin: 2px 0 0; flex: 1 1 100%; font-size: 12px; color: #c1cec2; }
+.trackpad-extra-actions { padding-bottom: 9px; }
+@media (max-width: 385px) {
+  #trackpad-extra-options { flex-basis: 100%; }
+  #trackpad-extra-help { flex-basis: 155px; }
+  #trackpad-extras-clear { order: 1; }
+}
 .trackpad-contact, .trackpad-key-cursor {
   position: absolute;
   pointer-events: none;

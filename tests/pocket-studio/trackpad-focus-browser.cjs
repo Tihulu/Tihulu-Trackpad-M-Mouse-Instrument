@@ -31,6 +31,8 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       // A browser can show its focus outline without any pitch selection.
       await page.focus('#trackpad-vibrato');
       await page.keyboard.press('Tab');
+      assert.ok(await page.locator('#trackpad-extras summary').evaluate(el => el.matches(':focus')));
+      await page.keyboard.press('Tab');
       assert.ok(await surface.evaluate(el => el.matches(':focus-visible')));
       await idle('Focus alone must not draw a marker on the first note');
       const pitch = await surface.getAttribute('aria-valuenow');

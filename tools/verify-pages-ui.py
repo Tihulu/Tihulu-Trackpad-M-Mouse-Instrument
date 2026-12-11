@@ -148,6 +148,7 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
                 env["CHROME_BIN"] = executable
             base = f"http://127.0.0.1:{server.server_port}/"
             checks = [("pocket-studio/play-selection-browser.cjs", "mobile-studio/"),
+                      ("pocket-studio/extra-notes-browser.cjs", "mobile-studio/"),
                       ("pocket-studio/media-playback-browser.cjs", "mobile-studio/")]
             if engine == "chromium":
                 checks.extend([("performance-studio/ensemble-browser.cjs", ""),

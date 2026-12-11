@@ -45,3 +45,39 @@ test('relative Y vibrato rejects jitter and opens only above each individual con
   assert.equal(vibratoDepth(.25, .32), 0);
   assert.equal(vibratoDepth(.68, .68), 0);
 });
+
+test('G major with a passing E flat keeps E natural and every original fret', () => {
+  const config = {scale:'major', root:7, octave:4, noteRange:{low:67, high:84}};
+  const layout = trackpadLayout({...config, extraNotes:[3, 3, 4, -1, 12, null, '9']});
+  assert.deepEqual(layout.pitches,[67,69,71,72,74,75,76,78,79,81,83,84]);
+  assert.deepEqual([...layout.extraPitches],[75]);
+  assert.deepEqual([...layout.availableNotes],[8,10,1,3,5]);
+  assert.deepEqual([4,5,6].map(i=>pitchAtX(layout,(i+.5)/12)),[74,75,76]);
+  assert.deepEqual(trackpadLayout(config).pitches,layout.pitches.filter(p=>p!==75));
+  assert.deepEqual(trackpadLayout({...config,extraNotes:{}}).pitches,trackpadLayout(config).pitches);
+});
+
+test('manual notes repeat only in range, including endpoints, with no fretless pitch snapping', () => {
+  const config = {scale:'major',root:7,noteRange:{low:63,high:87},extraNotes:[3,10]};
+  const layout = trackpadLayout(config);
+  assert.deepEqual([...layout.extraPitches],[63,70,75,82,87]);
+  assert.equal(pitchAtX(layout,0),63);
+  assert.equal(pitchAtX(layout,1),87);
+  const free = trackpadLayout({...config,mode:'fretless'});
+  assert.deepEqual(free.pitches,layout.pitches);
+  assert.equal(pitchAtX(free,.51),63+.51*24);
+  const single = trackpadLayout({...config,noteRange:{low:75,high:75}});
+  assert.equal(pitchAtX(single,.9),75);
+  assert.deepEqual(trackpadLayout({...config,noteRange:{low:67,high:69}}).pitches,[67,69]);
+});
+
+test('tempered additions never round, replace or repeat microtonal scale degrees', () => {
+  const extraNotes=Array.from({length:12},(_,i)=>i);
+  for (const scale of WORLD_SCALES) {
+    const config={scale,root:7,octave:4,noteRange:{low:0,high:127}};
+    const original=trackpadLayout(config);
+    const layout=trackpadLayout({...config,extraNotes});
+    assert.deepEqual(layout.pitches,[...new Set([...original.pitches,...Array.from({length:128},(_,i)=>i)])].sort((a,b)=>a-b),scale.id);
+    assert.ok(original.pitches.every(n=>!layout.extraPitches.has(n)),scale.id);
+  }
+});

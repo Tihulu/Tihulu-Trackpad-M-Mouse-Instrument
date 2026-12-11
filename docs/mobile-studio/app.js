@@ -22,7 +22,7 @@ import {makeMixer} from './mixer.js';
 import {translator} from './language.js';
 import {icon} from './icons.js';
 import {createTabletop,seatAxes,surfacePoint,tablePreferences} from './tabletop.js';
-import {createTrackpad, trackpadDefaultRange} from './trackpad.js';
+import {createTrackpad, trackpadDefaultRange, normalizeExtraNotes} from './trackpad.js';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -35,6 +35,15 @@ const targets = ['off','pitch','expression','filter','vibrato','sustain'];
 const axes = ['x','y','z'];
 const sequenceParts = ['arp','bass'];
 const trackpadOctaves = [0,1,2,3,4,5,6,7];
+function restoreTrackpadExtras(savedExtras) {
+  const extras={};
+  for(const [key,value] of Object.entries(savedExtras || {})) {
+    const [scaleId,root]=key.split('@'),scale=getScale(scaleId);
+    const notes=normalizeExtraNotes(value);
+    if(scale && /^(?:[0-9]|1[01])$/.test(root) && notes.length)extras[bankKey(scale,root)]=notes;
+  }
+  return extras;
+}
 function padProfile(raw={}) {
   const profile={
     root:choices(raw.root,[...Array(12).keys()],0),scale:getScale(raw.scale)?.id||getScale('major').id,
@@ -73,6 +82,7 @@ const settings = {
     root:choices(saved.trackpad?.root ?? saved.root,[...Array(12).keys()],0),
     scale:(getScale(saved.trackpad?.scale) ?? getScale(saved.scale) ?? getScale('major')).id,
     octave:choices(saved.trackpad?.octave,trackpadOctaves,4),
+    extrasByScale:restoreTrackpadExtras(saved.trackpad?.extrasByScale),
   },
   lang:saved.lang==='tr'?'tr':'en',tempo:clamp(Number(saved.tempo)||110,40,240), source:'touch',
   sensitivity:clamp(Number(saved.sensitivity)||1,.25,2),airMode:choices(saved.airMode,['thereminMode','beam'],'thereminMode'),
@@ -381,6 +391,52 @@ function defaultPanelNoteRange(part) {
   if(part==='air')return airNoteRange(null,settings.root);
   return {low:0,high:127};
 }
+const extraNotesBox=$('#trackpad-extras'),extraClear=$('#trackpad-extras-clear');
+const extraButtons=Array.from({length:12},(_,note)=>{
+  const button=document.createElement('button');
+  button.type='button';
+  button.dataset.extraNote=String(note);
+  button.onclick=()=>changeExtraNotes(note);
+  $('#trackpad-extra-options').append(button);
+  return button;
+});
+extraClear.onclick=()=>changeExtraNotes(null);
+function changeExtraNotes(note) {
+  const prefs=settings.trackpad,key=currentBank(prefs);
+  const selected=new Set(prefs.extrasByScale[key]);
+  if(note===null)selected.clear();
+  else if(selected.has(note))selected.delete(note);
+  else if(trackpad.availableNotes?.has(note))selected.add(note);
+  if(selected.size)prefs.extrasByScale[key]=normalizeExtraNotes([...selected]);
+  else delete prefs.extrasByScale[key];
+  save();
+  // Retire just the Trackpad contacts. Leave the song and its clock running.
+  applyTrackpadLayout();
+}
+function applyTrackpadLayout(languageOnly=false) {
+  const prefs=settings.trackpad,extraNotes=prefs.extrasByScale[currentBank(prefs)] ?? [];
+  if(languageOnly)trackpad.setLanguage(displayLanguage,settings.drums);
+  else trackpad.configure({...prefs,extraNotes,noteRange:engine.getNoteRange('trackpad'),gridSize:settings.gridSizes.drums,
+    drums:settings.drums,drumLayout:settings.drumLayout,scale:getScale(prefs.scale),lang:displayLanguage});
+  extraNotesBox.hidden=prefs.mode==='drums';
+  if(extraNotesBox.hidden)return;
+  const available=trackpad.availableNotes;
+  const name=note=>pitchName(note,displayLanguage);
+  const outside=extraNotes.filter(note=>!available.has(note));
+  const names=extraNotes.filter(note=>available.has(note)).map(name);
+  if(outside.length)names.push(t('trackpadExtraOutside')+' ('+outside.map(name).join(', ')+')');
+  $('#trackpad-extra-names').textContent=names.join(' · ');
+  extraButtons.forEach((button,note)=>{
+    const selected=extraNotes.includes(note);
+    button.hidden=!available.has(note) && !selected;
+    button.textContent=name(note);
+    button.setAttribute('aria-pressed',String(selected));
+  });
+  extraClear.disabled=!extraNotes.length;
+  extraClear.hidden=!available.size && !extraNotes.length;
+  $('#trackpad-extra-help').textContent=t(!available.size?'trackpadExtraFull':
+    prefs.mode==='fretless'?'trackpadExtraGuides':'trackpadExtraHelp');
+}
 function renderTrackpad(languageOnly=false) {
   const prefs=settings.trackpad;
   const drums=prefs.mode==='drums';
@@ -419,8 +475,7 @@ function renderTrackpad(languageOnly=false) {
   $('#trackpad-scale').value=prefs.scale;
   updateTrackpadGuide();
   if(mode==='trackpad')$('#deck-label').textContent=t(drums?'perc':'poly');
-  if(languageOnly)trackpad.setLanguage(displayLanguage,settings.drums);
-  else trackpad.configure({...prefs,noteRange:explicitRange,gridSize:settings.gridSizes.drums,drums:settings.drums,drumLayout:settings.drumLayout,scale:getScale(prefs.scale),lang:displayLanguage});
+  applyTrackpadLayout(languageOnly);
   mixer?.renderTrackpadOutput();
 }
 function updateTrackpadGuide() {

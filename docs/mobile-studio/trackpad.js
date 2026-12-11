@@ -19,7 +19,12 @@ export function trackpadDefaultRange({root = 0, octave = 4} = {}) {
   return {low, high:Math.min(low + 12, 127)};
 }
 
-export function trackpadLayout({scale, root = 0, octave = 4, mode = 'fretted', noteRange = null}) {
+export function normalizeExtraNotes(value) {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter(n => Number.isInteger(n) && n >= 0 && n < 12))].sort((a,b) => a-b);
+}
+
+export function trackpadLayout({scale, root = 0, octave = 4, mode = 'fretted', noteRange = null, extraNotes = []}) {
   const preset = (typeof scale === 'string' ? getScale(scale) : scale) || getScale('major');
   const automatic = trackpadDefaultRange({root, octave});
   const selected = normalizeNoteRange(noteRange);
@@ -35,7 +40,21 @@ export function trackpadLayout({scale, root = 0, octave = 4, mode = 'fretted', n
     const pitch = degreePitch(preset, degree, automatic.low);
     if (pitch !== null && pitch >= tonic && pitch <= top) pitches.push(pitch);
   }
-  return {tonic, top, pitches, mode};
+  // Extras are absolute chromatic notes, e.g. E♭ = 3. Compare exact pitches
+  // so a tempered note can coexist with a microtonal degree of the same name.
+  const original = new Set(pitches);
+  const selectedNotes = normalizeExtraNotes(extraNotes);
+  const availableNotes = new Set(), extraPitches = new Set();
+  for (let note = tonic; note <= top; note++) {
+    if (original.has(note)) continue;
+    availableNotes.add(note % 12);
+    if (selectedNotes.includes(note % 12)) extraPitches.add(note);
+  }
+  if (extraPitches.size) {
+    pitches.push(...extraPitches);
+    pitches.sort((a,b) => a-b);
+  }
+  return {tonic, top, pitches, mode, availableNotes, extraPitches};
 }
 
 export function pitchAtX(layout, position) {
@@ -108,27 +127,36 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
     const last = positions.length - 1;
     // Keep labels separated when narrow screens display dense scales such as 53-EDO.
     const labels = layout.pitches.map((pitch, i) => pitchName(pitch, lang, i === 0 || i === last));
-    const halfWidths = labels.map(name => name.length * 4.2 + 2);
+    const halfWidths = labels.map(name => name.length * 4.2 + 1);
     const labelX = positions.map((x, i) => {
       const inset = Math.min(halfWidths[i] + 6, width / 2);
       return clamp(x * width, inset, width - inset);
     });
     const lastLabelLeft = labelX[last] - halfWidths[last];
-    let previousRight = -Infinity;
+    let previousRight = -Infinity, secondRowRight = -Infinity;
     const marks = positions.map((x, i) => {
       const mark = doc.createElement('div');
       mark.className = 'trackpad-guide';
+      const extra = layout.extraPitches.has(layout.pitches[i]);
+      if (extra) mark.classList.add('extra');
       mark.style.left = x * 100 + '%';
       if (layout.mode === 'fretted') mark.style.width = 100 / positions.length + '%';
       const left = labelX[i] - halfWidths[i], right = labelX[i] + halfWidths[i];
-      const show = i === 0 || i === last || (left >= previousRight + 4 && right <= lastLabelLeft - 4);
+      // A second row keeps names like Re, Mi♭, Mi readable on narrow phones.
+      // Reserve it for the passing notes when the scale is very dense.
+      const fits = i === 0 || i === last || (left >= previousRight + 3 && right <= lastLabelLeft - 3);
+      const stagger = !fits && (extra || (layout.mode === 'fretted' && width >= positions.length * 18))
+        && left >= secondRowRight + 3;
+      const show = fits || stagger;
       if (show) {
         const name = doc.createElement('span');
         name.className = 'trackpad-degree';
+        if (stagger) name.classList.add('stagger');
         name.textContent = labels[i];
         name.style.setProperty('--label-offset', labelX[i] - x * width + 'px');
         mark.append(name);
-        previousRight = right;
+        if (stagger) secondRowRight = right;
+        else previousRight = right;
       }
       return mark;
     });
@@ -387,5 +415,6 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
     syncKeyboardPitch();
     readout();
   }
-  return {configure, release, refresh, setVibrato, setLanguage};
+  return {configure, release, refresh, setVibrato, setLanguage,
+    get availableNotes() { return layout?.availableNotes; }};
 }
