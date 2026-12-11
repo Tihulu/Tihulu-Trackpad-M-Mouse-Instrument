@@ -1,0 +1,38 @@
+name: TIHULU Mac CoreMIDI QA (synthetic only)
+
+on:
+  pull_request:
+    paths:
+      - 'studio/scripts/verify-mac-midi-io.swift'
+      - 'studio/docs/HARDWARE_DAW_VERIFICATION.md'
+      - '.github/workflows/mac-midi-qa.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac-midi-loopback:
+    name: 53-EDO multi-channel CoreMIDI transport (simulation)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record exact CI source revision
+        run: git rev-parse HEAD | tee studio/ci-midi-qa-revision.txt
+      - name: Compile opt-in standalone diagnostic
+        run: swiftc -framework CoreMIDI studio/scripts/verify-mac-midi-io.swift -o "$RUNNER_TEMP/tihulu-midi-qa"
+      - name: Run CoreMIDI 53-EDO loopback with isolated virtual destination
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/tihulu-midi-qa" --self-test | tee studio/ci-midi-qa-report.txt
+          grep -F 'PASS: macOS CoreMIDI' studio/ci-midi-qa-report.txt
+          grep -F 'NOT TESTED: physical Trackpad/Magic Mouse' studio/ci-midi-qa-report.txt
+      - name: Upload synthetic-only evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TIHULU-Mac-CoreMIDI-synthetic-only
+          path: |
+            studio/ci-midi-qa-report.txt
+            studio/ci-midi-qa-revision.txt
+          if-no-files-found: warn
