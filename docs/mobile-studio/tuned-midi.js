@@ -51,13 +51,16 @@ export class TunedMidi {
     this.midi.releaseOwner(key);
     return false;
   }
-  retune(key, pitch, velocity, vibrato = 0) {
+  retune(key, pitch, velocity, vibrato = 0, mode = 'fretless') {
     const voice = this.voices.get(key);
     if (!voice || voice.released) return;
-    const reanchor = Math.abs(pitch - voice.note) > 2;
+    // Frets use the same key and cent offset as a fresh touch from either
+    // direction. Fretless slides keep one sounding key through the bend range.
+    const nearest = Math.round(pitch);
+    const reanchor = mode === 'fretted' ? nearest !== voice.note : Math.abs(pitch - voice.note) > 2;
     if (reanchor) {
       this.midi.noteOff(voice.output, voice.channel, voice.note, key);
-      voice.note = Math.round(pitch);
+      voice.note = nearest;
     }
     voice.bend = (pitch - voice.note) / 2;
     voice.vibrato = vibrato;

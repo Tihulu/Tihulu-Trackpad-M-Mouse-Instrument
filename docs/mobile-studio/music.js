@@ -557,7 +557,7 @@ export class MusicEngine {
     else this.midi.releaseOwner(owner);
   }
 
-  trackpadMove(owner, pitch, depth = 0) {
+  trackpadMove(owner, pitch, depth = 0, mode = 'fretless') {
     const voice = this.trackpadVoices.get(owner);
     if (!voice || !isPitch(pitch)) return;
     if (!noteInRange(pitch, this.noteRanges.trackpad)) { this.trackpadOff(owner); return; }
@@ -569,7 +569,7 @@ export class MusicEngine {
       if (depth !== voice.depth) this.audio.setNoteVibrato(depth, BUS.trackpad, voice.key);
     }
     if (voice.wire) {
-      if (voice.tuned) this.tuned.retune(voice.key, pitch, voice.velocity, depth);
+      if (voice.tuned) this.tuned.retune(voice.key, pitch, voice.velocity, depth, mode);
       else {
         if (depth !== voice.depth) this._trackpadModulation(voice, depth);
         if (!Number.isInteger(pitch) && !voice.rounded) { this.notice('roundedWire'); voice.rounded = true; }

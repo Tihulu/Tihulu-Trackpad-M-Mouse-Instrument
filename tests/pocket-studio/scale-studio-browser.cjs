@@ -135,6 +135,30 @@ async function check(url) {
     const [,lsb,msb]=messages.slice(0,attack).findLast(([s])=>s===(224|channel));
     near((msb*128+lsb-8192)*200/8192,-20.5,.02);
     assert.ok(messages.some(([s,n])=>s===(128|channel) && n===75));
+
+    // Keep the same contact across a 53-division Nihâvend run and its return.
+    // Each fret must use the same MIDI key and cents in both directions.
+    await page.selectOption('#trackpad-scale','tr.nihavend-song53');
+    await checkPitch(0,67);
+    await page.evaluate(()=>window.messages.length=0);
+    await page.keyboard.down('Space');
+    for(const direction of ['Right','Right','Right','Right','Right','Left','Right','Right','Left'])
+      await page.keyboard.press('Arrow'+direction);
+    await page.keyboard.up('Space');
+    const slide=await page.evaluate(()=>window.messages);
+    const played=[],released=[];
+    let bend=0;
+    for(const [status,a,b] of slide){
+      if(status===(224|channel))bend=(b*128+a-8192)/4096;
+      if(status===(144|channel) && b)played.push({key:a,pitch:a+bend});
+      if(status===(128|channel))released.push(a);
+    }
+    const keys=[67,69,70,72,73,74,73,74,75,74];
+    assert.deepEqual(played.map(event=>event.key),keys);
+    assert.deepEqual(released,keys);
+    const steps=[0,9,13,22,26,31,26,31,35,31];
+    played.forEach(({pitch},i)=>near(pitch,67+steps[i]*12/53,.00025));
+    assert.equal(bend,0);
     assert.deepEqual(errors,[]);
     console.log('PASS Pocket mobile World search, Uşşak comma edits, separate pad tuning and extra E♭.',engine);
   } finally {

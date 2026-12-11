@@ -457,7 +457,7 @@ const trackpad = createTrackpad($('#trackpad-surface'),{
     if(!contact)return;
     contact.pitch=pitch;
     contact.depth=depth;
-    engine.trackpadMove(owner,pitch,depth);
+    engine.trackpadMove(owner,pitch,depth,settings.trackpad.mode);
   },
   onDrum(index,velocity) {
     const pad=settings.drums[index], revision=drumRevision[0];

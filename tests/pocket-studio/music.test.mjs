@@ -685,6 +685,38 @@ test('Trackpad tuning reserves separate channels and sends a bend before each ne
   assert.deepEqual(wire.slice(2), [[0x85,64,0],[0xe5,0,64]]);
 });
 
+test('fretted MIDI changes key before the next attack, retaining cents, CC1 and the other finger', async t => {
+  const {engine,wire}=setup(t);
+  await engine.start();
+  engine.setRoute('trackpad',{mode:'midi',output:'peer-midi',tuned:true,members:'5-6'});
+  engine.trackpadOn('slide',72,96,.5);
+  engine.trackpadOn('hold',67.25,91);
+  wire.length=0;
+  const move=(pitch,depth=.5)=>engine.trackpadMove('slide',pitch,depth,'fretted');
+  move(72.88679245283019);
+  move(74.01886792452831);
+  move(72.88679245283019);
+  assert.deepEqual(wire,[
+    [0x84,72,0],[0xe4,48,60],[0x94,73,96],
+    [0x84,73,0],[0xe4,77,64],[0x94,74,96],
+    [0x84,74,0],[0xe4,48,60],[0x94,73,96],
+  ]);
+  // Two nearby degrees can share a MIDI key. Only update tuning and Y.
+  wire.length=0;
+  move(73.25);
+  move(73.25,.75);
+  assert.deepEqual(wire,[[0xe4,0,72],[0xb4,1,95]]);
+  engine.control('trackpad','sustain',1,'pedal');
+  wire.length=0;
+  engine.trackpadOff('slide');
+  assert.deepEqual(wire,[]);
+  engine.releaseControl('trackpad','pedal');
+  assert.deepEqual(wire.filter(([s])=>(s&15)===4),[[0x84,73,0],[0xe4,0,64],[0xb4,1,0]]);
+  assert.equal(engine.tuned.voices.size,1);
+  engine.trackpadOff('hold');
+  assert.deepEqual(wire.slice(-2),[[0x85,67,0],[0xe5,0,64]]);
+});
+
 test('Trackpad route changes and replacement receivers cannot revive stale touches', async t => {
   const fresh = [];
   const {engine, wire, local} = setup(t);
