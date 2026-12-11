@@ -92,9 +92,10 @@ private:
     };
     struct Voice {
         bool active = false, down = false, releasing = false, filterActive = true;
+        bool incoming = false;
         int lane = 0, key = 0, sound = 0;
         std::uint64_t order = 0;
-        double pitch = 0, strength = 0, gain = 0, normalisation = 1;
+        double pitch = 0, hostBend = 0, strength = 0, gain = 0, normalisation = 1;
         double envelope = 0, natural = 1, naturalStep = 1, sustain = 1;
         double attackStep = 1, decayStep = 1, releaseStep = 1;
         int attackLeft = 0, decayLeft = 0, releaseLeft = 0;
@@ -123,7 +124,7 @@ private:
     void updatePanelCoefficients();
     void updateFilter(Voice& voice);
     void releaseTails(int lane);
-    void retune(int lane);
+    void retune(int lane, bool bendOnly = false);
     void tune(Voice& voice);
     void setStep(Voice& voice, double hz);
 };
