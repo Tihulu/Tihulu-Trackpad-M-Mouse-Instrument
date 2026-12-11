@@ -1432,11 +1432,19 @@ async function start(){
       const harmony=plan.pitches.filter(n=>!hasChordRole || chordSlots.includes(n.slot)).map(n=>n.pitch);
       const dry=cameraAccompaniment.harmony("camera",harmony,plan.pitches,run.output);
       const pitches=plan.pitches.filter(n=>dry.length || (hasChordRole && !chordSlots.includes(n.slot))).map(n=>n.pitch);
+      // Keep each pinched melody tied to its tracked hand, even if two
+      // melodies cross. Chords and accompaniment never provide slide IDs.
+      const melodies=new Map();
+      if (scales[ui.scale.value].steps.some(p=>!Number.isInteger(p))) {
+        for (const hand of plan.hands) if (hand.role==="note" && hand.pitches.length && pitches.includes(hand.pitches[0]))
+          melodies.set(hand.trackID,hand.pitches[0]);
+      }
+      const options={melodies,rearticulatePitches:plan.rearticulatePitches};
       let waiting;
       if(run.expressive){
         const controls=run.expressive.update(plan.hands);
-        waiting=run.output.updateControls(pitches,controls,{rearticulatePitches:plan.rearticulatePitches});
-      }else waiting=run.output.update(pitches,null,{rearticulatePitches:plan.rearticulatePitches});
+        waiting=run.output.updateControls(pitches,controls,options);
+      }else waiting=run.output.update(pitches,null,options);
       run.waitingNotes=waiting;
       // One press per debounced shape. A brief tracking gap or a new bank
       // underneath a held hand must not advance the queue a second time.
