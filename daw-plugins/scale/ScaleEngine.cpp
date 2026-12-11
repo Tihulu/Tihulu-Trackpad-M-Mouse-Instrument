@@ -75,6 +75,7 @@ void Engine::noteOn(int lane, int key, int velocity, Tuning tuning) {
     it->key = key;
     it->lane = lane;
     it->pitch = *pitch;
+    it->incoming = tuning.incoming;
     it->order = ++serial;
     it->sound = sound; // Held voices retain their recipe across host program changes.
     it->sample = sample;
@@ -100,7 +101,7 @@ void Engine::noteOff(int lane, int key) {
 void Engine::wheel(int lane, int value) {
     if (!validLane(lane)) return;
     channels[lane].wheel = std::clamp(value, 0, 16383);
-    retune(lane);
+    retune(lane, true);
 }
 
 void Engine::controller(int lane, int cc, int value) {
@@ -122,7 +123,7 @@ void Engine::controller(int lane, int cc, int value) {
         if (channel.rpnMSB == 0 && channel.rpnLSB == 0) {
             if (cc == 6) channel.bendSemitones = std::min(value, 96);
             else channel.bendCents = std::min(value, 99);
-            retune(lane);
+            retune(lane, true);
         }
         break;
     case 120: silenceLane(lane); break;
@@ -289,14 +290,24 @@ void Engine::releaseTails(int lane) {
     for (auto& voice : voices) if (voice.active && !voice.down && voice.lane == lane) beginRelease(voice);
 }
 
-void Engine::retune(int lane) {
-    for (auto& voice : voices) if (voice.active && voice.lane == lane) tune(voice);
+void Engine::retune(int lane, bool bendOnly) {
+    for (auto& voice : voices) if (voice.active && voice.lane == lane) {
+        // Pitch events for the next member must not reset a tail's vibrato or filter clock.
+        if (bendOnly && voice.incoming && !voice.down) continue;
+        tune(voice);
+    }
 }
 
 void Engine::tune(Voice& voice) {
-    const auto& channel = channels[voice.lane];
-    const double bend = (channel.wheel - 8192) / (channel.wheel >= 8192 ? 8191.0 : 8192.0);
-    const double note = voice.pitch + bend * (channel.bendSemitones + channel.bendCents / 100.0) + 2.0 * panel.bend();
+    // Incoming MIDI can reuse a member channel immediately after Note Off.
+    // Keep the old release or pedal tail at its final tuned pitch. The
+    // panel bend remains global and catalogue voices still follow the wheel.
+    if (voice.down || !voice.incoming) {
+        const auto& channel = channels[voice.lane];
+        const double bend = (channel.wheel - 8192) / (channel.wheel >= 8192 ? 8191.0 : 8192.0);
+        voice.hostBend = bend * (channel.bendSemitones + channel.bendCents / 100.0);
+    }
+    const double note = voice.pitch + voice.hostBend + 2.0 * panel.bend();
     voice.baseHz = 440.0 * std::exp2((note - 69.0) / 12.0);
     voice.controlCountdown = 0;
     const double center = std::min(sampleRate * 0.4, std::max(1000.0, voice.baseHz * 4));
