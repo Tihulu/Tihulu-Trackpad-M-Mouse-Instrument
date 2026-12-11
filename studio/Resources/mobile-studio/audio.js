@@ -4,6 +4,29 @@ import {padModel} from './pad-sounds.js';
 import {panelControls} from './panel-controls.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, Number(value) || 0));
+// AudioParam.value can lag a render quantum or still contain an earlier
+// target. Reconstruct the held frequency on the audio clock when a finger
+// changes direction, including on engines without cancelAndHoldAtTime.
+const pitchSmoothing = .018;
+function heldHz(voice, now) {
+  const {glide, hz} = voice;
+  if (!glide) return hz;
+  const {from, start, end} = glide;
+  if (now <= start) return from;
+  if (!end) return hz + (from - hz) * Math.exp((start - now) / pitchSmoothing);
+  if (now >= end) return hz;
+  return from * (hz / from) ** ((now - start) / (end - start));
+}
+
+function pitchRamp(param, now, from, target, end, interrupted) {
+  if (end || interrupted) {
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(from, now);
+  }
+  // An exponential frequency ramp moves linearly in cents.
+  if (end) param.exponentialRampToValueAtTime(target, end);
+  else param.setTargetAtTime(target, now, pitchSmoothing);
+}
 // Additive layers start silent. The named families can be played on any
 // pitched part; reaching their resting positions restores its original timbre.
 const familyRest = Object.fromEntries(panelControls.filter(c=>c.pitchedOnly).map(c=>[c.action,c.initial/127]));
@@ -313,8 +336,11 @@ export class SoundEngine extends DrumEngine {
 
   _noteOsc(voice, type, multiple, amplitude, destination, cents = 0) {
     const player = this._players[voice.player];
-    const osc = this._osc(voice, type, voice.hz * multiple, destination, null, amplitude);
     const now = this.context.currentTime, base = player.controls.pitch * 200 + cents;
+    // A harmonic added mid-slide joins the same trajectory as the fundamental.
+    const osc = this._osc(voice, type, heldHz(voice, now) * multiple, destination, null, amplitude);
+    if (voice.glide?.end > now) osc.frequency.exponentialRampToValueAtTime(voice.hz * multiple, voice.glide.end);
+    else if (voice.glide && !voice.glide.end) osc.frequency.setTargetAtTime(voice.hz * multiple, now, pitchSmoothing);
     const scoop = -160 * player.controls.lipAttack * Math.exp(-(now-voice.started)/.025);
     osc.detune.setValueAtTime(base+scoop,now);
     if (scoop) osc.detune.setTargetAtTime(base,now,.025);
@@ -632,13 +658,22 @@ export class SoundEngine extends DrumEngine {
   }
 
   /** Retune just this held contact, preserving its attack and other voices. */
-  glideNote(pitch, index, key) {
-    const voice = this._players[index]?.keys.get(key);
-    if (!this.ready || !voice) return;
+  glideNote(pitch, index, key, durationMs = 0) {
+    const voice = this._players[index]?.keys.get(String(key));
+    if (!this.ready || !voice || !Number.isFinite(pitch)) return;
+    const now = this.context.currentTime, from = heldHz(voice, now);
+    const end = Number.isFinite(durationMs) && durationMs > 0 ? now + durationMs / 1000 : 0;
+    const interrupted = voice.glide?.end > now;
     const hz = 440 * 2 ** ((pitch - 69) / 12);
+    voice.glide = {from, start:now, end};
     voice.hz = hz;
-    for (const {osc,multiple} of voice.pitched) this._smooth(osc.frequency,hz * multiple);
-    if (voice.filterMotion) this._smooth(voice.filterMotion.filter.frequency,Math.min(this.context.sampleRate * .45,Math.max(180,hz * 2.8)));
+    for (const {osc,multiple} of voice.pitched) {
+      pitchRamp(osc.frequency, now, from * multiple, hz * multiple, end, interrupted);
+    }
+    if (voice.filterMotion) {
+      const cutoff = f => Math.min(this.context.sampleRate * .45, Math.max(180, f * 2.8));
+      pitchRamp(voice.filterMotion.filter.frequency, now, cutoff(from), cutoff(hz), end, interrupted);
+    }
   }
 
   setNoteVibrato(depth, index, key) {
@@ -670,6 +705,20 @@ export class SoundEngine extends DrumEngine {
     const player = this._players[index];
     const voice = player?.keys.get(String(key));
     if (!voice) return;
+    // Freeze the timed glide at lift, including a voice held by the pedal.
+    // Its oscillator and filter would otherwise finish the scheduled slide.
+    if (voice.glide?.end > this.context.currentTime) {
+      const now = this.context.currentTime;
+      voice.hz = heldHz(voice, now);
+      voice.glide = null;
+      const hold = (param, value) => {
+        param.cancelScheduledValues(now);
+        param.setValueAtTime(value, now);
+      };
+      for (const {osc,multiple} of voice.pitched) hold(osc.frequency,voice.hz*multiple);
+      if (voice.filterMotion) hold(voice.filterMotion.filter.frequency,
+        Math.min(this.context.sampleRate*.45,Math.max(180,voice.hz*2.8)));
+    }
     player.keys.delete(String(key));
     if (player.controls.sustain) player.sustained.add(voice);
     else this._release(voice, voice.releaseTime);

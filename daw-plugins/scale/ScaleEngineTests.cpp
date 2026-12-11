@@ -60,6 +60,66 @@ int main() {
 
     Engine engine;
     engine.prepare(48000);
+    // G Nihavend in 53-EDO. Slide A to Bb, then reuse the channel at C
+    // because the new pitch exceeds the original key's +/-2 semitone range.
+    const auto wheelFor = [](double semitones) {
+        return static_cast<int>(std::lround(8192 + semitones * 0.5 * (semitones < 0 ? 8192 : 8191)));
+    };
+    const double aPitch = 67 + 9 * 12.0 / 53, bbPitch = 67 + 13 * 12.0 / 53, cPitch = 67 + 22 * 12.0 / 53;
+    for (bool pedal : {false, true}) {
+        engine.reset();
+        if (pedal) engine.controller(4, 64, 127);
+        engine.wheel(4, wheelFor(aPitch - 69));
+        engine.noteOn(4, 69, 96, incoming);
+        render(engine, 2400);
+        engine.wheel(4, wheelFor(bbPitch - 69));
+        render(engine, 2400);
+        engine.noteOff(4, 69);
+        auto tail = engine;
+        auto vibrato = tail;
+        vibrato.controller(4, 1, 44);
+        render(vibrato, 287);
+        auto uninterrupted = vibrato;
+        vibrato.controller(4, 101, 0); vibrato.controller(4, 100, 0); vibrato.controller(4, 6, 12);
+        vibrato.wheel(4, 8192);
+        check(render(vibrato, 1024) == render(uninterrupted, 1024), "incoming bend reset a tail's vibrato clock");
+        engine.wheel(4, wheelFor(cPitch - 72));
+        auto probe = engine;
+        check(std::abs(frequency(probe) - 440 * std::exp2((bbPitch - 69) / 12)) < 0.01,
+              "incoming channel reuse bent the old Bb tail back toward A");
+        Engine next;
+        next.prepare(48000);
+        next.wheel(4, wheelFor(cPitch - 72));
+        for (auto* voice : {&engine, &next}) voice->noteOn(4, 72, 96, incoming);
+        const auto mix = render(engine, 4096), oldPart = render(tail, 4096), newPart = render(next, 4096);
+        for (size_t i = 0; i < mix.size(); ++i)
+            check(std::abs(mix[i] - oldPart[i] - newPart[i]) < 1e-6, "independent incoming bends lost at handoff");
+        if (pedal) {
+            engine.noteOff(4, 72);
+            engine.controller(4, 101, 0); engine.controller(4, 100, 0); engine.controller(4, 6, 12);
+            engine.wheel(4, 8192);
+            PanelSettings shifted;
+            shifted.pitch = -4096;
+            engine.setPanel(shifted);
+            tail.setPanel(shifted);
+            next.controller(4, 64, 127); next.noteOff(4, 72); next.setPanel(shifted);
+            const auto heldMix = render(engine, 4096), heldBb = render(tail, 4096), heldC = render(next, 4096);
+            for (size_t i = 0; i < heldMix.size(); ++i)
+                check(std::abs(heldMix[i] - heldBb[i] - heldC[i]) < 1e-6, "pedal tails lost their separate host tunings");
+            engine.controller(4, 64, 0);
+            render(engine, 48000);
+            check(engine.activeVoices() == 0, "incoming channel reuse left a sustained voice");
+            engine.setPanel(PanelSettings{});
+        }
+    }
+    engine.reset();
+    engine.noteOn(4, 69, 96, major);
+    render(engine, 2400);
+    engine.noteOff(4, 69);
+    engine.wheel(4, 16383);
+    check(std::abs(frequency(engine) - 440 * std::exp2(2.0 / 12)) < 0.01,
+          "catalogue mode lost channel-wide bend after Note Off");
+    engine.reset();
     // Both contextual thirds and both sevenths occur in the linked Ayriliq
     // score. They must be distinct sounding pitches, not generic Buselik or 12-TET.
     const Tuning ayriliq {presetIndex("az.ayriliq-symbtr53"), 9, true, false};

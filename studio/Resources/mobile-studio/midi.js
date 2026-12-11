@@ -216,6 +216,12 @@ export class MidiManager {
     control.owners.set(String(owner), { value, neutral: control.neutral, sequence: ++this._sequence });
     return this._applyControl(control);
   }
+  repeatPitch(outputId, channel, owner) {
+    // Mark a held pitch for recorders which interpolate sparse bend events.
+    // Keep the effective value, including any wheel offset, and its owner.
+    const control = this._controls.get(destinationKey(outputId, channel, 'pitch'));
+    if (control?.owners.has(String(owner))) this._applyControl(control, true);
+  }
   releaseOwner(owner, resetControls = true) {
     owner = String(owner);
     for (const key of [...(this._ownerNotes.get(owner) || [])]) this._releaseNoteOwner(owner, key);

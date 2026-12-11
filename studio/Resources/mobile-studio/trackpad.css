@@ -19,6 +19,8 @@
 .trackpad-empty-range { margin: 0; padding: 28px 18px; color: #e4ede6; font-size: 13px; }
 .trackpad-range-field { min-width: 115px; }
 #trackpad-range-reset { align-self: end; min-height: 32px; }
+#trackpad-glide-tip { color:#c1cec2; font-size:12px; margin:6px 0 0; line-height:1.4; }
+#trackpad-glide { min-width:0; }
 .trackpad-guides { position: absolute; inset: 0; pointer-events: none; }
 .trackpad-guide { position: absolute; top: 0; bottom: 0; pointer-events: none; }
 .trackpad-surface[data-mode=fretted] .trackpad-guide {

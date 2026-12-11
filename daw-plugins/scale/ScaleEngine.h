@@ -79,11 +79,11 @@ public:
         if (velocity == 0) { noteOff(lane, key); return; }
         auto pitch = pitchForKey(tuning, key);
         if (!pitch) return;
-        noteOnPitch(lane, key, velocity, *pitch);
+        noteOnPitch(lane, key, velocity, *pitch, tuning.incoming);
     }
     // Pad keys identify voices within their own lane. The stored pitch already
     // contains each song note's cents and must bypass keyboard scale remapping.
-    void noteOnPitch(int lane, int key, int velocity, double pitch) {
+    void noteOnPitch(int lane, int key, int velocity, double pitch, bool incoming = false) {
         if (!validLane(lane) || key < 0 || key > 127 || velocity < 0 || velocity > 127) return;
         if (velocity == 0) { noteOff(lane, key); return; }
         if (!std::isfinite(pitch) || pitch < 0 || pitch > 127 || !panel.contains(pitch)) return;
@@ -100,6 +100,7 @@ public:
         it->key = key;
         it->lane = lane;
         it->pitch = pitch;
+        it->incoming = incoming;
         it->order = ++serial;
         it->level = velocity / 127.0;
         tune(*it);
@@ -118,7 +119,7 @@ public:
     void wheel(int lane, int value) {
         if (!validLane(lane)) return;
         channels[lane].wheel = value;
-        retune(lane);
+        retune(lane, true);
     }
     void controller(int lane, int cc, int value) {
         if (!validLane(lane)) return;
@@ -141,7 +142,7 @@ public:
             if (channel.rpnMSB == 0 && channel.rpnLSB == 0) {
                 if (cc == 6) channel.bendSemitones = std::min(value, 96);
                 else channel.bendCents = std::min(value, 99);
-                retune(lane);
+                retune(lane, true);
             }
             break;
         case 120: silenceLane(lane); break;
@@ -224,9 +225,10 @@ private:
     };
     struct Voice {
         bool active = false, down = false, releasing = false, hasOvertone = false;
+        bool incoming = false;
         int lane = 0, key = 0;
         std::uint64_t order = 0;
-        double pitch = 0, level = 0, attack = 0, envelope = 1;
+        double pitch = 0, hostBend = 0, level = 0, attack = 0, envelope = 1;
         double baseHz = 0, vibratoPhase = 0;
         int vibratoCountdown = 0;
         double sinPhase = 0, cosPhase = 1, sinStep = 0, cosStep = 1;
@@ -258,13 +260,23 @@ private:
         if (channels[lane].sustain || panelSustain) return;
         for (auto& v : voices) if (!v.down && v.lane == lane) v.releasing = true;
     }
-    void retune(int lane) {
-        for (auto& v : voices) if (v.active && v.lane == lane) tune(v);
+    void retune(int lane, bool bendOnly = false) {
+        for (auto& v : voices) if (v.active && v.lane == lane) {
+            // Pitch events for the next member must not reset a tail's vibrato clock.
+            if (bendOnly && v.incoming && !v.down) continue;
+            tune(v);
+        }
     }
     void tune(Voice& v) {
-        const auto& ch = channels[v.lane];
-        const double bend = (ch.wheel - 8192) / (ch.wheel >= 8192 ? 8191.0 : 8192.0);
-        const double note = v.pitch + bend * (ch.bendSemitones + ch.bendCents / 100.0) + 2.0 * panel.bend();
+        // Incoming MIDI can reuse a member channel immediately after Note Off.
+        // Keep the old release or pedal tail at its final tuned pitch. The
+        // panel bend remains global and catalogue voices still follow the wheel.
+        if (v.down || !v.incoming) {
+            const auto& ch = channels[v.lane];
+            const double bend = (ch.wheel - 8192) / (ch.wheel >= 8192 ? 8191.0 : 8192.0);
+            v.hostBend = bend * (ch.bendSemitones + ch.bendCents / 100.0);
+        }
+        const double note = v.pitch + v.hostBend + 2.0 * panel.bend();
         v.baseHz = 440.0 * std::exp2((note - 69.0) / 12.0);
         v.vibratoCountdown = 0;
         setStep(v, v.baseHz);

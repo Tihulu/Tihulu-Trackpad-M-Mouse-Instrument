@@ -64,10 +64,16 @@
 <label><span data-t="output">Output</span><select id="trackpad-output-mode">
 <option value="internal" data-t="internal">Built-in</option><option value="midi">MIDI</option><option value="both" data-t="builtInAndMidi">Built-in + MIDI</option>
 </select></label>
+<label id="trackpad-glide-row"><span data-t="trackpadGlide">Glide</span>
+<select id="trackpad-glide" aria-describedby="trackpad-glide-tip">
+<option value="auto">Auto</option><option value="0" data-t="off">Off</option>
+<option value="20">20 ms</option><option value="36">36 ms</option><option value="60">60 ms</option><option value="100">100 ms</option><option value="160">160 ms</option>
+</select></label>
 <label id="trackpad-port-row" hidden><span data-t="port">MIDI port</span><select id="trackpad-output-port"></select></label>
 <button id="trackpad-connect" type="button" data-t="connectMidi" hidden>Connect MIDI</button>
 </div>
 <p id="trackpad-route-status" role="status" hidden></p>
+<p id="trackpad-glide-tip" hidden></p>
 </div>
 <div id="sensor-pane" hidden><h3 class="table-setting-label" data-t="airTitle">Air instrument</h3>
 <div class="sensor-select"><label id="air-mode-row" hidden><span data-t="airMode">Playing mode</span><select id="air-mode"></select></label><label><span data-t="source">Control source</span><select id="source"></select></label>
