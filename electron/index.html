@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'">
+<title>TIHULU Unified Desktop</title><link rel="stylesheet" href="./style.css"></head>
+<body><main><header><p class="eyebrow">TIHULU</p><h1 data-i18n="heading">Unified Desktop</h1>
+<p data-i18n="intro">Launch multiple studios together. All musical engines remain in their original TIHULU pages.</p>
+<div class="languages"><button type="button" data-lang="en">English</button><button type="button" data-lang="tr">Türkçe</button><button type="button" data-lang="de">Deutsch</button></div></header>
+<section><h2 data-i18n="studios">Studios</h2><div class="grid" id="studios"></div>
+<button id="open-all" class="primary" data-i18n="openAll">Open performance workspace</button></section>
+<section><h2 data-i18n="hardware">Device compatibility</h2><p data-i18n="hardwareNote">Native Mac inputs are only enabled through the Swift companion/bridge. This Electron shell does not impersonate hardware support.</p>
+<div id="capabilities" class="caps" aria-live="polite"></div><button id="companion" data-i18n="companion">Open installed Mac companion</button><p id="status" role="status"></p></section>
+</main><script src="./renderer.cjs"></script></body></html>
