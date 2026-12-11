@@ -44,22 +44,43 @@ export function resolveKey(map, key, locked, edits = {}) {
     pitch:enabled ? mappedPitch : null, edited:Boolean(repeated || local)};
 }
 
+// The panel limits sounding pitches. Dense, finite and edited tunings can
+// put them on distant physical keys, even in a non-monotonic order.
+export function physicalKeyRange(map, locked, edits, range) {
+  if (!range) return null;
+  let low, high;
+  for (let key=0;key<=127;key++) {
+    const note=resolveKey(map,key,locked,edits);
+    if (!noteInRange(note.pitch,range)) continue;
+    low ??= key;
+    high=key;
+  }
+  // Keep a muted keyboard available for editing if nothing can sound.
+  return low === undefined ? range : {low,high};
+}
+
 // Stack thirds by scale degree, keeping disabled keys in their original slots.
 // Do not turn a muted third into the next degree or wrap a finite scale.
 export function scaleTriads(map, edits, start, range) {
+  const bounds=physicalKeyRange(map,true,edits,range);
   const degrees=[];
-  for(let key=start;key<=127;key++){
+  for(let key=bounds?.low ?? start;key<=(bounds?.high ?? 127);key++){
     const note=resolveKey(map,key,true,edits);
     if(note.member)degrees.push(note);
   }
   const tonic=range ? -1 : degrees.findIndex(n=>n.relative===0);
   const first=tonic>=0 && tonic+4<degrees.length ? tonic : 0;
-  const chords=[];
-  for(let i=first;i<first+map.slots.length && i+4<degrees.length;i++){
+  // A distant retuned key may precede the first complete in-range chord.
+  // Search the bounded span, keeping one playable voicing per scale degree.
+  const limit=range ? degrees.length : first+map.slots.length;
+  const chords=new Map();
+  for(let i=first;i<limit && i+4<degrees.length;i++){
+    const root=degrees[i].relative;
+    if(chords.has(root))continue;
     const pitches=[0,2,4].map(offset=>degrees[i+offset].pitch);
-    if(pitches.every(n=>noteInRange(n,range)))chords.push(pitches);
+    if(pitches.every(n=>noteInRange(n,range)))chords.set(root,pitches);
   }
-  return chords;
+  return [...chords.values()];
 }
 
 // Properties are independent: unlocking a note never rounds a catalogue

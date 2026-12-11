@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {WORLD_SCALES,getScale,degreePitch} from '../../docs/shared/world-scales.js';
-import {keyboardMap,resolveKey,editKey,cleanEdits,familyOf,scaleTriads} from '../../docs/scale-piano/tuning.js';
+import {keyboardMap,resolveKey,editKey,cleanEdits,familyOf,physicalKeyRange,scaleTriads} from '../../docs/scale-piano/tuning.js';
 
 test('each catalogue degree has its exact playable key, including 53-EDO and finite measured tunings',()=>{
   for (const scale of WORLD_SCALES) {
@@ -33,6 +33,42 @@ test('per-note and repeated tuning preserve unrounded makam degrees and explicit
   editKey(edo,51,dense,'repeat',{cents:6.125});
   assert.equal(resolveKey(edo,104,true,dense).cents,6.125);assert.notEqual(resolveKey(edo,63,true,dense).cents,6.125);
   assert.deepEqual(cleanEdits(JSON.parse(JSON.stringify(edits))),edits);
+});
+
+test('53-EDO bounds select physical keys and triads by sounding pitch on either side of the tonic',()=>{
+  const map=keyboardMap(getScale('edo.53'),48);
+  assert.equal(physicalKeyRange(map,true,{},null),null);
+  for(const [range,low,high] of [[{low:44,high:46},31,39],[{low:60,high:66},101,127]]){
+    assert.deepEqual(physicalKeyRange(map,true,{},range),{low,high});
+    const expected=Array.from({length:high-low-3},(_,i)=>
+      [0,2,4].map(n=>degreePitch(map.scale,low-48+i+n,48)));
+    assert.deepEqual(scaleTriads(map,{},48,range),expected);
+  }
+  const edits={},range={low:44,high:46};
+  editKey(map,35,edits,'one',{enabled:false});
+  const chords=scaleTriads(map,edits,48,range);
+  assert.deepEqual(chords.map(c=>c[0]),[32,34].map(k=>resolveKey(map,k,true).pitch));
+});
+
+test('physical bounds follow finite scales, lock changes, isolated retunings and empty ranges',()=>{
+  const map=keyboardMap({steps:[0,1.5,3.5,6.5,7,10.5,12],octavePeriodic:false},48);
+  const range={low:50,high:60},edits={};
+  assert.deepEqual(physicalKeyRange(map,true,edits,range),{low:50,high:54});
+  assert.deepEqual(scaleTriads(map,edits,60,range),[[51.5,55,60]]);
+  assert.deepEqual(physicalKeyRange(map,false,edits,range),{low:50,high:60});
+  editKey(map,45,edits,'one',{enabled:true,cents:525});
+  assert.deepEqual(physicalKeyRange(map,true,edits,range),{low:45,high:54});
+  editKey(map,45,edits,'one',{cents:499.99});
+  assert.deepEqual(physicalKeyRange(map,true,edits,range),{low:50,high:54});
+  assert.deepEqual(physicalKeyRange(map,true,edits,{low:55,high:55}),{low:52,high:52});
+  assert.deepEqual(physicalKeyRange(map,true,edits,{low:58,high:59}),{low:53,high:53});
+  assert.deepEqual(physicalKeyRange(map,true,edits,{low:72,high:74}),{low:72,high:74});
+  assert.deepEqual(scaleTriads(map,edits,48,{low:72,high:74}),[]);
+
+  const major=keyboardMap(getScale('classical.Major'),60),shifted={};
+  editKey(major,48,shifted,'one',{cents:1200});
+  assert.deepEqual(scaleTriads(major,shifted,48,{low:60,high:67}),[[60,64,67]]);
+  assert.equal(scaleTriads(major,shifted,48,{low:60,high:96}).length,7);
 });
 
 test('free piano sets stack tuned scale thirds, honoring muted keys, edited cents and finite ranges',()=>{

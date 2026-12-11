@@ -5,7 +5,7 @@ import {ProgramProfiles,profilesFromHost,selectInstrumentProfile} from '../mobil
 import {mountPitchCheck} from '../shared/pitch-check.js';
 import {releaseOnStudioBlur} from '../shared/performance-embed.js';
 import {WORLD_SCALES, getScale, scaleLabel, groupLabel} from '../shared/world-scales.js';
-import {keyboardMap, resolveKey, editKey, isKey, familyOf, cleanEdits, scaleTriads} from './tuning.js';
+import {keyboardMap, resolveKey, editKey, isKey, familyOf, cleanEdits, physicalKeyRange, scaleTriads} from './tuning.js';
 import {PianoEngine, CHORD_PRESETS, PIANO_PRESETS, PIANO_GROUPS, parseMIDI} from './engine.js';
 import {SONG_REPERTOIRE, songTempoLabel} from '../camera/song-repertoire.mjs';
 import {songRhythm} from '../camera/song-rhythm.mjs';
@@ -391,12 +391,20 @@ function paintScale(){
   const hint=map.period===null?t('finite'):!map.chromatic?t('dense'):'';
   $('mapHint').textContent=(hint+' '+t(state.lock?'lockOn':'lockOff')).trim();
 }
+let firstKey;
+const visiblePitches=new Map();
+const pitchIndex=pitch=>Math.round(pitch*1e6);
+const padKey=voice=>visiblePitches.get(pitchIndex(voice.pitch)) ?? voice.note;
 function buildKeys(){
-  const start=state.noteRange?.low ?? base(),end=state.noteRange?.high ?? Math.min(127,start+(short.matches?12:24));
+  const bounds=physicalKeyRange(map,state.lock,profile(),state.noteRange);
+  const start=bounds?.low ?? base(),end=bounds?.high ?? Math.min(127,start+(short.matches?12:24));
+  firstKey=start;
   const keys=Array.from({length:end-start+1},(_,i)=>i+start);
   const black=n=>[1,3,6,8,10].includes(n%12);
-  const whiteCount=keys.filter(n=>!black(n)).length,unit=100/whiteCount;
-  let white=0;
+  // Include both outer half-widths even if the only key is black.
+  const whiteCount=keys.filter(n=>!black(n)).length;
+  let white=black(start) ? .32 : 0;
+  const unit=100/(whiteCount+white+(black(end) ? .32 : 0));
   $('keys').style.minWidth=state.noteRange ? Math.max(360,whiteCount*30)+'px' : '';
   $('keys').replaceChildren(...keys.map(k=>{
     const b=document.createElement('button'), dark=black(k);
@@ -415,8 +423,13 @@ function buildKeys(){
   decorateKeys();paintPerformance();
 }
 function decorateKeys(){
+  visiblePitches.clear();
   for(const b of $('keys').children){
     const k=Number(b.dataset.note),v={...noteData(k)};v.enabled &&= noteInRange(v.pitch,state.noteRange);
+    // Dense and finite scales can put the sounding MIDI note several keys
+    // away from its physical key. Pads use the same mapping as the player.
+    if(v.enabled && (!visiblePitches.has(pitchIndex(v.pitch)) || k===Math.round(v.pitch)))
+      visiblePitches.set(pitchIndex(v.pitch),k);
     b.classList.toggle('muted',!v.enabled);b.classList.toggle('outside',!v.member);
     b.classList.toggle('selected',editing&&k===selected);
     b.setAttribute('aria-disabled',String(!editing&&!v.enabled));
@@ -424,10 +437,12 @@ function decorateKeys(){
   }
 }
 function paintPerformance(){
+  // A failed MIDI re-attack can retire the finger between pointer events.
+  for(const owner of keyOwners.keys())if(!engine.held.has(owner))keyOwners.delete(owner);
   const notes=new Set(keyOwners.values());
-  for(const [owner,voice] of engine.held)if(owner.startsWith(customOwner))notes.add(voice.note);
+  for(const [owner,voice] of engine.held)if(owner.startsWith(customOwner))notes.add(padKey(voice));
   for(const press of songPresses.values())for(const owner of press.voices){
-    const voice=engine.held.get(owner);if(voice)notes.add(voice.note);
+    const voice=engine.held.get(owner);if(voice)notes.add(padKey(voice));
   }
   for(const b of $('keys').children){
     const down=notes.has(Number(b.dataset.note));b.classList.toggle('active',down);b.setAttribute('aria-pressed',String(down));
@@ -435,7 +450,7 @@ function paintPerformance(){
   // Song pads carry their own tuning and may differ from a manually edited
   // keyboard profile. Report the held voice, not a second keyboard lookup.
   const voice=[...engine.held.values()].at(-1);
-  const physical=voice ? (keyOwners.get(voice.owner) ?? voice.note) : null;
+  const physical=voice ? (keyOwners.get(voice.owner) ?? padKey(voice)) : null;
   const anchor=voice ? Math.round(voice.pitch) : null;
   $('noteDisplay').textContent=voice ? (physical!==anchor ? name(physical)+' → ' : '')+
     name(anchor)+'  '+signed((voice.pitch-anchor)*100) : '—';
@@ -462,7 +477,8 @@ function paintEditor(preserveDraft=false){
 function edit(changes){
   const key=state.scale+'@'+state.tonic;
   editKey(map,selected,state.profiles[key] ??= {keys:{},degrees:{}},$('scope').value,changes);save();paintEditor();
-  if(!activeSong)customSets?.refresh();
+  if(state.noteRange)buildKeys();
+  else if(!activeSong)customSets?.refresh();
 }
 function newMap(id,tonic=state.tonic){
   abortNotes();activeSong=null;state.songId='';state.scale=id;state.tonic=tonic;map=keyboardMap(getScale(id),tonic);selected=tonic;
@@ -493,7 +509,7 @@ function paintSong() {
     if(customSets)customSets.refresh();
     else customSets=mountCustomSets($('pianoCustomSets'),{
       scope:'scale-piano',language:()=>displayLanguage,
-      pads:()=>scaleTriads(map,profile(),state.noteRange?.low ?? base(),state.noteRange).map(keyChord),
+      pads:()=>scaleTriads(map,profile(),base(),state.noteRange).map(keyChord),
       onPlay(chord){
         pitchCheck.stop();
         chord.notes.forEach((pitch,i)=>engine.noteOn(customOwner+i,pitch,96,state.chordInstrument||state.preset));
@@ -721,7 +737,7 @@ function keyDown(e) {
     e.preventDefault();pressSong('song:kbd:'+e.code,Number(chord.dataset.songChord));return;
   }
   const b=e.target.closest('#keys .key'),i=codes.indexOf(e.code);
-  const k=b && ['Enter','Space'].includes(e.code)?Number(b.dataset.note):i<0?null:(state.noteRange?.low ?? base())+i;
+  const k=b && ['Enter','Space'].includes(e.code)?Number(b.dataset.note):i<0?null:firstKey+i;
   if(k===null||!isKey(k))return;
   e.preventDefault();const owner='kbd:'+e.code;localPresses.set(owner,k);press(owner,k);
 }
@@ -737,7 +753,7 @@ $('panic').onclick=abortNotes;
 $('families').onclick=e=>{const f=e.target.closest('[data-family]')?.dataset.family;if(f&&f!==family())newMap(WORLD_SCALES.find(s=>familyOf(s)===f).id);};
 $('group').onchange=e=>newMap(WORLD_SCALES.find(s=>s.group===e.target.value).id);
 $('scale').onchange=e=>newMap(e.target.value);$('tonic').onchange=e=>newMap(state.scale,Number(e.target.value));
-$('lock').onchange=e=>{abortNotes();state.lock=e.target.checked;save();paintScale();paintEditor();};
+$('lock').onchange=e=>{abortNotes();state.lock=e.target.checked;save();paintScale();if(state.noteRange)buildKeys();paintEditor();};
 for(const [id,step] of [['octDown',-1],['octUp',1]])$(id).onclick=()=>{releaseManual();state.octave=Math.max(-1,Math.min(9,state.octave+step));save();buildKeys();};
 short.addEventListener('change',()=>{releaseManual();buildKeys();});
 $('editMode').onclick=()=>{releaseManual();editing=!editing;paintEditor();};
@@ -751,8 +767,10 @@ function commitCents(){
 }
 $('applyCents').onclick=commitCents;$('cents').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();commitCents();}};
 $('restore').onclick=()=>{edit({enabled:null,cents:null});$('editInfo').textContent+=' · '+t('reset');};
-for(const id of ['pitch','modulation','expression'])$(id).oninput=e=>{pitchCheck.stop();engine.control(id,Number(e.target.value));};
-function centerPitch(){engine.control('pitch',0);}
+for(const id of ['pitch','modulation','expression'])$(id).oninput=e=>{
+  pitchCheck.stop();engine.control(id,Number(e.target.value),'screen:'+id);
+};
+function centerPitch(){engine.releaseControl('screen:pitch');}
 for(const event of ['pointerup','pointercancel','keyup','blur'])$('pitch').addEventListener(event,centerPitch);
 $('sustain').onchange=e=>{pitchCheck.stop();engine.control('sustain',e.target.checked?127:0);};
 $('preset').onchange=e=>chooseSound(e.target.value);
@@ -781,7 +799,7 @@ function onMIDI(e){
   const m=parseMIDI(e.data);if(!m||!currentInput)return;
   const source='input:'+currentInput.id,prefix=source+':'+m.channel+':',owner=prefix+m.note;
   if(m.type==='noteon' && editing){selectKey(m.note);return;}
-  if(m.type==='noteon' || m.type==='control')pitchCheck.stop();
+  if(m.type==='noteon' || m.type==='control' || m.type==='reset')pitchCheck.stop();
   if(m.type==='noteoff')captureKeys(owner);
   engine.handleMIDI(e.data,{source,mapNote:k=>noteData(k).pitch});
   if(m.type==='noteon' && engine.held.has(owner))pressedKey(owner,m.note);
@@ -862,9 +880,7 @@ midiPanel=mountMidiPanel(panelRoot,{
   setNoteRange:(_,range)=>{
     if(!engine.setNoteRange(range))return false;
     state.noteRange=range;
-    for(const [owner,key] of keyOwners)if(!noteInRange(noteData(key).pitch,range)){
-      keyOwners.delete(owner);localPresses.delete(owner);
-    }
+    for(const owner of localPresses.keys())if(!engine.held.has(owner))localPresses.delete(owner);
     buildKeys();save();return true;
   },
   canControl:(_,spec)=>engine.mode!=='internal' && Boolean(engine.output) || engine.mode!=='midi' && localControls.has(spec.action) && !(engine.preset==='kanun-sampled' && ['brightness','resonance','attack','decay','release'].includes(spec.action)),

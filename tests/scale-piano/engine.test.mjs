@@ -149,6 +149,66 @@ test('identical pitches from different input owners and separate channels never 
   assert.equal(engine.activeCount,1);assert.ok(engine.held.has('screen:4'));
   engine.noteOff('screen:4');assert.equal(engine.activeCount,0);
 });
+test('CC121 retires only that source’s controls, keeping held keys and their microtuning',()=>{
+  const {engine,messages}=setup();
+  const usb={source:'keys',mapNote:key=>key+.25};
+  const input=(...data)=>engine.handleMIDI(data,usb);
+  input(0xe1,127,127);input(0xb1,64,127);input(0xb1,11,43);
+  input(0x91,60,100);input(0x81,60,0);
+  input(0x91,64,100);
+  messages.length=0;
+  assert.deepEqual(input(0xb1,121,0),{type:'reset',channel:2});
+  assert.equal(engine.activeCount,1);assert.ok(engine.held.has('keys:2:64'));
+  assert.equal(engine.controls.sustain,0);assert.equal(engine.controls.expression,127);
+  assert.equal(engine.wheelSemitones,0);
+  assert.deepEqual(bends(messages).map(m=>m[0]),[0xe2]);
+  assert.ok(!messages.some(([s])=>s>>4===8 || s>>4===9));
+  input(0x91,62,100);
+  assert.ok(Math.abs((word(messages.at(-2))-8192)*1200/8191-25)<.08);
+  input(0xe2,0,32);input(0xb2,64,127);
+  input(0xe1,127,127);input(0xb1,64,127);input(0xb1,121,0);
+  assert.equal(engine.controls.sustain,127);assert.equal(engine.wheelSemitones,-1);
+  assert.equal(engine.held.size,2);
+});
+test('a bridge returning false queues a missed release and retries only a missed wheel update',()=>{
+  const {engine,messages,output}=setup([2,3]);
+  engine.noteOn('a',60.25);engine.noteOn('b',63.8);
+  messages.length=0;
+  const send=output.send;
+  output.send=bytes=>bytes[0]===0xe1 || bytes[0]===0x81 ? false : send(bytes);
+  engine.control('pitch',.5);engine.control('pitch',.5);
+  assert.deepEqual(messages.map(m=>m[0]),[0xe2]);
+  output.send=send;engine.control('pitch',.5);
+  assert.deepEqual(messages.map(m=>m[0]),[0xe2,0xe1]);
+  output.send=()=>false;engine.noteOff('a');output.send=send;
+  messages.length=0;engine.noteOn('c',66.2);
+  assert.ok(messages.some(([s,cc])=>s===0xb1 && cc===120));
+  assert.ok(!messages.some(([s])=>(s&15)===2));
+  assert.deepEqual(attacks(messages),[[0x91,66,96]]);
+});
+test('a failed MIDI-only melody attack never resurfaces on release of the next key',()=>{
+  const {engine,messages,output}=setup();
+  engine.configure({midiTuning:'melody'});
+  const send=output.send;output.send=()=>false;
+  assert.equal(engine.noteOn('a',60.25),false);
+  assert.equal(engine.held.size,0);assert.equal(engine.activeCount,0);
+  output.send=send;engine.noteOn('b',64.25);engine.noteOff('b');
+  assert.deepEqual(attacks(messages),[[0x90,64,96]]);
+});
+test('a lost pedal-up can be repeated and panic still silences and centers its members',()=>{
+  const {engine,output,messages}=setup([2]);
+  const send=output.send;
+  engine.noteOn('a',60.25);engine.control('sustain',127);engine.noteOff('a');
+  messages.length=0;output.send=()=>false;engine.control('sustain',0);
+  output.send=send;engine.control('sustain',0);engine.control('sustain',0);
+  assert.deepEqual(messages,[[0xb0,64,0]]);
+  engine.noteOn('b',63.8);engine.control('sustain',127);
+  output.send=m=>m[0]===0xb0 && m[1]===64 ? false : send(m);
+  messages.length=0;engine.panic();
+  assert.deepEqual(messages.filter(([s])=>(s&15)===1),[[0x81,64,0],[0xb1,120,0],[0xb1,123,0],[0xe1,0,64]]);
+  output.send=send;messages.length=0;engine.noteOn('c',64.1);
+  assert.ok(messages.some(([s,cc,v])=>s===0xb1 && cc===6 && v===12));
+});
 test('reroute cleans the former destination; missed releases on disconnected port are flushed before reuse',()=>{
   const {engine,output,messages}=setup();
   engine.noteOn('x',61.5);output.state='disconnected';engine.noteOff('x');

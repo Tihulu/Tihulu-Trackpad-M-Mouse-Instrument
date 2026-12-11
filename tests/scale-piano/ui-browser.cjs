@@ -88,6 +88,22 @@ async function run(url) {
     await page.evaluate(()=>{playInput(0xe2,127,127);playInput(0xb2,11,72);playInput(0xb2,1,54);playInput(0xb2,64,127);});
     assert.equal(await page.inputValue('#pitch'),'1');assert.equal(await page.inputValue('#expression'),'72');
     assert.equal(await page.inputValue('#modulation'),'54');assert.equal(await page.isChecked('#sustain'),true);
+    const beforeBlur=await messages();
+    await page.evaluate(()=>{const slider=document.querySelector('#pitch');slider.focus();slider.blur();});
+    assert.deepEqual(await messages(),beforeBlur,'focus alone cannot center the USB wheel');
+    await page.evaluate(()=>{
+      const slider=document.querySelector('#pitch');
+      slider.value='-0.5';slider.dispatchEvent(new Event('input'));
+    });
+    assert.equal(await page.inputValue('#pitch'),'-0.5');
+    await page.dispatchEvent('#pitch','pointerup');
+    assert.equal(await page.inputValue('#pitch'),'1','the USB wheel resumes after a screen gesture');
+    assert.equal(await page.isChecked('#sustain'),true);
+    await page.evaluate(()=>playInput(0xb2,121,0));
+    assert.equal(await page.inputValue('#pitch'),'0');
+    assert.equal(await page.inputValue('#expression'),'127');
+    assert.equal(await page.isChecked('#sustain'),false);
+    await expectPressed(48,true);await expectPressed(49,true);
     await page.evaluate(()=>{playInput(0x82,48,0);playInput(0x92,49,0);playInput(0xb2,64,0);playInput(0xe2,0,64);});
     await expectPressed(48,false);await expectPressed(49,false);
     // Keep a tuned bass key down across more attacks than both the MPE pool and the voice cap.

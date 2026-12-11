@@ -29,6 +29,7 @@ export function parseMIDI(data) {
   }
   if (family===11) {
     if (a===120||a===123) return {type:'panic',channel};
+    if (a===121) return {type:'reset',channel};
     const control={1:'modulation',11:'expression',64:'sustain'}[a];
     if (control) return {type:'control',channel,control,value:b};
   }
@@ -265,10 +266,7 @@ export class PianoEngine {
     const previousRange=this.receiverRange, wheelChanged=range!==this.bendRange;
     this.bendRange=range;
     if (this.receiverRange!==previousRange) this.initialized.clear();
-    if (wheelChanged) for (const voice of this.voices) {
-      if (voice.member) {this.initMember(voice.member);this.bendVoice(voice);}
-      voice.sound?.bend(this.wheelSemitones);
-    }
+    if (wheelChanged)this.updateBends();
     if (preset==='kanun-sampled' && this.synth && this.mode!=='midi') void this.preloadSamples();
     this.onChange();
   }
@@ -339,7 +337,7 @@ export class PianoEngine {
   }
   send(bytes,port=this.output){
     if (!port || port.state==='disconnected') return false;
-    try {port.send(bytes);return true;} catch {return false;}
+    try {return port.send(bytes)!==false;} catch {return false;}
   }
   sendControl(cc,value){
     const id=this.output?.id??this.output;
@@ -393,24 +391,56 @@ export class PianoEngine {
     const fraction=((voice.position??voice.pitch)-voice.note+this.wheelSemitones)/this.receiverRange;
     return bounded(Math.round(8192+fraction*(fraction<0?8192:8191)),0,16383);
   }
+  fitsBend(voice,pitch){
+    return Math.abs(pitch-voice.note+this.wheelSemitones)<=this.receiverRange;
+  }
+  updateBends(){
+    for(const voice of this.voices){
+      // A released MPE member's pedal tail keeps the tuning at Note Off.
+      // Melody holds its actual gate open and still follows the wheel.
+      if(!voice.down && voice!==this.melodyVoice && this.mode!=='internal')continue;
+      if(voice.member)this.bendVoice(voice);
+      voice.sound?.bend(this.wheelSemitones);
+    }
+  }
+  sendBend(voice){
+    const amount=this.bendAmount(voice);
+    if(!this.initMember(voice.member) || !this.send([0xe0+voice.member-1,amount&127,amount>>7])){
+      voice.bendPending=true;
+      this.onStatus('MIDI output unavailable.');
+      return false;
+    }
+    voice.bendPending=false;voice.lastBend=amount;voice.lastRange=this.receiverRange;
+    return true;
+  }
   bendVoice(voice){
+    if(!voice.down && voice!==this.melodyVoice)return false;
     // A long slide may outgrow the receiver's bend range. Change only this
     // finger's anchor, sending the new bend before Note On, with no reset.
-    if(voice.down && voice.position!=null &&
-       Math.abs(voice.position-voice.note+this.wheelSemitones)>this.receiverRange){
+    if(voice.position!=null && !this.fitsBend(voice,voice.position)){
       const member=voice.member;
-      if(!this.send([0x80+member-1,voice.note,0])){this.remember(member);return false;}
+      if(!this.send([0x80+member-1,voice.note,0])){
+        // The old gate is still live. Retry from that anchor on the next
+        // update, never schedule an unrelated attack to kill this finger.
+        voice.bendPending=true;this.onStatus('MIDI output unavailable.');return false;
+      }
       const target=Math.round(voice.pitch);
       voice.note=Math.abs(voice.position-target+this.wheelSemitones)<=this.receiverRange
         ? target : Math.round(voice.position);
-      const amount=this.bendAmount(voice);
-      if(this.send([0xe0+member-1,amount&127,amount>>7]) && this.send([0x90+member-1,voice.note,voice.velocity]))return true;
-      this.remember(member);return false;
+      for(let attempt=0;attempt<2;attempt++){
+        if(this.sendBend(voice) && this.send([0x90+member-1,voice.note,voice.velocity]))return true;
+      }
+      // Neither attack arrived after the successful Note Off. Do not keep
+      // sending bends or a later Note Off for a gate the receiver never got.
+      this.remember(member);voice.member=null;
+      if(voice===this.melodyVoice)this.melodyVoice=null;
+      if(this.mode==='midi'){this.retire(voice);this.syncMelody();}
+      this.onStatus('MIDI output unavailable.');this.onChange();return false;
     }
-    const amount=this.bendAmount(voice);
-    return this.send([0xe0+voice.member-1,amount&127,amount>>7]);
+    return this.sendBend(voice);
   }
   stopSlide(voice){
+    voice.ramp=null;
     if(voice.slide==null)return;
     this.clock.clear(voice.slide);voice.slide=null;
   }
@@ -419,19 +449,25 @@ export class PianoEngine {
     if(!voice || !Number.isFinite(ms) || ms<=0 || !Number.isFinite(pitch) ||
        pitch<0 || pitch>127 || !noteInRange(pitch,this.noteRange))return false;
     if(voice.sound && !this.synth.live.has(voice.sound))return false;
+    // A new touch can arrive before the first timer tick. Sample the old
+    // ramp at event time just as the local Web Audio ramp does.
+    const start=this.clock.now(),from=voice.ramp?.(start) ?? voice.position ?? voice.pitch;
     this.stopSlide(voice);
-    const from=voice.position??voice.pitch, start=this.clock.now();
     voice.pitch=pitch;
     voice.sound?.glide(pitch,ms);
     if(this.mode==='internal')return true;
+    const ramp=now=>now>=start+ms?pitch:from+(pitch-from)*bounded((now-start)/ms,0,1);
+    voice.ramp=ramp;
     // Stamp the held pitch at the start of a gesture. A DAW interpolating
     // between sparse bend events should not start sliding during the hold.
     const step=(first=false)=>{
-      if(!voice.down || this.held.get(voice.owner)!==voice)return;
-      const elapsed=first?0:Math.max(0,this.clock.now()-start);
-      voice.position=elapsed>=ms?pitch:from+(pitch-from)*(elapsed/ms);
+      if(voice.ramp!==ramp || !voice.down || this.held.get(voice.owner)!==voice)return;
+      const now=first?start:this.clock.now(),remaining=start+ms-now;
+      voice.position=ramp(now);
       if(voice.member)this.bendVoice(voice);
-      voice.slide=elapsed>=ms?null:this.clock.set(step,Math.min(5,ms-elapsed));
+      if(voice.ramp!==ramp)return;
+      if(remaining<=0){voice.ramp=null;voice.slide=null;}
+      else voice.slide=this.clock.set(step,Math.min(5,remaining));
     };
     step(true);return true;
   }
@@ -444,9 +480,12 @@ export class PianoEngine {
     const free=this.channels.filter(ch=>!owners.get(ch)?.down)
       .sort((a,b)=>(this.used.get(a)||0)-(this.used.get(b)||0));
     const bend=this.bendAmount(voice);
-    const member=free.findLast(ch=>owners.get(ch)?.pitch===voice.pitch)
+    // A slide may reach the same pitch with a very different MIDI note
+    // and bend. Compare the actual last wire value, even if the wheel moved.
+    const matches=ch=>owners.get(ch)?.lastBend===bend && owners.get(ch).lastRange===this.receiverRange;
+    const member=free.findLast(ch=>owners.get(ch)?.note===voice.note && matches(ch))
       ?? free.find(ch=>!owners.has(ch))
-      ?? free.find(ch=>this.bendAmount(owners.get(ch))===bend)
+      ?? free.find(matches)
       ?? free[0];
     if (!member) {
       if(!this.full){this.full=true;this.onStatus('All MIDI voice channels are in use.');}
@@ -476,7 +515,7 @@ export class PianoEngine {
     // On return it needs one attack, anchored at its current position.
     if(voice.position!=null)voice.note=Math.round(voice.position);
     voice.member=member;
-    if (!this.initMember(member)||!this.bendVoice(voice)||!this.send([0x90+member-1,voice.note,voice.velocity])) {
+    if (!this.sendBend(voice)||!this.send([0x90+member-1,voice.note,voice.velocity])) {
       this.remember(member);voice.member=null;this.onStatus('MIDI output unavailable.');return;
     }
     this.used.set(member,++this.serial);this.full=false;
@@ -523,7 +562,12 @@ export class PianoEngine {
       if(this.mode==='midi' && this.output && !voice.member){this.onChange();return false;}
     }
     this.voices.add(voice);this.held.set(owner,voice);
-    if (this.melodyOutput) this.syncMelody();
+    if (this.melodyOutput) {
+      this.syncMelody();
+      if(this.mode==='midi' && this.output && !voice.member){
+        this.retire(voice);this.syncMelody();this.onChange();return false;
+      }
+    }
     if (this.mode!=='midi') {
       void this.startAudio();
       const synth=this.synth,soundGeneration=this.soundGeneration,audioGeneration=this.audioGeneration;
@@ -547,9 +591,12 @@ export class PianoEngine {
   releaseKey(voice){
     this.stopSlide(voice);
     if(this.controls.sustain>=64 && voice.position!=null && voice.position!==voice.pitch){
-      voice.position=voice.pitch;
-      if(voice.member)this.bendVoice(voice);
-      voice.sound?.glide(voice.pitch,0);
+      // A lift must never start a second note to reach a distant target.
+      if(!voice.member || this.fitsBend(voice,voice.pitch)){
+        voice.position=voice.pitch;
+        if(voice.member)this.bendVoice(voice);
+      }else voice.pitch=voice.position;
+      voice.sound?.glide(voice.position,0);
     }
     this.held.delete(voice.owner);voice.down=false;
     if (!this.melodyOutput && voice.member) {
@@ -585,10 +632,18 @@ export class PianoEngine {
     const latest=claims.sort((a,b)=>b[1].order-a[1].order)[0];
     if(latest)this.controlOwners.set(name,latest[0]);else this.controlOwners.delete(name);
     const value=name==='sustain'?Math.max(0,...claims.map(([,c])=>c.value)):(latest?.[1].value ?? initialControl(name));
-    if(value===this.controls[name])return;
+    if(value===this.controls[name]){
+      if(name==='pitch'){
+        for(const v of this.voices)if(v.member && v.bendPending)this.bendVoice(v);
+      }else{
+        const cc=controlNumber(name);
+        if(this.controlDebts.get(this.output?.id??this.output)?.has(cc))this.sendControl(cc,value);
+      }
+      return;
+    }
     this.controls[name]=value;
     if(name==='pitch'){
-      for(const v of this.voices){if(v.member)this.bendVoice(v);v.sound?.bend(this.wheelSemitones);}
+      this.updateBends();
     }else{
       const cc=controlNumber(name),wireControl=!(this.melodyOutput&&name==='sustain');
       // sendControl queues failed CCs by port. A missed control is not a
@@ -600,7 +655,11 @@ export class PianoEngine {
     this.onChange();
   }
   releaseControl(source){
-    for(const [name,claims] of [...this.controlClaims])if(claims.delete(String(source))){
+    // CC121 can lift a Melody pedal and reset a large wheel bend together.
+    // End its gate first so recentering cannot re-attack a released key.
+    for(const name of new Set(['sustain',...this.controlClaims.keys()])){
+      const claims=this.controlClaims.get(name);
+      if(!claims?.delete(String(source)))continue;
       if(!claims.size)this.controlClaims.delete(name);this.applyControlClaims(name);
     }
   }
@@ -621,6 +680,7 @@ export class PianoEngine {
     if(message.type==='noteon') this.noteOn(owner+message.note,mapNote(message.note,message),message.velocity);
     else if(message.type==='noteoff') this.noteOff(owner+message.note);
     else if(message.type==='control') this.control(message.control,message.value,owner);
+    else if(message.type==='reset') this.releaseControl(owner);
     else this.releaseSource(owner);
     return message;
   }
@@ -632,12 +692,14 @@ export class PianoEngine {
       for(const voice of this.voices) if(voice.member && (voice.down || voice===this.melodyVoice) && !this.send([0x80+voice.member-1,voice.note,0]))this.remember(voice.member);
       for(const member of this.used.keys()){
         const b=0xb0+member-1;
-        if(!pedalReset||!this.send([b,120,0])||!this.send([b,123,0])||!this.send([0xe0+member-1,0,64]))this.remember(member);
+        const silenced=this.send([b,120,0]),released=this.send([b,123,0]),centered=this.send([0xe0+member-1,0,64]);
+        if(!pedalReset||!silenced||!released||!centered)this.remember(member);
       }
       this.sendControl(1,0);this.sendControl(11,127);
       for(const action of this.controlClaims.keys()){const cc=controlNumber(action);if(cc!=null&&!['modulation','expression','sustain'].includes(action))this.sendControl(cc,initialControl(action));}
     }
     for(const v of this.synth?.live||[]) v.stop(true);
+    this.initialized.clear();
     this.melodyVoice=null;this.voices.clear();this.held.clear();this.controlOwners.clear();this.controlClaims.clear();this.controls={...normal};this.full=false;
     this.synth?.controls(this.controls);this.onChange();
   }
