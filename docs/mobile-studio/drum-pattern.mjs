@@ -36,5 +36,5 @@ const grooves = {
   cinematic:{name:['Cinematic drums','Sinematik davullar'], voices:['taiko','lowTom','gong','ridebell'], beats:[[0,3,8,10],[4,7,12,13,14],[0],[6,15]]},
 };
 export const {
-  normalizeDrumPattern,withMeter,chooseDrumStyle,drumsAtStep,mountDrumPattern,normalizeParts,mountPartControls
+  normalizeDrumPattern,withMeter,chooseDrumStyle,drumStyleLabel,drumsAtStep,mountDrumPattern,normalizeParts,mountPartControls
 }=drumPatternTools({lanes,grooves,voices,sharedMidi:true});

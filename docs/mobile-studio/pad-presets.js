@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {getScale, groupLabel, scaleLabel} from '../shared/world-scales.js';
 import {DRUM_NOTES} from './music.js';
+import {drumStyleLabel} from './drum-pattern.mjs';
+import {songRhythm} from '../camera/song-rhythm.mjs';
 import {originalDrum, DRUM_KITS, SONG_REPERTOIRE, readPresets, songBank, songTempoLabel, validDrum, writePreset} from './pad-library.js';
 import {matchesSongSearch} from '../shared/song-search.mjs';
 import {mountSongImport, readImportedSongs} from '../shared/song-import.mjs';
@@ -45,9 +47,12 @@ export function makePadLibrary({t, language, getGroup=()=>0, getGridSize=()=>4, 
   }
   function describe() {
     const row=current(), source=el('library-source');
+    const rhythm=part==='chords' && family.value!=='mine' ? songRhythm(row) : null;
     el('library-load').disabled=!row;
     el('library-description').textContent=[row?.scaleId && scaleLabel(getScale(row.scaleId),language()),row?.root,row?.meter,
-      row?.bpm && songTempoLabel(row,language()),row?.description?.[language()] || row?.description?.en].filter(Boolean).join(' · ');
+      rhythm?.meter && !row?.meter?.includes('/') && rhythm.meter.numerator+'/'+rhythm.meter.denominator,
+      row?.bpm && songTempoLabel(row,language()),drumStyleLabel(rhythm?.style,language()),
+      row?.description?.[language()] || row?.description?.en].filter(Boolean).join(' · ');
     source.hidden=!row?.source?.url;
     if (row?.source?.url) {source.href=row.source.url;source.textContent=row.source.label;} else source.removeAttribute('href');
     const tempoSource=el('library-tempo-source');tempoSource.hidden=!row?.tempoSource?.url;

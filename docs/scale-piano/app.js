@@ -8,6 +8,7 @@ import {WORLD_SCALES, getScale, scaleLabel, groupLabel} from '../shared/world-sc
 import {keyboardMap, resolveKey, editKey, isKey, familyOf, cleanEdits, scaleTriads} from './tuning.js';
 import {PianoEngine, CHORD_PRESETS, PIANO_PRESETS, PIANO_GROUPS, parseMIDI} from './engine.js';
 import {SONG_REPERTOIRE, songTempoLabel} from '../camera/song-repertoire.mjs';
+import {songRhythm} from '../camera/song-rhythm.mjs';
 import {mountSongSets} from '../camera/song-sets.mjs';
 import {mountCustomSets} from '../camera/custom-sets.mjs';
 import {matchesSongSearch} from '../shared/song-search.mjs';
@@ -580,7 +581,7 @@ function loadSong(song) {
   activeSong=song;state.songId=song.id;
   state.octave=Math.max(-1,Math.min(9,Math.floor(song.tonicMidi/12)-1));
   save();buildKeys();paintSong();$('songLibrary').close();
-  if(Number.isFinite(song.bpm))window.dispatchEvent(new CustomEvent('tihulu-song-tempo',{detail:{bpm:song.bpm}}));
+  if(Number.isFinite(song.bpm))window.dispatchEvent(new CustomEvent('tihulu-song-tempo',{detail:songRhythm(song)??{bpm:song.bpm}}));
 }
 function previewSong() {
   const song=songs().find(item=>item.id===$('songChoice').value);

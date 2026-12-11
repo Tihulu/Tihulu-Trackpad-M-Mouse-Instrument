@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {validSequenceCommand} from './computer-sequencer.js';
+import {transitionSettings} from './sequencer.js';
 
 // Only the four DAW parts in this score move to the receiver. The phone's
 // own clock continues to paint the cursor and drive all other destinations.
-function settings(engine,group,loop){
+export function scoreRoutes(engine){
   const routes={};
   for(const part of ['chords','arp','bass','drums']){
     const route=engine.routes[part];
@@ -13,14 +14,23 @@ function settings(engine,group,loop){
     if(paired && route.tuned)return null;
     routes[part]=paired ? route.channel : 0;
   }
-  if(!Object.values(routes).some(Boolean))return null;
-  const {enabled,rows,sounds,style,trigger,latch,muted}=engine.drumPatterns[group];
+  return Object.values(routes).some(Boolean)?routes:null;
+}
+
+function settings(engine,{group,linked},loop){
+  const routes=scoreRoutes(engine);
+  if(!routes)return null;
+  const input=linked?.getSettings();
+  const {enabled,rows,sounds,style,trigger,latch,muted}=input?.drums??engine.drumPatterns[group];
   const {chords,arp,bass}=engine.noteRanges;
+  const lane=(name,fallback)=>input?{
+    enabled:input[name]!=='off',pattern:input[name]==='off'?fallback:input[name],rate:'1/8',gate:.72,
+  }:engine.sequenceSettings(name,group);
   return {
-    routes,loop,bpm:engine.seq.bpm,meter:engine.seq.meter,noteRanges:{chords,arp,bass},
-    directChords:group===0?engine.directChords:engine.secondDirectChords,
-    transition:engine.transitions[group],
-    sequences:{arp:engine.sequenceSettings('arp',group),bass:engine.sequenceSettings('bass',group)},
+    routes,loop,bpm:input?.bpm??engine.seq.bpm,meter:input?.meter??engine.seq.meter,noteRanges:{chords,arp,bass},
+    directChords:input?input.dry!==false:group===0?engine.directChords:engine.secondDirectChords,
+    transition:input?transitionSettings(input):engine.transitions[group],
+    sequences:{arp:lane('arp','up'),bass:lane('bass','root')},
     drumPattern:{enabled,rows,sounds,style,trigger,latch,muted},
   };
 }
@@ -38,7 +48,7 @@ export class ScoreSender {
     if(!session || this.sessions.get(session.group)!==session)return;
     const {group,id}=session;
     this.sessions.delete(group);
-    this.engine.computerOwners[group]=null;
+    if(!session.linked)this.engine.computerOwners[group]=null;
     if(send)this.peer.sendSequence({type:'stop',group,id});
     this.changed();
   }
@@ -50,7 +60,7 @@ export class ScoreSender {
     if(!this.peer.canSequence || !describe)return;
     const {group,owner}=session;
     const snapshot=describe();
-    const state=snapshot && settings(this.engine,group,snapshot.loop);
+    const state=snapshot && !this.sessions.has(group) && settings(this.engine,session,snapshot.loop);
     if(state){
       const {steps,startAt}=snapshot;
       const id=++this.serial;
@@ -59,7 +69,7 @@ export class ScoreSender {
       if(validSequenceCommand(command) && this.peer.sendSequence(command)){
         Object.assign(session,{id,loop:snapshot.loop,single:snapshot.single,last:JSON.stringify(state)});
         this.sessions.set(group,session);
-        this.engine.computerOwners[group]=owner;
+        if(!session.linked)this.engine.computerOwners[group]=owner;
         this.changed();
         return;
       }
@@ -70,7 +80,7 @@ export class ScoreSender {
   sync(){
     for(const session of this.sessions.values()){
       const {group,id,loop}=session;
-      const state=settings(this.engine,group,loop);
+      const state=settings(this.engine,session,loop);
       const key=JSON.stringify(state);
       if(key===session.last)continue;
       const command={type:'settings',id,group,...state};

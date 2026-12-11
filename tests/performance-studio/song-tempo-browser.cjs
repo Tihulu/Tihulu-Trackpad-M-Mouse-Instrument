@@ -103,6 +103,16 @@ async function check(url) {
     await page.locator('#session-settings').click();
     assert.equal(await page.locator('#session-bpm').inputValue(),'83');
     await page.locator('#close-settings').click();
+    await pocket.locator('#open-pad-library').click();
+    await pocket.locator('#library-family').selectOption('all');
+    await pocket.locator('#library-item').selectOption('bir-sevda-geldi-basima');
+    assert.equal(await tempo(gamepad,'#bpm'),'83','Preview must not change another studio');
+    await pocket.locator('#library-load').click();
+    for (const [frame,id] of [[pocket,'#tempo'],[gamepad,'#bpm'],[hand,'#accompanimentBpm']]) {
+      assert.equal(await tempo(frame,id),'152');
+      assert.equal(await frame.locator('#meter-preset').inputValue(),'9/8');
+    }
+    assert.equal(await pocket.locator('#drum-pattern .groove-picker select').first().inputValue(),'aksak');
     await setManual(gamepad,'#bpm',121);
     await setManual(pocket,'#tempo',132);
     await page.reload();

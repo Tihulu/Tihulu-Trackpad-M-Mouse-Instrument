@@ -9,6 +9,7 @@ import {PeerSound} from './peer-sound.js';
 import {MidiReceiver} from './receiver.js';
 import {ComputerSequencer} from './computer-sequencer.js';
 import {ScoreSender} from './score-sender.js';
+import {linkedStudio} from './linked-studio.js';
 import {midiDelays} from './midi-playout.js';
 import {mountPairingPanel} from './pairing-panel.js';
 import {readPairingCode} from './pairing-qr.js';
@@ -100,6 +101,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   window.addEventListener('pagehide',closeBluetooth);
   const persist = () => {
     scores.sync();
+    linked.draw();
     try { localStorage.setItem(STORE, JSON.stringify({volume, routes:engine.routes, input:preferredInput, receiver:preferredReceiver,receiverFamily,receiverDelay:receiver.playout.delay,computerSequencer:computerMode})); }
     catch { /* Storage can be unavailable in an embedded or private browser. */ }
   };
@@ -346,6 +348,8 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     },
   });
   const scores=new ScoreSender(engine,peer,drawStats);
+  const linked=linkedStudio({host:$('peer-midi-stats'),scores,
+    language:()=>document.documentElement.dataset.desktopLanguage || getLanguage?.() || 'en'});
 
   function receiverSnapshot(output) {
     if (!output || !ports.outputs.some(port=>port.id===output)) return null;
@@ -402,6 +406,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   let statsTimer;
   function drawStats(){
     clearTimeout(statsTimer);
+    linked.draw();
     const out=$('peer-midi-stats');
     out.hidden=peer.state!=='connected';
     if(out.hidden)return;

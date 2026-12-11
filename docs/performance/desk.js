@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {mountPerformanceStudio} from '../shared/performance-embed.js?v=34b5e82aa5b1';
+import {mountPerformanceStudio} from '../shared/performance-embed.js?v=b3f0cbdbde0c';
 import {createWindowManager} from './windows.js';
 
 const studios = [
@@ -82,13 +82,17 @@ function updateStatus() {
   $('#panic').disabled = loaded === 0;
   $('#apply-tempo').disabled = !studios.filter(s => s.tempo).every(s => frames.get(s.key)?.adapter);
 }
-function setStudioTempo(studio,bpm) {
+function setStudioTempo(studio,bpm,meter) {
   const item=frames.get(studio.key);
   if (!item.adapter) {
     item.pendingTempo=bpm;
+    if(meter)item.pendingMeter=meter;
     return;
   }
   const doc=item.frame.contentDocument;
+  // The time signature is shared. Each instrument keeps its own drum sound,
+  // rhythm and mute state while following the song selected in another pane.
+  if(meter)doc.defaultView.dispatchEvent(new doc.defaultView.CustomEvent('tihulu-session-meter',{detail:{meter}}));
   const inputs=[doc.getElementById(studio.tempo)];
   if (studio.key==='hand') inputs.push(doc.querySelector('#songPanel:not([hidden]) #songTempo'));
   for (const input of inputs.filter(Boolean)) {
@@ -96,11 +100,11 @@ function setStudioTempo(studio,bpm) {
     input.dispatchEvent(new doc.defaultView.Event('change',{bubbles:true}));
   }
 }
-function setSessionTempo(bpm,sourceKey) {
+function setSessionTempo(bpm,sourceKey,meter) {
   if (!Number.isInteger(bpm) || bpm<40 || bpm>240) return;
   $('#session-bpm').value=String(bpm);
   for (const studio of studios) {
-    if (studio.tempo && studio.key!==sourceKey) setStudioTempo(studio,bpm);
+    if (studio.tempo && studio.key!==sourceKey) setStudioTempo(studio,bpm,meter);
   }
 }
 function labelControl(button,label) {
@@ -246,7 +250,7 @@ function makePanel(s) {
   const item = {panel,frame,expand,error,retry,dock,handle,minimize,maximize,resize,adapter:null};
   frames.set(s.key,item);
   const studioUrl = new URL(s.path+'?performance=1',location.href);
-  studioUrl.searchParams.set('v','song-tempos-1');
+  studioUrl.searchParams.set('v','song-rhythm-2');
   if (s.key === 'pocket' && view === 'stage') studioUrl.hash='trackpad';
   function load() {
     item.adapter?.dispose();
@@ -261,13 +265,14 @@ function makePanel(s) {
     try {
       const doc = frame.contentDocument;
       if (doc?.querySelector(s.ready)) {
-        item.adapter=mountPerformanceStudio(frame,s.key,{onPanic:panic,onSongTempo:bpm=>setSessionTempo(bpm,s.key)});
+        item.adapter=mountPerformanceStudio(frame,s.key,{onPanic:panic,onSongTempo:(bpm,meter)=>setSessionTempo(bpm,s.key,meter)});
         if (item.adapter) {
           doc.body.dataset.performanceStudio=s.key;
           applyInstrumentLanguage(item);
           if (item.pendingTempo!=null) {
-            setStudioTempo(s,item.pendingTempo);
+            setStudioTempo(s,item.pendingTempo,item.pendingMeter);
             delete item.pendingTempo;
+            delete item.pendingMeter;
           }
           const css=doc.createElement('link');
           css.rel='stylesheet';

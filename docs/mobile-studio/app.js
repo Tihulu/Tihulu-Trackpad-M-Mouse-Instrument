@@ -5,6 +5,7 @@ import {performanceTimers} from './performance-timers.mjs';
 import {WORLD_SCALES,getScale,scaleLabel,groupLabel} from '../shared/world-scales.js';
 import {bankKey,pitchName,resolvePad,voicings,validPad,soundOptions,soundName} from './pad-bank.js';
 import {mountSongSets} from '../camera/song-sets.mjs';
+import {songRhythm} from '../camera/song-rhythm.mjs';
 import {mountCustomSets} from '../camera/custom-sets.mjs';
 import {readImportedSongs} from '../shared/song-import.mjs';
 import {MAX_PAD_COUNT,padKeys as shortcuts,gridSize,gridCount,chordBank,expandedDrums,drumProfile,placeDrum,switchDrumLayout,scaleFamily,SONG_REPERTOIRE,pocketScope,asSongPad,songBank,resizeSong} from './pad-library.js';
@@ -12,8 +13,8 @@ import {DRUM_KIT_TONES} from './drum-kits.js';
 import {makeDrumEditor,makePadLibrary} from './pad-presets.js';
 import {makePadEditor} from './pad-editor.js';
 import {mountMeter} from '../camera/meter-editor.mjs';
-import {groupSteps,normalizeMeter} from '../camera/meter.mjs';
-import {normalizeDrumPattern,mountDrumPattern,withMeter} from './drum-pattern.mjs';
+import {groupSteps,normalizeMeter,validGroups,validSignature,meterKey} from '../camera/meter.mjs';
+import {normalizeDrumPattern,mountDrumPattern,withMeter,chooseDrumStyle} from './drum-pattern.mjs';
 import {restoreSongSettings,trackpadProfile,useSongNotes,songTitle} from './trackpad-songs.js';
 import {mountScaleStudio} from './scale-studio.js';
 import {restoreTunings,tunedScale} from './scale-tuning.js';
@@ -404,7 +405,13 @@ function preview(pitch,sound){
 }
 const currentTrackpad=()=>trackpadProfile(settings.trackpad);
 function selectTrackpadSong(song,changes){
-  // Loading a note layout must not touch the running song, BPM or pad banks.
+  // Choosing a solo scale while backing is playing must never retime it.
+  // Subsequent edits to the same layout also keep a manual tempo.
+  if(song && song.id!==settings.trackpad.songId && !held.has(autoOwners[0]) &&
+     !held.has(autoOwners[1]) && !engine.seq.scores.size && !engine.seq.pendingScores.size &&
+     engine.loop.state==='idle' && engine.seq.origin===null && !latched.some(i=>i!=null)){
+    applySongRhythm(song,0);
+  }
   useSongNotes(settings.trackpad,song,changes);
   save();renderTrackpad();midiPanel?.refresh();
 }
@@ -1222,6 +1229,31 @@ const meterView=mountMeter($('#session-meter'),{value:settings.meter,lang:displa
   renderLanes();save();
 }});
 engine.loop.subscribe(()=>meterView.lock(engine.loop.state!=='idle'));
+function applySongRhythm(song,group){
+  const rhythm=songRhythm(song);
+  if(!Number.isFinite(rhythm?.bpm))return;
+  setTempo(rhythm.bpm);
+  if(engine.loop.state==='idle'){
+    if(rhythm.meter && meterKey(settings.meter)!==meterKey(rhythm.meter)){
+      setSessionMeter(rhythm.meter);
+      meterView.set(settings.meter,displayLanguage);
+    }
+    const pads=profile(group);
+    if(rhythm.style){
+      pads.drumPattern=chooseDrumStyle(pads.drumPattern,rhythm.style);
+      engine.setDrumPattern(group,pads.drumPattern);
+    }
+    renderLanes();
+  }
+  window.dispatchEvent(new CustomEvent('tihulu-song-tempo',{detail:engine.loop.state==='idle'?rhythm:{bpm:rhythm.bpm}}));
+}
+window.addEventListener('tihulu-session-meter',({detail})=>{
+  const value=detail?.meter;
+  if(!validSignature(value?.numerator,value?.denominator) || !validGroups(value.groups,value.numerator) ||
+     meterKey(settings.meter)===meterKey(value) || setSessionMeter(normalizeMeter(value))===false)return;
+  meterView.set(settings.meter,displayLanguage);
+  renderLanes();save();
+});
 function renderText(languageOnly=false){
   meterView.set(settings.meter,displayLanguage);
   midiPanel?.refresh();
@@ -1442,9 +1474,8 @@ const openPadLibrary=makePadLibrary({t,language:()=>displayLanguage,getGroup:edi
         engine.setPartSound('chords',pads.sound,editGroup());
       }
     }
-    if(Number.isFinite(songBpm))setTempo(songBpm);
+    if(part==='chords' && Number.isFinite(songBpm))applySongRhythm(resolveSong(bank),editGroup());
     pads.loadedBanks[part]=info;save();renderInstrument();
-    if(Number.isFinite(songBpm))window.dispatchEvent(new CustomEvent('tihulu-song-tempo',{detail:{bpm:songBpm}}));
   }
 });
 const openDrumEditor=makeDrumEditor({t,getDrumLayout:()=>editProfile().drumLayout,read:()=>editProfile().drums.slice(0,visibleCount(seatPart('drums'))),assign(i,pad){editProfile().drums[i]=pad;save();renderInstrument();}});

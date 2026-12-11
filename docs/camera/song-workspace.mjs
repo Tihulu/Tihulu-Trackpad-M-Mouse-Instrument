@@ -1,13 +1,13 @@
-import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
-import {SONG_REPERTOIRE,songTempoLabel} from "./song-repertoire.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
-import {studioScales} from "./scale-catalog.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
-import {createSongTransport} from "./song-player.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
-import {songRhythm} from "./song-rhythm.mjs";
-import {drumStyleLabel} from "./drum-pattern.mjs";
-import {initialFingerBank,fingerSteps,mountFingerSets} from "./camera-presets.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
+import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs";
+import {SONG_REPERTOIRE,songTempoLabel} from "./song-repertoire.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs";
+import {studioScales} from "./scale-catalog.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs";
+import {createSongTransport} from "./song-player.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs";
+import {songRhythm} from "./song-rhythm.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs";
+import {drumStyleLabel} from "./drum-pattern.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs";
+import {initialFingerBank,fingerSteps,mountFingerSets} from "./camera-presets.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs";
 import {createSongDraft,normalizeSongDraft,compileSong,compileRepertoireBank,songID,songStyles,songTunings,songMeters,songNotes,
-  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
+  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs";
 
 const pitchNames = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
 const rounded = value => Number(value.toFixed(2));

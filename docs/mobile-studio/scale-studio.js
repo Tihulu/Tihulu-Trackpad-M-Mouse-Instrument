@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {WORLD_SCALES,getScale,groupLabel,scaleLabel} from '../shared/world-scales.js';
+import {songRhythm} from '../camera/song-rhythm.mjs';
 import {songProfile,trackpadSongs,songTitle} from './trackpad-songs.js';
 import {normalizeSongSearch,matchesSongSearch} from '../shared/song-search.mjs';
 import {bankKey,pitchName} from './pad-bank.js';
@@ -60,7 +61,7 @@ function markup(t,trackpad){
       </select>
       <label><input id="trackpad-song-micro" type="checkbox"> ${t('Microtonal','Mikrotonal')}</label>
     </div>
-    <small>${t('Choose a song to see its scale and passing notes. The backing keeps playing.','Diziyi ve ara notaları görmek için şarkı seç. Eşlik çalmaya devam eder.')}</small>
+    <small>${t('When stopped, applying a song also sets its tempo and rhythm. Playing accompaniment keeps its timing.','Eşlik durmuşsa şarkıyı uyguladığında tempo ve ritim de ayarlanır. Çalan eşliğin zamanlaması korunur.')}</small>
     <div id="trackpad-song-results"></div>
   </section>
   <section id="scale-tuner">
@@ -218,7 +219,9 @@ export function mountScaleStudio({language,profile,preview,stopPreview,roundedMi
       button.setAttribute('aria-pressed',String(score?.song.id===song.id));
       const info=songProfile(prefs,song);
       text.textContent=songTitle(song,language());
-      detail.textContent=pitchName(info.root,language())+' · '+scaleLabel(info.scale,language());
+      const rhythm=songRhythm(song),meter=rhythm?.meter;
+      detail.textContent=[pitchName(info.root,language()),scaleLabel(info.scale,language()),
+        rhythm && rhythm.bpm+' BPM',meter && meter.numerator+'/'+meter.denominator].filter(Boolean).join(' · ');
       const extras=info.extraNotes.map(pc=>{
         const offset=info.extraCents[pc]??info.originalCents[pc]??0;
         return pitchName(pc,language())+(offset<0?'↓':offset>0?'↑':'');

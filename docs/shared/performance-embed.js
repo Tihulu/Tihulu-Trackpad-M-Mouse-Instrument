@@ -103,7 +103,7 @@ export function mountPerformanceStudio(frame, key, {onPanic, onSongTempo} = {}) 
     }, 0);
   };
   const songTempo = event => {
-    if (frame.contentDocument === doc) onSongTempo?.(event.detail?.bpm);
+    if (frame.contentDocument === doc) onSongTempo?.(event.detail?.bpm,event.detail?.meter);
   };
   win.addEventListener('tihulu-song-tempo', songTempo);
   win.addEventListener('keydown', escape, true);

@@ -4,6 +4,8 @@ import {normalizeBank} from './world-bank.js?v=xbox-tuning-1';
 import {getScale, scaleLabel, groupLabel} from '../shared/world-scales.js';
 import {SONG_REPERTOIRE, songTempoLabel} from '../camera/song-repertoire.mjs?v=song-tempos-1';
 import {songPage,readOrder,legacyArrangement} from '../camera/song-sets.mjs';
+import {songRhythm} from '../camera/song-rhythm.mjs';
+import {drumStyleLabel} from './drum-pattern.mjs?v=drum-kits-1';
 import {matchesSongSearch} from '../shared/song-search.mjs';
 import {mountSongImport, readImportedSongs} from '../shared/song-import.mjs';
 
@@ -285,7 +287,11 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
       if (song) status.textContent = say('Assign at least one musical pad before loading a song.', 'Şarkıyı yüklemeden önce en az bir müzik padi ata.');
       return;
     }
-    const info = song ? [scaleLabel(getScale(song.scaleId),lang),song.root, song.meter, songTempoLabel(song,lang), song.description?.[lang] || song.description?.en].filter(Boolean).join(' · ') :
+    const rhythm=song && songRhythm(song);
+    const signature=rhythm?.meter && rhythm.meter.numerator+'/'+rhythm.meter.denominator;
+    const meter=signature && !song.meter?.includes(signature)?signature:song?.meter;
+    const groove=rhythm && say('Drums · ','Davul · ')+drumStyleLabel(rhythm.style,lang);
+    const info = song ? [scaleLabel(getScale(song.scaleId),lang),song.root, meter, songTempoLabel(song,lang), groove, song.description?.[lang] || song.description?.en].filter(Boolean).join(' · ') :
       say('Saved assignments, controller gestures and playing settings.', 'Kayıtlı tuş atamaları, kol hareketleri ve çalım ayarları.');
     const sourceSong = song || playerSong(mapped, storage);
     const slots = sourceSong ? songSlots(mapped) : SONG_BUTTONS.slice(0,8);
@@ -356,7 +362,7 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
   load.addEventListener('click', () => {
     const song = factory.get(selected);
     const saved = readRecord(storage, keyPrefix + selected);
-    if (song) apply(applyRepertoire(player, song), localizedTitle(song), song.bpm);
+    if (song) apply(applyRepertoire(player, song), localizedTitle(song), songRhythm(song));
     else if (saved) apply(applyPersonal(player, saved), saved.name);
     else {personal = personalSongs(storage); selected = ''; populate(); update();}
   });

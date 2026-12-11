@@ -1,16 +1,16 @@
-import {cameraLanguage, cameraText, putCameraText} from "./camera-language.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
-import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
-import {matchesSongSearch} from "./song-search.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
-import {songRhythm} from "./song-rhythm.mjs";
-import {drumStyleLabel} from "./drum-pattern.mjs";
-import {linkScoreClock} from "./linked-score.mjs";
-import {mountSongImport, readImportedSongs} from "./song-import.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
-import {normalizeChordSlot} from "./music.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
-import {songPage, readOrder, mountSongSets} from "./song-sets.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
+import {cameraLanguage, cameraText, putCameraText} from "./camera-language.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs";
+import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs";
+import {matchesSongSearch} from "./song-search.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs";
+import {songRhythm} from "./song-rhythm.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs";
+import {drumStyleLabel} from "./drum-pattern.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs";
+import {linkScoreClock} from "./linked-score.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs";
+import {mountSongImport, readImportedSongs} from "./song-import.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs";
+import {normalizeChordSlot} from "./music.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs";
+import {songPage, readOrder, mountSongSets} from "./song-sets.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs";
 
 const availableSongs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
 export const findRepertoireSong=id=>availableSongs().find(song=>song.id===id);
-import {studioScales} from "./scale-catalog.99b13c45041cd18f1176ae1427871b983fe142b2.mjs";
+import {studioScales} from "./scale-catalog.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs";
 
 const prefix = "tihulu.handStudio.presets.v1.";
 const viewKey = "tihulu.handStudio.view.v1";

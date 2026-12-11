@@ -502,3 +502,16 @@ dialog::backdrop{background:#19211cc4}.modal-heading {position:sticky;top:0;z-in
 #peer-usb-guide {margin-block:10px;overflow-wrap:anywhere}
 #peer-usb-guide button {width:100%;min-height:42px;white-space:normal}
 #receiver-delay {min-height:42px}
+
+#paired-studios:not([hidden]) {margin:10px 0;padding:12px;background:#e4ede2;border:1px solid #c2d4c7;border-radius:10px}
+#paired-studios button {flex:1;min-height:42px}
+#paired-studio[open] {
+  display:grid;grid-template-rows:auto minmax(0,1fr);width:100vw;max-width:none;
+  height:100dvh;max-height:none;box-sizing:border-box;margin:0;
+  padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  border:none;border-radius:0;overflow:hidden;background:var(--paper);
+}
+#paired-studio > div {display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px max(10px,env(safe-area-inset-right)) 6px max(10px,env(safe-area-inset-left));font-size:13px}
+#paired-studio output {font-size:12px;color:#2b6943}
+#paired-studio button {min-height:40px;padding:6px 12px}
+#paired-frame {width:100%;height:100%;border:0;background:var(--paper)}

@@ -46,15 +46,20 @@ async function check(url) {
     assert.equal(await page.locator('[data-song="radiohead-creep"]').count(),0);
     assert.equal(await page.locator('[data-song="repertoire-tr.ussak"]').count(),1);
     await page.uncheck('#trackpad-song-micro');
+    const initialTempo=await page.inputValue('#tempo');
+    assert.match(await page.locator('[data-song="radiohead-creep"] small').innerText(),/92 BPM · 4\/4/);
     await choose('creep','radiohead-creep');
     assert.ok(await page.isVisible(extra));
     await tap('#tune-cancel');
+    assert.equal(await page.inputValue('#tempo'),initialTempo);
     assert.deepEqual(await pitches(),free,'Cancel must leave the free layout unchanged');
 
     await tap('#trackpad-find-scale');
     await tap('#scale-songs');
     await choose('radiohead','radiohead-creep');
     await tap('#tune-apply');
+    assert.equal(await page.inputValue('#tempo'),'92');
+    assert.equal(await page.locator('#drum-pattern .groove-picker select').first().inputValue(),'rock');
     assert.deepEqual(await pitches(),creep(75),'One E-flat between D and E in G major');
     await tap('#trackpad-tune-scale');
     await tap(extra);

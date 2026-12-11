@@ -6,13 +6,14 @@ import {releaseOnStudioBlur} from '../shared/performance-embed.js';
 import {PerformanceLoop, mountPerformanceLoop} from './performance-loop.mjs';
 import {performanceTimers} from './performance-timers.mjs';
 import {mountMeter} from '../camera/meter-editor.mjs';
-import {barSteps,groupSteps,normalizeMeter,meterKey} from '../camera/meter.mjs';
+import {barSteps,groupSteps,normalizeMeter,meterKey,validSignature,validGroups} from '../camera/meter.mjs';
 import {syncAccompaniment,mountGamepadAccompaniment,lanePlayer,normalizeAccompaniment} from './gamepad-accompaniment.js?v=drum-kits-1';
-import {drumsAtStep,withMeter} from './drum-pattern.mjs?v=drum-kits-1';
+import {drumsAtStep,withMeter,chooseDrumStyle} from './drum-pattern.mjs?v=drum-kits-1';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {openSongPresets, SONG_BUTTONS, songButtons, songSlots, songScope, playerSong, rememberSongEdits, restoreSongButtons, retainSongLayout} from './song-presets.js?v=song-tempos-1';
 import {mountSongSets} from '../camera/song-sets.mjs';
 import {mountCustomSets} from '../camera/custom-sets.mjs';
+import {linkScoreClock,syncLinkedScore} from '../camera/linked-score.mjs';
 import {normalizeBank,applyBank,tonesForDegree,renderWorld,renderDegreePicker,selectedScale,scaleFields,formatPitch,midiMembers,midiMainChannel,mpeMembers,playsPitches,midiTuningOptions,midiControlTarget,midiTuningMode} from './world-bank.js?v=xbox-tuning-1';
 import {getScale,scaleLabel} from '../shared/world-scales.js';
 import { createGamepadPolling } from './gamepad-polling.js';
@@ -439,6 +440,7 @@ function saveTuning(p,mode,members) {
   releaseUnroutedVoices();save();render();return true;
 }
 function save(){
+  syncLinkedScore();
   refreshPlayerNames();
   const customSetSources=players.map(p=>customSetSlots.has(p.id) ? p.songId : null);
   try{
@@ -450,10 +452,17 @@ function save(){
 function updateSaveStatus(){const el=$('#save-status');if(el)el.innerHTML=icon(storageGood?'check':'help')+tr(storageGood?'Bu tarayıcıya kaydedildi':'Oturum geçici; dışa aktarabilirsin',storageGood?'Saved in this browser':'Temporary session; export to save');}
 function toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').classList.add('show');toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),4200);}
 
+// Never materialize an unused player's accompaniment just because a different
+// player loaded a song with a new time signature.
+function currentParts(player){
+  if(player.accompaniment)return player.accompaniment;
+  const value=normalizeAccompaniment(null,player.id);
+  value.drums=withMeter(value.drums,meter);
+  return value;
+}
 function syncSequences() {
   for(const p of players){
-    if(meterKey(p.accompaniment?.drums?.meter)===meterKey(meter))continue;
-    p.accompaniment??=normalizeAccompaniment(null,p.id);
+    if(!p.accompaniment || meterKey(p.accompaniment.drums.meter)===meterKey(meter))continue;
     p.accompaniment.drums=withMeter(p.accompaniment.drums,meter);
   }
   sequencer.setMeter(meter);
@@ -468,6 +477,20 @@ function syncSequences() {
     }
   }
 }
+function setSessionMeter(value){
+  if(loop.state!=='idle')return false;
+  meter=value;beat=-1;syncSequences();
+  accompanimentEditor?.set(currentParts(players[selected]).drums,lang);
+  const strip=$('.sequence-track');
+  if(strip)strip.outerHTML=sequenceStrip();
+  renderTransport();save();
+}
+window.addEventListener('tihulu-session-meter',event=>{
+  const value=event.detail?.meter;
+  if(!value || !validSignature(value.numerator,value.denominator) ||
+    !validGroups(value.groups,value.numerator) || meterKey(value)===meterKey(meter))return;
+  if(setSessionMeter(normalizeMeter(value))!==false)meterView?.set(meter,lang);
+});
 function render(){
   midiPanel?.refresh();
   rumble.render(document.documentElement.dataset.desktopLanguage || lang);
@@ -514,16 +537,9 @@ function render(){
   accompanimentEditor=null;meterView=null;
   if(view==='play'){
     const player=players[selected];
-    meterView=mountMeter($('#session-meter'),{value:meter,lang,shared:true,onChange(value){
-      if(loop.state!=='idle')return false;
-      meter=value;beat=-1;syncSequences();
-      accompanimentEditor?.set(player.accompaniment.drums,lang);
-      const strip=$('.sequence-track');
-      if(strip)strip.outerHTML=sequenceStrip();
-      renderTransport();save();
-    }});
+    meterView=mountMeter($('#session-meter'),{value:meter,lang,shared:true,onChange:setSessionMeter});
     meterView.lock(loop.state!=='idle');
-    accompanimentEditor=mountGamepadAccompaniment($('#player-accompaniment'),player,players,lang,value=>{
+    accompanimentEditor=mountGamepadAccompaniment($('#player-accompaniment'),{...player,accompaniment:currentParts(player)},players,lang,value=>{
       const previous=player.accompaniment;
       const style=value.drums.style;
       const changeKit=style!==(previous?.drums?.style??'rock') && followsDrumStyle(player)
@@ -590,7 +606,7 @@ function renderStudio(){
   const p=players[selected];
   const labels=Object.fromEntries(BUTTONS.map(b=>[b.index,mappingName(p.buttons[b.index])]));
   const axisLabels=Object.fromEntries(AXES.map(a=>[a.id,actionName(p.axes[a.id]?.action||'off')]));
-  return `<div class="studio-grid"><div class="left-column"><section class="panel controller-panel"><div class="panel-heading"><div><div class="eyebrow inline">${tr('OYUNCU','PLAYER')} 0${selected+1} / ${escapeHTML(roleName(p.role).toUpperCase())}</div><h2><button class="name-edit" data-rename="${selected}">${escapeHTML(p.name)}${icon('edit')}</button></h2></div><span class="chip ${connected[selected]?'connected':''}">${connected[selected]?'XBOX / '+tr('BAĞLI','CONNECTED'):tr('XBOX / ÖNİZLEME','XBOX / PREVIEW')}</span></div>${controllerMap({player:p,labels,axisLabels,lang})}${p.role==='helper'?renderAnalogAssignments(p):''}<div class="control-selection"><button class="button subtle small" id="song-presets">${icon('grid')}${tr('Şarkı presetleri','Song presets')}</button>${calibrationButton(selected)}<button class="learn-button ${learn?'active':''}" id="learn-button">${icon('hand')}${learn?tr('Kolda bir tuşa bas…','Press a controller button…'):tr('Ses ataması seç','Choose sound assignment')}</button></div></section>${p.role==='helper'?renderHelpers(p):renderPads(p)}<details class="panel world-bank"><summary>${tr('Eşlik','Accompaniment')}</summary>${p.role==='drums'?renderGrooveLink(p):''}<div id="session-meter"></div><div id="player-accompaniment"></div>${sourceLatchControl('accompaniment')}<p class="field-help">${tr('Oturumu başlat. Arpej ve bas seçili oyuncunun akorlarını izler. Davul seçilen ölçüde 10. MIDI kanalında çalar.','Start the session. Arpeggiator and bass follow the selected player. Drums follow the meter on MIDI channel 10.')}</p></details></div><aside class="right-column">${renderInspector(p)}<div class="panel-note">${icon(p.role==='helper'?'keyboard':'headphones')}<div>${p.role==='helper'?tr('<b>MIDI klavyen çalsın, kolun şekillendirsin.</b> Sustain, vibrato ve filtreyi aynı anda kontrol et.','<b>Play the keyboard. Shape it with your controller.</b> Combine sustain, vibrato and filter controls.'):tr('<b>Kol olmadan da deneyebilirsin.</b> A–K tuşlarıyla veya ekrandaki pad’lerle çal.','<b>No controller? You can still play.</b> Use the A–K keys or tap the pads below.')}</div></div></aside></div>`;
+  return `<div class="studio-grid"><div class="left-column"><section class="panel controller-panel"><div class="panel-heading"><div><div class="eyebrow inline">${tr('OYUNCU','PLAYER')} 0${selected+1} / ${escapeHTML(roleName(p.role).toUpperCase())}</div><h2><button class="name-edit" data-rename="${selected}">${escapeHTML(p.name)}${icon('edit')}</button></h2></div><span class="chip ${connected[selected]?'connected':''}">${connected[selected]?'XBOX / '+tr('BAĞLI','CONNECTED'):tr('XBOX / ÖNİZLEME','XBOX / PREVIEW')}</span></div>${controllerMap({player:p,labels,axisLabels,lang})}${p.role==='helper'?renderAnalogAssignments(p):''}<div class="control-selection"><button class="button subtle small" id="song-presets">${icon('grid')}${tr('Şarkı presetleri','Song presets')}</button>${calibrationButton(selected)}<button class="learn-button ${learn?'active':''}" id="learn-button">${icon('hand')}${learn?tr('Kolda bir tuşa bas…','Press a controller button…'):tr('Ses ataması seç','Choose sound assignment')}</button></div></section>${p.role==='helper'?renderHelpers(p):renderPads(p)}<details class="panel world-bank"><summary>${tr('Eşlik','Accompaniment')}</summary>${p.role==='drums'?renderGrooveLink(p):''}<p class="field-help"><strong>Computer Sequencer</strong> · ${tr('Şarkı veya kendi setin için Çal’a bas. Akor, arpej, bas ve davul bu cihazda aynı saati izler.', 'Press Play on a song or your own set. Chords, arpeggio, bass and drums share one clock on this device.')}</p><div id="session-meter"></div><div id="player-accompaniment"></div>${sourceLatchControl('accompaniment')}<p class="field-help">${tr('Oturumu başlat. Arpej ve bas seçili oyuncunun akorlarını izler. Davul seçilen ölçüde 10. MIDI kanalında çalar.','Start the session. Arpeggiator and bass follow the selected player. Drums follow the meter on MIDI channel 10.')}</p></details></div><aside class="right-column">${renderInspector(p)}<div class="panel-note">${icon(p.role==='helper'?'keyboard':'headphones')}<div>${p.role==='helper'?tr('<b>MIDI klavyen çalsın, kolun şekillendirsin.</b> Sustain, vibrato ve filtreyi aynı anda kontrol et.','<b>Play the keyboard. Shape it with your controller.</b> Combine sustain, vibrato and filter controls.'):tr('<b>Kol olmadan da deneyebilirsin.</b> A–K tuşlarıyla veya ekrandaki pad’lerle çal.','<b>No controller? You can still play.</b> Use the A–K keys or tap the pads below.')}</div></div></aside></div>`;
 }
 const soundNames = new Map(PAD_SOUNDS.map(sound=>[sound.id,sound.name]));
 function padSoundName(id) {
@@ -856,19 +872,35 @@ function padSnapshot(slot,index,notes) {
   if (!isPitched(mapping)) return null;
   return {index,label:mappingName(mapping),notes:[...(notes ?? mapping.notes ?? [mapping.note])],sound:mapping.sound};
 }
+function playerScoreClock(slot,slots) {
+  const clock=sequencer.scoreClock(()=>performanceEngine.running || startPlaying());
+  return linkScoreClock(clock,()=>{
+    const player=players[slot], own=currentParts(player);
+    // Pocket has one destination per part. Prefer this player's own lane,
+    // then the first player assigned to follow this same chord source.
+    const followers=[own,...players.filter(p=>p.id!==slot).map(p=>p.accompaniment)].filter(p=>p?.source===slot);
+    const pattern=key=>followers.find(p=>p[key]!=='off')?.[key] ?? 'off';
+    const drums=followers.find(p=>p.drums.enabled)?.drums ?? {...own.drums,enabled:false};
+    const dry=(own.source!==slot || own.dry) && (!sequencePart(player.padPreset) ||
+      (player.sequence?.playChord===true && (player.sequence.source ?? slot)===slot));
+    return {bpm,meter,drums,arp:pattern('arp'),bass:pattern('bass'),dry,...transitionSettings(player.transition)};
+  },slots ? step=>{
+    // A one-button page makes the absolute step the edit index, even in a
+    // queue of repeated or reordered pages. Custom sets already store notes.
+    const id=slots[step.index%slots.length];
+    const mapping=songButtons(players[slot],[id],[step.chord],step.index)[id];
+    return mapping.notes ?? [mapping.note];
+  } : undefined);
+}
 function customPanel(root,slot) {
   let auto=null;
   const controller=mountCustomSets(root,{
     scope:songScope(players[slot]),language:()=>lang,bpm:()=>bpm,
+    scoreClock:playerScoreClock(slot),
     pads:()=>BUTTONS.map(({index})=>padSnapshot(slot,index)).filter(Boolean),
     padLabel:index=>buttonLabel(index,lang),
-    async onPlay(chord) {
+    onPlay(chord) {
       const request=auto={};
-      if (!performanceEngine.running) {
-        const ready=await startPlaying();
-        if (auto!==request) return;
-        if (!ready) { controller.stop();return; }
-      }
       const sound=isPadSound(chord.sound) ? chord.sound : undefined;
       if (!performanceEngine.customSetChord(slot,{notes:chord.notes,sound})) return;
       const pad=padSnapshot(slot,chord.index);
@@ -926,22 +958,20 @@ function syncSongPanel() {
   let auto = null;
   const controller = mountSongSets(root,{
     song, size:slots.length, scope:songScope(player), page:player.songPage,
+    scoreClock:playerScoreClock(slot,slots),
     retainLayout:retainSongLayout(player,song),
     language:()=>lang, bpm:()=>bpm, labels:()=>slots.map(i=>mappingName(players[slot].buttons[i])),
     onPage(chords,page) {
       const current = players[slot];
-      performanceEngine.releaseBindings(slot,slots,{keepHeld:true});
+      performanceEngine.releaseBindings(slot,slots,{keepHeld:true,continuing:controller.playing});
       current.buttons = songButtons(current,slots,chords,page);
       current.songPage = page;
       updateSongLabels(current,slots);
       save();
     },
-    async onPlay(position) {
-      const request = auto = {index:slots[position]};
-      const ready = await startPlaying();
-      if (auto !== request) return;
-      if (!ready) { controller.stop(); return; }
-      performanceEngine.songButton(slot,request.index,true);
+    onPlay(position) {
+      auto = {index:slots[position]};
+      performanceEngine.songButton(slot,auto.index,true);
     },
     onRelease() {
       if (auto) performanceEngine.songButton(slot,auto.index,false,!controller.playing);
@@ -1480,17 +1510,26 @@ document.addEventListener('click',async e=>{
     modalKind = 'song-presets';
     openSongPresets({
       player: players[slot], lang, storage: profileStorage, showModal, escapeHTML, options, mappingName,
-      apply(next, name, songBpm) {
+      apply(next, name, rhythm) {
         releaseController(slot);
         customSetSlots.delete(slot);
         if (songPanel?.slot===slot) { songPanel.controller.destroy(); songPanel=null; }
         players[slot] = withPlayerDisplay(next, lang, players[slot]);
         audio.setKit(slot, next.kit);
         primeTriggerRests(slot);
-        if (Number.isFinite(songBpm)) bpm=songBpm;
-        save(); closeModal(); render();
+        if(rhythm){
+          if(Number.isFinite(rhythm.bpm))bpm=rhythm.bpm;
+          if(rhythm.meter && loop.state==='idle'){meter=normalizeMeter(rhythm.meter);beat=-1;}
+          // The clock is shared. Only the destination player's kit gets
+          // the preset groove, retaining custom rows, mute and gate choices.
+          const parts=players[slot].accompaniment??=normalizeAccompaniment(null,slot);
+          parts.drums=chooseDrumStyle(withMeter(parts.drums,meter),rhythm.style);
+        }
+        closeModal(); render();save();
         $('#gamepad-song-sets')?.scrollIntoView({block:'start'});
-        if (Number.isFinite(songBpm)) window.dispatchEvent(new CustomEvent('tihulu-song-tempo',{detail:{bpm}}));
+        if (Number.isFinite(rhythm?.bpm)) window.dispatchEvent(new CustomEvent('tihulu-song-tempo',{
+          detail:{bpm,meter:rhythm.meter && loop.state==='idle'?meter:null,style:rhythm.style}
+        }));
         toast(tr('Yüklendi', 'Loaded') + ' · ' + name + ' · P' + (slot + 1));
       }
     });
@@ -1857,7 +1896,9 @@ document.addEventListener('keyup',e=>{
 });
 releaseOnStudioBlur(releaseHandInputs);
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden) {songPanel?.controller.stop();releaseHandInputs();}
+  // The score shares the background-capable clock with the accompaniment.
+  // A tab switch releases physical inputs. Freeze and pagehide still stop it.
+  if(document.hidden) releaseHandInputs();
   else if(performanceEngine.running && audio.context && !audio.ready) audio.start().then(ok=>{
     if (!ok && performanceEngine.running) toast(tr('Tarayıcı sesi askıya aldı. Sesi sürdürmek için Durdur, ardından Sesi başlat düğmesine bas.', 'The browser suspended audio. Press Stop, then Start playing to resume sound.'));
   });

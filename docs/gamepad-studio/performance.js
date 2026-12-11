@@ -397,19 +397,23 @@ export class Performance {
 
   // Timed song notes have their own owner. A physical hit on the same pad,
   // the user's latch mode and the performance looper remain independent.
-  songButton(slot, index, down, stopping = false) {
+  songButton(slot, index, down, stopping = true) {
     const key = `p${slot}:song:${index}`;
-    this._release(key,!stopping);
-    if (stopping) this._syncChord(slot,false,'live',true);
+    // A step transition releases the old dry notes but must never send
+    // an empty chord to followers before the next attack in this same tick.
+    this._release(key,false);
+    if (!down && stopping) this._syncChord(slot,false,'live',true);
     this.onButton(slot,index,down,'song');
     if (!down || !this.running) return;
     const player = this.getPlayers()[slot], mapping = player?.buttons[index];
-    if (!['chord','note'].includes(mapping?.type)) return;
+    if (!['chord','note'].includes(mapping?.type)) return this._syncChord(slot,false,'live',true);
     const isChord = mapping.type === 'chord';
     this._startGesture(key,{
       slot, notes:isChord ? mapping.notes : [mapping.note], isChord,
       velocity:player.velocity, sound:mapping.sound
     },'song',null);
+    // A full note-range rejection is a rest, not a held previous chord.
+    if (!this.active.has(key)) this._syncChord(slot,false,'live',true);
   }
 
   // A free-play set owns its captured notes, even if the original button is
@@ -492,7 +496,7 @@ export class Performance {
     else if (!sourceOnly && p.padPreset === 'bass') this.onRhythm('bass',notes[0],velocity,slot);
     if (record.internal && drum) this.audio.playDrum(drum,velocity,record.target,`${key}:drum`);
     if (!sourceOnly) this.onEvent({slot,kind:'note',notes,velocity,midi:record.midi,internal:record.internal,channel});
-    if (!drum) this._syncChord(slot,true,mode==='loop' ? 'loop' : 'live',unlatching || mode==='loop');
+    if (!drum) this._syncChord(slot,true,mode==='loop' ? 'loop' : 'live',unlatching || mode==='loop' || mode==='song');
     if (record.capture) this.onPadStrike?.(slot,index,notes);
     if (mode==='oneshot') record.timer=performanceTimers.setTimeout(()=>{
       if (this.active.get(key)===record) this._release(key);
@@ -727,7 +731,7 @@ export class Performance {
     if (internal) this.audio.noteOn(note, 92, target, `${key}:n${note}`,padSoundFor(this.getPlayers()[target]));
     this._syncChord(slot,true);
   }
-  releaseBindings(slot, indices, {keepHeld = false} = {}) {
+  releaseBindings(slot, indices, {keepHeld = false,continuing = false} = {}) {
     if (indices.includes(this.latchedPads.get(slot)?.index)) {this.latchedPads.delete(slot);this.onSourceLatch?.(slot);}
     for (const [key, record] of this.active) {
       if (keepHeld && record.mode === 'hold') continue;
@@ -736,7 +740,7 @@ export class Performance {
     for (const [key, control] of this.controlButtons) {
       if (control.slot === slot && indices.includes(control.index)) this._releaseButtonControl(key);
     }
-    this._syncChord(slot,false,'live',!keepHeld);
+    if(!continuing)this._syncChord(slot,false,'live',!keepHeld);
   }
   releaseHands() {
     const slots = new Set();

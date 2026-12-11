@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {ChordClock} from './chord-timing.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
-import {barSteps, groupSteps, isCommonTime, normalizeMeter} from './meter.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
-export {transitionSettings} from './chord-timing.99b13c45041cd18f1176ae1427871b983fe142b2.mjs';
+import {ChordClock} from './chord-timing.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs';
+import {barSteps, groupSteps, isCommonTime, normalizeMeter} from './meter.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs';
+export {transitionSettings} from './chord-timing.2cafd52d0a6af4dda4192293a9b32114259e6116.mjs';
 
 export const STRIDE = Object.freeze({'1/4':4, '1/8':2, '1/16':1});
 export const EPSILON = 1e-7;
