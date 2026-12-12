@@ -521,6 +521,11 @@ const popularVoicings = {
 };
 
 const popularSongs = [
+  {id:"baris-manco-donence",bpm:107,artist:"Barış Manço",title:"Dönence",tonic:52,mode:"Natural Minor",
+    pads:["Em","F","G","Am","Em"],phrase:[1,2,3,4],lengths:[4,4,4,4],
+    en:"A simplified Em–F practice vamp, with G and Am as optional introductory colors. This is a learning arrangement, not a note-for-note transcription.",
+    tr:"Em–F odaklı sadeleştirilmiş eşlik. G ve Am giriş için seçeneklerdir; bu orijinal kaydın birebir notası değildir.",
+    source:["Chordify · Dönence","https://chordify.net/chords/baris-manco-donence-3"]},
   {id:"radiohead-creep", bpm:92, artist:"Radiohead", title:"Creep", tonic:55, mode:"Major",
     pads:["G","B/F#","C/G","Cm/G","G5"], phrase:[1,2,3,4], lengths:[8,8,8,8],
     voices:{"B/F#":[42,59,63,66],"C/G":[43,60,64,67],"Cm/G":[43,60,63,67]},
