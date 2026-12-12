@@ -89,7 +89,8 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
     },
     onGrid(step){
       deliver(()=>{
-        for(const hit of kitHitsAtStep(settings.drums,step,kit))target('drums')?.drumHit(hit);
+        const selectedKit=routes.drums.mode==='follow'?kit:validatedKit(routes.drums.voice);
+        for(const hit of kitHitsAtStep(settings.drums,step,selectedKit))target('drums')?.drumHit(hit);
         if(grooveMetronome && step%(16/meter.denominator)===0)
           target('drums')?.drumHit({id:'rim',note:76,velocity:step===0||(!isCommonTime(meter)&&groupSteps(meter).includes(step))?84:65});
       });
