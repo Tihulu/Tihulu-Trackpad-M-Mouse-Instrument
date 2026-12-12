@@ -557,7 +557,7 @@ function render(){
         $('#player-accompaniment').closest('details').open=true;
         $('#player-accompaniment .groove-picker select')?.focus({preventScroll:true});
       }
-    },midi.outputs);
+    },midi.outputs,DRUM_KIT_TONES);
     refreshSourceLatches();
   }
   if(view==='play'){bindMapHighlights($('.controller-map'));updateSequenceStatus(selected);}
