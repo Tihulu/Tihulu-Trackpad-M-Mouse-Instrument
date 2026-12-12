@@ -1,0 +1,50 @@
+name: Accompaniment MIDI routing and song preset QA
+on:
+  pull_request:
+    branches: [gh-pages]
+    paths:
+      - 'docs/gamepad-studio/**'
+      - 'docs/camera/**'
+      - 'docs/shared/accompaniment-part-routes.mjs'
+      - 'tests/accompaniment-independent-routing.test.mjs'
+      - '.github/workflows/accompaniment-independent-routing.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check JavaScript syntax
+        run: |
+          node --check docs/shared/accompaniment-part-routes.mjs
+          node --check docs/gamepad-studio/performance.js
+          node --check docs/gamepad-studio/app.js
+          node --check docs/gamepad-studio/gamepad-accompaniment.js
+          node --check docs/gamepad-studio/core.js
+          node --check docs/camera/camera-accompaniment.mjs
+          node --check docs/camera/player.mjs
+          node --check docs/camera/song-repertoire.mjs
+      - name: Run independent routing and note-release tests
+        run: node --test tests/accompaniment-independent-routing.test.mjs
+      - name: Check Hand Studio asset mirror
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib
+          camera=pathlib.Path('docs/camera')
+          manifest=json.loads((camera/'source.json').read_text())
+          for name in ('camera-accompaniment.mjs','player.mjs','song-repertoire.mjs'):
+              hashed=manifest['versionedAssets'][name]
+              assert (camera/name).read_bytes() == (camera/hashed).read_bytes(), name
+              for path in (name,hashed):
+                  actual=hashlib.sha256((camera/path).read_bytes()).hexdigest()
+                  assert manifest['files'][path] == actual, (path,actual)
+          assert 'baris-manco-donence' in (camera/'song-repertoire.mjs').read_text()
+          for studio in ('mobile-studio','gamepad-studio','scale-piano'):
+              assert 'song-repertoire' in (pathlib.Path('docs')/studio/'index.html').read_text(),studio
+          print('Shared Dönence preset and Hand Studio asset integrity verified.')
+          PY
