@@ -255,7 +255,7 @@ export function sanitizePlayer(raw, index = 0) {
     transition:transitionSettings(source.transition ?? {
       retriggerCommon:Object.values(buttons).some(b=>b.type==='chord' && b.mode==='toggle'),
     }),
-    ...(source.accompaniment ? {accompaniment:{...normalizeAccompaniment(source.accompaniment,index),routes:normalizePartRoutes(source.accompaniment.routes)}} : {}),
+    ...(source.accompaniment ? {accompaniment:{...normalizeAccompaniment(source.accompaniment,index),...(source.accompaniment.routes ? {routes:normalizePartRoutes(source.accompaniment.routes)} : {})}} : {}),
     ...(source.worldBank && typeof source.worldBank==='object'?{worldBank:normalizeBank(source.worldBank,index)}:{}),
     ...(role === 'pads' && part ? {sequence:sequenceSettings(part,source.sequence,index)} : {}),
     ...(['jam', 'drums', 'helpers'].includes(source.namePreset) ? { namePreset: source.namePreset } : {}),
