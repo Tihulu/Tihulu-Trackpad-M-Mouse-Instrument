@@ -6,6 +6,8 @@ import {syncLinkedScore} from './linked-score.ba14b7469b524b264631a32be844f4e091
 import {drumsAtStep,normalizeParts,mountPartControls,withMeter,chooseDrumStyle} from './drum-pattern.ba14b7469b524b264631a32be844f4e091a10dc1.mjs';
 import {drumBanks,drumVoices,resolveDrumHit,populateDrumBanks} from './drums.ba14b7469b524b264631a32be844f4e091a10dc1.mjs';
 import {performanceTimers} from './performance-timers.ba14b7469b524b264631a32be844f4e091a10dc1.mjs';
+import {ACCOMPANIMENT_PARTS,normalizePartRoutes,mountPartRouting} from '../shared/accompaniment-part-routes.mjs';
+import {handTones} from './hand-voices.ba14b7469b524b264631a32be844f4e091a10dc1.mjs';
 
 const preference='tihulu.handStudio.accompaniment.v1';
 const names=['accompaniment:arp','accompaniment:bass'];
@@ -21,10 +23,12 @@ export function kitHitsAtStep(pattern,step,kit) {
   }
   return hits.values();
 }
-export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onError,legato,onLegato}) {
+export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onError,legato,onLegato,createPartOutput,getPartPorts,onConnectPartMidi}) {
   let saved;
   try {saved=JSON.parse(localStorage.getItem(preference));} catch {}
   let settings=normalizeParts(saved,SEQUENCE_PATTERNS), bpm=tempo(saved?.bpm);
+  let routes=normalizePartRoutes(saved?.routes,{arp:'triangle',bass:'sine',drums:'studio'});
+  let partOutputs={},routeEditor=null;
   let meter=normalizeMeter(saved?.meter??settings.drums.meter);
   settings.drums=withMeter(settings.drums,meter);
   let timing=transitionSettings(saved);
@@ -40,6 +44,30 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
   const kitMenu=get('accompanimentKit');
   const smooth=get('accompanimentSmooth'),tolerance=get('accompanimentTolerance'),retrigger=get('accompanimentRetrigger');
   const partsEnabled=()=>settings.arp!=='off'||settings.bass!=='off'||settings.drums.enabled;
+  const target=key=>partOutputs[key]??output;
+  function retireParts(){
+    const old=Object.values(partOutputs);partOutputs={};
+    for(const entry of old){try{entry.silence?.();}catch{}void Promise.resolve(entry.close?.()).catch(e=>void onError(e.message));}
+  }
+  async function prepareParts(){
+    if(!createPartOutput)return;
+    const pending={};
+    try {
+      for(const key of ACCOMPANIMENT_PARTS){
+        const route=routes[key];
+        if(route.mode==='follow')continue;
+        if((route.mode==='midi'||route.mode==='both')&&!route.port)
+          throw Error('Choose a MIDI output for '+key+'.');
+        pending[key]=await createPartOutput(key,route);
+        if(pending[key]?.audioState&&pending[key].audioState!=='running')
+          await pending[key].resumeAudio?.();
+      }
+      partOutputs=pending;
+    } catch(error){
+      for(const entry of Object.values(pending)){try{entry.silence?.();}catch{}void Promise.resolve(entry.close?.()).catch(()=>{});}
+      throw error;
+    }
+  }
   const say=(en,tr)=>cameraLanguage==='tr'?tr:en;
   // Any failed delivery uses the studio's existing stop/retry path for this port.
   function deliver(action){
@@ -50,19 +78,21 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
     onVoicesChanged(lane,voices){
       if (!output) return;
       deliver(()=>{
-        if (!voices.length) {output.releaseSource(names[lane]);return;}
+        const sink=target(lane===0?'arp':'bass');
+        if (!voices.length) {sink.releaseSource(names[lane]);return;}
         const doubled=lane===0 && settings.dry ? new Set([...held.values()].flat()) : null;
         const pitches=voices.map(({note,velocity})=>({
           pitch:doubled?.has(note) ? note+(note<=115?12:-12) : note,velocity,
         }));
-        output.updateSource(names[lane],pitches);
+        sink.updateSource(names[lane],pitches);
       });
     },
     onGrid(step){
       deliver(()=>{
-        for(const hit of kitHitsAtStep(settings.drums,step,kit))output?.drumHit(hit);
+        const selectedKit=routes.drums.mode==='follow'?kit:validatedKit(routes.drums.voice);
+        for(const hit of kitHitsAtStep(settings.drums,step,selectedKit))target('drums')?.drumHit(hit);
         if(grooveMetronome && step%(16/meter.denominator)===0)
-          output?.drumHit({id:'rim',note:76,velocity:step===0||(!isCommonTime(meter)&&groupSteps(meter).includes(step))?84:65});
+          target('drums')?.drumHit({id:'rim',note:76,velocity:step===0||(!isCommonTime(meter)&&groupSteps(meter).includes(step))?84:65});
       });
       editor?.step(step);
     },
@@ -108,7 +138,13 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
     if(!output && !starting && liveOutput && allNotes.length && !manuallyStopped &&
         ((scheduled && partsEnabled()) || (settings.drums.enabled && settings.drums.trigger==='notes'))){
       scoreOutput=scheduled;
-      output=liveOutput;configure();clock.start();status();
+      output=liveOutput;const request=++generation;starting=true;status();
+      void prepareParts().then(()=>{
+        if(request!==generation){retireParts();return;}
+        configure();clock.start();
+      }).catch(error=>{if(request===generation){release();void onError(error.message);}})
+        .finally(()=>{if(request===generation){starting=false;status();}});
+
     } else if(immediate || changed || wasPlaying!==playingSources.has(source)) {
       publishChord(immediate || scheduled);if(output)status();
     }
@@ -120,7 +156,7 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
       clock.configure(lane,{part,pattern:settings[key],enabled:Boolean(output) && settings[key]!=='off',source:0,follow:true});
     publishChord(true);
   }
-  function snapshot(){return {...normalizeParts(settings,SEQUENCE_PATTERNS),bpm,meter,grooveMetronome,kit,...timing};}
+  function snapshot(){return {...normalizeParts(settings,SEQUENCE_PATTERNS),bpm,meter,grooveMetronome,kit,routes,...timing};}
   function linkedSettings(){
     const state=snapshot();
     if(manuallyStopped){
@@ -240,7 +276,18 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
       if(!settings.drums.enabled || !settings.drums.latch || settings.drums.trigger!=='notes')locked=false;
       else if(playingSources.size)locked=true;
       save();configure();status();
-    }});speed.value=String(bpm);status();
+    }});
+    let routeHolder=get('accompanimentPartRoutes');
+    if(!routeHolder){routeHolder=document.createElement('div');routeHolder.id='accompanimentPartRoutes';fields.after(routeHolder);}
+    routeEditor=mountPartRouting({element:routeHolder,routes,ports:getPartPorts?.()??[],
+      voices:handTones.map(t=>[t.id,t.name[cameraLanguage]??t.name.en]),
+      drumVoices:drumBanks.map(d=>[d.id,d.name?.[cameraLanguage]??d.name?.en??d.id]),
+      lang:cameraLanguage,defaults:{arp:'triangle',bass:'sine',drums:'studio'},
+      onConnect:onConnectPartMidi,onChange(next){
+        if(output||starting){release();void releaseIdle?.();}
+        routes=next;save();status();
+      }});
+    speed.value=String(bpm);status();
   }
   function release(keepScore=false) {
     generation++;starting=false;locked=false;chordGate=false;noteGate=false;
@@ -252,7 +299,7 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
     }
     const current=output;output=null;scoreOutput=false;
     editor?.step(-1);status();
-    current?.releaseDrums();
+    current?.releaseDrums();retireParts();
   }
   start.addEventListener('click',async()=>{
     if(start.disabled)return;
@@ -262,7 +309,10 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
       if(request!==generation)return;
       if(acquired.audioState && acquired.audioState!=='running')await acquired.resumeAudio();
       if(request!==generation)return;
-      output=acquired;manuallyStopped=false;scoreOutput=false;configure();clock.start();syncLinkedScore();
+      output=acquired;manuallyStopped=false;scoreOutput=false;
+      await prepareParts();
+      if(request!==generation){retireParts();return;}
+      configure();clock.start();syncLinkedScore();
     }catch(error){if(request===generation)void onError(error.message);}
     finally {if(request===generation){starting=false;status();}}
   });
@@ -283,13 +333,17 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
   return {
     get active(){return Boolean(output || starting);},harmony,stop(){held.clear();playingSources.clear();release();},
     snapshot,linkedSettings,setTempo,setRhythm,scoreClock,
+    refreshMidiPorts(){routeEditor?.refresh(getPartPorts?.()??[],cameraLanguage);},
     restore(raw){
       if(!raw)return;
       locked=false;manuallyStopped=false;settings=normalizeParts(raw,SEQUENCE_PATTERNS);bpm=tempo(raw.bpm);
       meter=normalizeMeter(raw.meter??settings.drums.meter);settings.drums=withMeter(settings.drums,meter);
       timing=transitionSettings({...timing,...raw});
       kit=validatedKit(raw.kit);
-      grooveMetronome=raw.grooveMetronome===true;save();configure();render();
+      grooveMetronome=raw.grooveMetronome===true;
+      if(output||starting)release();
+      routes=normalizePartRoutes(raw.routes,{arp:'triangle',bass:'sine',drums:'studio'});
+      save();configure();render();
     },
   };
 }

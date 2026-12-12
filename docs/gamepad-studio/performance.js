@@ -6,6 +6,8 @@ import {TUNED_WHEEL_SCALE} from './melody-midi.js';
 import {midiMembers,midiMainChannel,midiControlTarget,midiTuningMode} from './world-bank.js?v=xbox-tuning-1';
 import { sequencePart } from './sequence-settings.js';
 import { padSoundFor } from './pad-behavior.js?v=seq-1';
+import {resolvePartRoute} from '../shared/accompaniment-part-routes.mjs';
+import {isPadSound} from '../mobile-studio/pad-sounds.js';
 // Performance state is kept separate from the interface so changing a view cannot lose a note-off.
 const clamp = (v, min, max) => Math.min(max, Math.max(min, Number(v) || 0));
 const neutral = action => controlRest[action] ?? ({ pitch: 0, sustain: false, expression: 1, volume: 1, pan: .5, brightness: .82, reverb: .08 })[action] ?? 0;
@@ -220,6 +222,10 @@ export class Performance {
 
   sequenceNoteOn(slot, note, velocity, owner, part) {
     const player = this.getPlayers()[slot], tone = part || sequenceTone(player);
+    const route = resolvePartRoute(player?.accompaniment?.routes,tone==='bass'?'bass':'arp',{
+      mode:'follow',output:player?.midiOutput,channel:midiMainChannel(player),
+      internal:this.canInternal(player),midi:this.canMidi(player),voice:tone
+    });
     if (!this.running || !tone || !Number.isFinite(note) || note < 0 || note > 127 || !owner) return;
     if (!(velocity > 0)) { this.sequenceNoteOff(slot,note,owner); return; }
     velocity = clamp(Math.round(velocity * (player.velocity ?? 100) / 100),1,127);
@@ -232,7 +238,7 @@ export class Performance {
       for (const records of [this.active,this.inputNotes]) for (const r of records.values()) {
         if (!r.harmonyOrder) continue;
         const sameBus = r.internal && (r.target ?? r.slot) === slot;
-        const sameChannel = r.midi && this.canMidi(player) && r.output === player.midiOutput && r.channel === midiMainChannel(player);
+        const sameChannel = r.midi && route.midi && r.output === route.output && r.channel === route.channel;
         if (sameBus || sameChannel) for (const pitch of r.notes) dry.add(pitch);
       }
       if (dry.size) {
@@ -241,11 +247,21 @@ export class Performance {
       }
     }
     if (!this.allowsNote(slot,note)) return;
-    const record = {key, slot, note, output:player.midiOutput, channel:midiMainChannel(player), internal:this.canInternal(player), midi:this.canMidi(player)};
+    const custom=route.mode!=='follow';
+    const record={key,slot,note,output:custom?route.port:player.midiOutput,
+      channel:custom?route.channel:midiMainChannel(player),internal:route.internal,midi:route.midi,
+      voice:custom&&isPadSound(route.voice)?route.voice:tone};
     this.sequenceNotes.set(key,record);
     if (tone === 'bass') this.onRhythm('bass',note,velocity,slot);
-    if (record.midi) this.sendPitch(player,note,velocity,key);
-    if (record.internal) this.audio.noteOn(note,velocity,slot,key,tone);
+    if (record.midi) {
+      // The main player's MPE master is channel 1. An independently routed
+      // accompaniment instead owns the selected channel and can still use
+      // voice-based tuning for fractional pitches.
+      const sender = custom ? {...player,midiOutput:record.output,channel:record.channel,output:'midi',
+        ...(midiTuningMode(player)==='mpe'?{worldBank:{...player.worldBank,midi:'voices'}}:{})} : player;
+      this.sendPitch(sender,note,velocity,key);
+    }
+    if (record.internal) this.audio.noteOn(note,velocity,slot,key,record.voice);
     this.onEvent({slot,kind:'note',notes:[note],velocity,channel:record.channel,internal:record.internal,midi:record.midi,source:'sequence'});
   }
 
@@ -282,18 +298,33 @@ export class Performance {
     if (!this.running || !player || this.mutedDrums.has(slot)) return;
     const key='p'+slot+':drum-sequence:'+id;
     this._release(key);
-    const channel=10, internal=this.canInternal(player), midi=sendMidi && this.canMidi(player);
-    const record={slot, key, mode:'oneshot', drum:true, notes:[note], channel, output:player.midiOutput, internal, midi, grid:true};
+    const route=resolvePartRoute(player.accompaniment?.routes,'drums',{
+      mode:'follow',output:player.midiOutput,channel:10,internal:this.canInternal(player),midi:this.canMidi(player),voice:player.kit
+    });
+    const channel=10,internal=route.internal,midi=sendMidi && route.midi;
+    const record={slot,key,mode:'oneshot',drum:true,notes:[note],channel,
+      output:route.mode==='follow'?player.midiOutput:route.port,internal,midi,grid:true};
     this.active.set(key,record);
     const strength=clamp(Math.round(velocity*(player.velocity ?? 100)/100),1,127);
     this.onRhythm('drum',note,strength,slot);
-    if (midi) this.midi.noteOn(player.midiOutput,channel,note,strength,key+':n'+note);
-    if (internal) this.audio.playDrum(({hat:'closedhat',openHat:'openhat',highTom:'tomhigh',midTom:'tommid',lowTom:'tomlow'})[id] || id,strength,slot,key+':drum');
+    if (midi) this.midi.noteOn(record.output,channel,note,strength,key+':n'+note);
+    if (internal) {
+      const kit=route.mode==='follow'?player.kit:route.voice;
+      if(kit && kit!==player.kit)this.audio.setKit(slot,kit);
+      try {this.audio.playDrum(({hat:'closedhat',openHat:'openhat',highTom:'tomhigh',midTom:'tommid',lowTom:'tomlow'})[id] || id,strength,slot,key+':drum');}
+      finally {if(kit && kit!==player.kit)this.audio.setKit(slot,player.kit);}
+    }
     record.timer=performanceTimers.setTimeout(()=>this._release(key),85);
     this.onEvent({slot,kind:'note',notes:[note],velocity:strength,channel,internal,midi,source:'sequence'});
   }
   sequenceNoteOff(slot, note, owner) {
     this._releaseSequence(`p${slot}:sequence:${owner}:n${note}`);
+  }
+  releaseAccompaniment(slot) {
+    for(const [key,record] of [...this.sequenceNotes])
+      if(record.slot===slot)this._releaseSequence(key);
+    for(const [key,record] of [...this.active])
+      if(record.slot===slot&&record.grid)this._release(key);
   }
 
   _releaseSequence(key) {

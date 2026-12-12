@@ -1,4 +1,5 @@
 import {normalizeAccompaniment} from './gamepad-accompaniment.js?v=drum-kits-1';
+import {normalizePartRoutes} from '../shared/accompaniment-part-routes.mjs';
 import {transitionSettings} from './sequencer.js';
 import {normalizeNoteRange} from '../mobile-studio/note-range.js';
 import {isPadSound} from '../mobile-studio/pad-sounds.js';
@@ -254,7 +255,7 @@ export function sanitizePlayer(raw, index = 0) {
     transition:transitionSettings(source.transition ?? {
       retriggerCommon:Object.values(buttons).some(b=>b.type==='chord' && b.mode==='toggle'),
     }),
-    ...(source.accompaniment ? {accompaniment:normalizeAccompaniment(source.accompaniment,index)} : {}),
+    ...(source.accompaniment ? {accompaniment:{...normalizeAccompaniment(source.accompaniment,index),...(source.accompaniment.routes ? {routes:normalizePartRoutes(source.accompaniment.routes)} : {})}} : {}),
     ...(source.worldBank && typeof source.worldBank==='object'?{worldBank:normalizeBank(source.worldBank,index)}:{}),
     ...(role === 'pads' && part ? {sequence:sequenceSettings(part,source.sequence,index)} : {}),
     ...(['jam', 'drums', 'helpers'].includes(source.namePreset) ? { namePreset: source.namePreset } : {}),
