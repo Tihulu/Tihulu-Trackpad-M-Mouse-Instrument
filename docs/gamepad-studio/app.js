@@ -541,6 +541,8 @@ function render(){
     meterView.lock(loop.state!=='idle');
     accompanimentEditor=mountGamepadAccompaniment($('#player-accompaniment'),{...player,accompaniment:currentParts(player)},players,lang,value=>{
       const previous=player.accompaniment;
+      if(JSON.stringify(previous?.routes??{})!==JSON.stringify(value.routes??{}))
+        performanceEngine.releaseAccompaniment(player.id);
       const style=value.drums.style;
       const changeKit=style!==(previous?.drums?.style??'rock') && followsDrumStyle(player)
         && DRUM_KIT_PRESETS.some(kit=>kit.id===style) && currentDrumKit(player)!==style;
@@ -555,7 +557,7 @@ function render(){
         $('#player-accompaniment').closest('details').open=true;
         $('#player-accompaniment .groove-picker select')?.focus({preventScroll:true});
       }
-    });
+    },midi.outputs);
     refreshSourceLatches();
   }
   if(view==='play'){bindMapHighlights($('.controller-map'));updateSequenceStatus(selected);}
