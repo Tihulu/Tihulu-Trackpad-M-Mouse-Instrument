@@ -1098,6 +1098,7 @@ function refreshPorts() {
     if(session?.portID===selected || testRun?.portID===selected || songRun?.portID===selected)void stopAll("MIDI destination disconnected.",true);
   }
   if(releaseDebt&&midi?.outputs.get(releaseDebt.portID)?.state==="connected")say("Original MIDI destination reconnected. Choose Retry MIDI release.");
+  cameraAccompaniment?.refreshMidiPorts?.();
   refreshForm();return outputs;
 }
 async function findPorts(preferLogic){
