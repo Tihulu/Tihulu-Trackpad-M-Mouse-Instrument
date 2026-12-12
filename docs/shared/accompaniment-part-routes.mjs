@@ -72,7 +72,7 @@ export function mountPartRouting({element,routes,ports=[],voices=[],drumVoices=[
         ['follow',tr('Follow main output','Ana çıkışı izle')],['internal',tr('Built-in','Dahili ses')],
         ['midi','MIDI'],['both',tr('Built-in + MIDI','Dahili + MIDI')]
       ],route.mode,value=>update(key,{mode:value}))));
-      if(route.mode==='internal'||route.mode==='both'||route.mode==='follow'){
+      if(route.mode==='internal'||route.mode==='both'){
         const bank=key==='drums'?drumVoices:voices;
         if(bank.length)row.append(label(tr(key==='drums'?'Drum kit':'Built-in instrument',key==='drums'?'Davul seti':'Dahili enstrüman'),
           select(bank,route.voice,value=>update(key,{voice:value}))));
