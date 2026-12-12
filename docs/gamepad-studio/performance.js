@@ -253,7 +253,14 @@ export class Performance {
       voice:custom&&isPadSound(route.voice)?route.voice:tone};
     this.sequenceNotes.set(key,record);
     if (tone === 'bass') this.onRhythm('bass',note,velocity,slot);
-    if (record.midi) this.sendPitch(custom?{...player,midiOutput:record.output,channel:record.channel,output:'midi'}:player,note,velocity,key);
+    if (record.midi) {
+      // The main player's MPE master is channel 1. An independently routed
+      // accompaniment instead owns the selected channel and can still use
+      // voice-based tuning for fractional pitches.
+      const sender = custom ? {...player,midiOutput:record.output,channel:record.channel,output:'midi',
+        ...(midiTuningMode(player)==='mpe'?{worldBank:{...player.worldBank,midi:'voices'}}:{})} : player;
+      this.sendPitch(sender,note,velocity,key);
+    }
     if (record.internal) this.audio.noteOn(note,velocity,slot,key,record.voice);
     this.onEvent({slot,kind:'note',notes:[note],velocity,channel:record.channel,internal:record.internal,midi:record.midi,source:'sequence'});
   }
