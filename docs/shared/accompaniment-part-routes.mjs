@@ -37,10 +37,10 @@ export function resolvePartRoute(raw,part,defaults){
 export function mountPartRouting({element,routes,ports=[],voices=[],drumVoices=[],lang='en',defaults={},onChange,onConnect}){
   let current=normalizePartRoutes(routes,defaults);
   const tr=(en,other)=>lang==='tr'?other:en;
-  const section=document.createElement('details');
+  const section=document.createElement('section');
   section.className='accompaniment-part-routing';
   section.dataset.accompanimentRouting='true';
-  const heading=document.createElement('summary');heading.textContent=tr('Independent instrument & MIDI routing','Bağımsız enstrüman ve MIDI yönlendirme');
+  const heading=document.createElement('h3');heading.textContent=tr('Independent instrument & MIDI routing','Bağımsız enstrüman ve MIDI yönlendirme');
   section.append(heading);
   const groups=document.createElement('div');groups.className='accompaniment-part-routing-grid';section.append(groups);
   const label=(title,field)=>{
