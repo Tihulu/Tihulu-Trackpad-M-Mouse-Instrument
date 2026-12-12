@@ -1588,7 +1588,37 @@ async function acquireSongOutput({forSets=false}={}) {
   return run.promise;
 }
 
+// Pitched and drum accompaniment can have separate hardware MIDI buses or
+// synthesizers. No route change reuses a sounding voice from the old bus.
+async function createAccompanimentPartOutput(part,route) {
+  const modes=route.mode==='both'?['synth','midi']:[route.mode==='internal'?'synth':'midi'];
+  const opened=[];
+  try {
+    for(const mode of modes){
+      const port=mode==='midi'?midi?.outputs.get(route.port):null;
+      if(mode==='midi'&&(!port||port.state!=='connected'))
+        throw Error('The '+part+' MIDI destination is not connected. Connect MIDI first.');
+      const tone=isHandTone(route.voice)?route.voice:(part==='bass'?'sine':'triangle');
+      const sink=await createGestureOutput({mode,port,channel:part==='drums'?10:route.channel,
+        microtonal:mode==='midi'&&microtonal(),midiTuning:'poly',tone,controllers:[]});
+      opened.push(sink);
+    }
+    return {
+      get audioState(){return opened.find(x=>x.audioState)?.audioState??null;},
+      updateSource(name,notes){for(const x of opened)x.updateSource(name,notes);},
+      releaseSource(name){for(const x of opened)x.releaseSource(name);},
+      drumHit(hit){for(const x of opened)x.drumHit(hit);},
+      releaseDrums(){for(const x of opened)x.releaseDrums();},
+      async resumeAudio(){for(const x of opened)if(x.audioState&&x.audioState!=='running')await x.resumeAudio();},
+      silence(){for(const x of opened)x.silence();},
+      async close(){await Promise.all(opened.map(x=>x.close()));}
+    };
+  }catch(error){for(const x of opened){try{x.silence();await x.close();}catch{}}throw error;}
+}
 cameraAccompaniment=mountCameraAccompaniment({element:ui.cameraAccompaniment,acquireOutput:acquireSongOutput,
+  createPartOutput:createAccompanimentPartOutput,
+  getPartPorts:()=>Array.from(midi?.outputs?.values()??[]).filter(port=>port.state==='connected').map(port=>({id:port.id,name:port.name||port.id})),
+  onConnectPartMidi:()=>void findPorts(false),
   legato:ui.legato,onLegato:enabled=>session?.mapper.setLegato(enabled),
   releaseIdle:()=>{if(!session && !songWorkspace?.active && songRun)return stopAll();},
   onError:message=>stopAll(message,true)});
