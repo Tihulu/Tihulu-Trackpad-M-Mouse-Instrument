@@ -46,6 +46,29 @@ test('each Gamepad sequence retains its original MIDI owner when routes change',
   assert.deepEqual(notes.filter(x=>x[0]==='off').map(x=>[x[1],x[2]]),[['synth-out',5],['bass-out',7]]);
 });
 
+test('MPE main player does not override an independent microtonal arp channel',()=>{
+  const sends=[],players=[{id:0,role:'pads',padPreset:'custom',channel:2,midiOutput:'original',output:'both',
+    velocity:100,kit:'studio',worldBank:{midi:'mpe',members:[2,3,4,5,6,7,8]},
+    accompaniment:{routes:{arp:{mode:'midi',port:'independent',channel:5,voice:'synth'}}}
+  }];
+  const midi={noteOn:(...args)=>{sends.push(['on',...args]);return true;},noteOff:(...args)=>{sends.push(['off',...args]);return true;},
+    tuning:{voices:new Map()},melody:{voices:new Map()}};
+  const audio={noteOn:()=>{},noteOff:()=>{}};
+  const engine=new Performance({audio,midi,getPlayers:()=>players});
+  engine.running=true;
+  engine.sequenceNoteOn(0,60.25,100,'tuned-arp','synth');
+  const on=sends.find(x=>x[0]==='on');
+  assert.equal(on[1],'independent');
+  assert.equal(on[2],5);
+  assert.equal(on[3],60.25);
+  assert.equal(on[7],'voices');
+  assert.ok(on[6].includes(6) && !on[6].includes(5));
+  players[0].accompaniment.routes.arp.channel=7;
+  engine.sequenceNoteOff(0,60.25,'tuned-arp');
+  const off=sends.find(x=>x[0]==='off');
+  assert.deepEqual(off.slice(1,4),['independent',5,60.25]);
+});
+
 test('drum sequence uses channel 10 on its own selected bus',()=>{
   const notes=[],sounds=[],player={id:0,role:'drums',channel:1,midiOutput:'main',output:'both',velocity:100,kit:'studio',
     accompaniment:{routes:{drums:{mode:'both',port:'percussion',channel:10,voice:'studio'}}}};
