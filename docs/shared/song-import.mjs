@@ -62,8 +62,21 @@ export function mountSongImport(host,{language=()=> 'en',onImported=()=>{}}={}) 
     const grid=el('div',undefined,'song-import-grid');preview.append(grid);
     field('name','text',grid).maxLength=160;field('artist','text',grid).maxLength=120;
     const scale=field('scale','select',grid);
-    let group;
-    for(const preset of WORLD_SCALES.filter(s=>s.octavePeriodic)) {if(!group||group.dataset.group!==preset.group){group=el('optgroup');group.label=groupLabel(preset.group,lang());group.dataset.group=preset.group;scale.append(group);}const option=el('option',scaleLabel(preset,lang()));option.value=preset.id;group.append(option);}
+    // Preset indices are stable, so new scales can follow other traditions.
+    const scaleGroups=new Map();
+    for(const preset of WORLD_SCALES.filter(s=>s.octavePeriodic)) {
+      let group=scaleGroups.get(preset.group);
+      if(!group) {
+        group=el('optgroup');
+        group.label=groupLabel(preset.group,lang());
+        group.dataset.group=preset.group;
+        scaleGroups.set(preset.group,group);
+        scale.append(group);
+      }
+      const option=el('option',scaleLabel(preset,lang()));
+      option.value=preset.id;
+      group.append(option);
+    }
     const root=field('root','select',grid);for(let n=48;n<60;n++){const option=el('option',pitchName(n));option.value=String(n);root.append(option);}
     const bpm=field('bpm','number',grid);bpm.min=String(IMPORT_TEMPO.min);bpm.max=String(IMPORT_TEMPO.max);bpm.step=String(IMPORT_TEMPO.step);
     field('meter','text',grid).placeholder='4/4, 6/8, 9/8…';field('rhythm','text',grid).maxLength=240;

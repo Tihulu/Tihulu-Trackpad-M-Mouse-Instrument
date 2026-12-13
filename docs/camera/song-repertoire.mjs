@@ -2,7 +2,7 @@
 // Sources identify the repertoire. The voicings and playing tips are original;
 // the short public-domain comparison themes have numbered playing cues.
 // MIDI 60 is C4. cents is a signed deviation from the individual MIDI note.
-import {studioScales, scaleAliases} from "./scale-catalog.ba14b7469b524b264631a32be844f4e091a10dc1.mjs";
+import {studioScales, scaleAliases} from "./scale-catalog.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
 
 const concert = midi => ({midi, cents: 0});
 
@@ -920,7 +920,14 @@ export const SONG_REPERTOIRE = [
   katibimOpening, ...ottoman, ...ottomanVariants, ...radif, ...arabicRepertoire, ...byzantine,
   ...worldExamples.map(entry=>({...entry,country:exampleCountries[entry.scaleId]})),
   ...jazzExamples, ...microtonalJazz, ...comparisonBanks, ...popularSongs, ...additionalJazzSongs, ...additionalPopularSongs,
-  ahBirAtasVer, ...anatolianSongs, ...ayriliqSongs, ...greekSongs, ...greekDromosStudies, ...georgianSongs
+  ahBirAtasVer, ...anatolianSongs, ...ayriliqSongs, ...greekSongs, ...greekDromosStudies, ...georgianSongs,
+  degreePreset({
+    scaleId: "tr.furkans-ney", title: "Furkan's Ney · A4 study", titleTR: "Furkan's Ney · La4 çalışması",
+    tonicMidi: 69, kind: "study", degrees: [[0,6],[1,4],[2,7],[3,6],[0,5]],
+    source: {label: "TIHULU custom ney preset", url: "https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/gh-pages/docs/camera/scale-catalog.mjs"},
+    en: "Compare C and C♯ on pads 3 and 4. Return to A on pad 1.",
+    tr: "3. ve 4. padlerde Do ile Do♯ seslerini karşılaştır. İlk padde La'ya dön."
+  })
 ];
 
 const tempoLabels = {
