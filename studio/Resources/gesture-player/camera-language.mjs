@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 const turkish = {
+  "Assign any note or chord":"Serbest nota veya akor ata",
   "Play with two pens, a phone or the pads. Shape a kit around your reach and keep your own setups.":"İki kalemle, telefonla veya padlerle çal. Davulları erişimine göre yerleştir ve kendi düzenlerini kaydet.",
   "Drum performance":"Davul performansı",
   "No hits yet":"Henüz vuruş yok",
@@ -770,7 +771,7 @@ const originals = new WeakMap();
 const attributes = new WeakMap();
 // Only application labels belong here. Never translate a musician's entered
 // chord names, imported data, port names or repertoire credits as interface copy.
-const supplied = "#presetChoice,#presetVoices,#presetDescription,#presetSource,#activePreset,#songProgression,#fingerLegend,#songFingerBank,#songCurrentChord,#songNextChord,#scaleSource,#scaleNote,#port option:not([value='']),#keyboardInput option:not([value='']),#device option:not([value='']),#scale option[value^='personal.'],.chordPreview,.pitchName,.fingerChord,input,textarea,script,style";
+const supplied = ".freeAssignments,#presetChoice,#presetVoices,#presetDescription,#presetSource,#activePreset,#songProgression,#fingerLegend,#songFingerBank,#songCurrentChord,#songNextChord,#scaleSource,#scaleNote,#port option:not([value='']),#keyboardInput option:not([value='']),#device option:not([value='']),#scale option[value^='personal.'],.chordPreview,.pitchName,.fingerChord,input,textarea,script,style";
 function translateNode(node) {
   const previous = originals.get(node);
   const current = node.nodeValue;
