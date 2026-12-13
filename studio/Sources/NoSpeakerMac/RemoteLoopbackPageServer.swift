@@ -46,6 +46,8 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
             if asset.isPenDrumAsset { return false }
             if asset.isSongAsset || asset.isDrumAsset { return importsSongs }
             if asset == .chordNoteEditor { return importsChordEditor }
+            // The assignment editor imports the pitch parser. Earlier bundles use neither.
+            if asset == .freeAssignments || asset == .freePitches { return player.contains("./free-assign.mjs") }
             return true
         }
         guard required.allSatisfy({

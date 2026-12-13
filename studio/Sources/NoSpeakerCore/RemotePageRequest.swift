@@ -73,6 +73,8 @@ public enum HandStudioAsset: String, CaseIterable, Sendable {
     case keyboardBridge = "keyboard-bridge.mjs"
     case expressiveHelpers = "expressive-helpers.mjs"
     case chordNoteEditor = "chord-note-editor.mjs"
+    case freeAssignments = "free-assign.mjs"
+    case freePitches = "free-pitches.mjs"
     case cameraLanguage = "camera-language.mjs"
     case cameraPresets = "camera-presets.mjs"
     case songRepertoire = "song-repertoire.mjs"
