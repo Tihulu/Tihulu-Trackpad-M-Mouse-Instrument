@@ -6,7 +6,7 @@ DAW’daki bir enstrümanı el hareketlerinle, telefonla, Xbox koluyla, trackpad
 
 | Eklenti | DAW’daki yeri | Kullanım |
 | --- | --- | --- |
-| **Tihulu Scale Piano** | Instrument | Ekrandaki piyano veya MIDI ile 32 sesli synth’i çal. 133 dizi ve makamdan birini seç ya da gelen mikrotonal MIDI’yi kullan. |
+| **Tihulu Scale Piano** | Instrument | Ekrandaki piyano veya MIDI ile 32 sesli synth’i çal. 134 dizi ve makamdan birini seç ya da gelen mikrotonal MIDI’yi kullan. |
 | **Tihulu Hand Studio FX** | MIDI FX | Kamerayla melodi, parmak akorları ve ifade kontrolleri çal. Akorun her sesini düzenle, repertuvar seç, preset kaydet veya ekrandaki davul padlerine dokun. |
 | **Tihulu Pocket Studio FX** | MIDI FX | Bilgisayardaki Pocket editörünü çal veya telefonunu kablosuz kontrolcü olarak eşleştir. Padleri, akorları, sekansları, hareketi, el kamerasını ve dokunmatik yüzeyi kanala yönlendir. |
 | **Tihulu Gamepad Studio FX** | MIDI FX | Dörde kadar uyumlu oyun kumandasını davul, nota, mikrotonal akor ve MIDI kontrollerine eşle. Her oyuncunun tuşlarını, repertuvarını ve sekansını düzenle. |

@@ -155,7 +155,7 @@ import NoSpeakerCore
             pads[6].click();
             const pedal = field('modal').open && field('modal').querySelector('h2').textContent.includes('LT');
             field('modal').querySelector('[data-close-modal]').click();
-            return scales.size === 133 && scales.has('tr.nihavend-song53') && pads.length === 8 && pedal;
+            return scales.size === 134 && scales.has('tr.furkans-ney') && scales.has('tr.nihavend-song53') && pads.length === 8 && pedal;
         })()
         """))
     #expect(try await studioBool(gamepad, "(\(changePreset))('bass-seq')"))

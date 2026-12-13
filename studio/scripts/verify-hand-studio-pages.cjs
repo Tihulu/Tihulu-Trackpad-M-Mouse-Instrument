@@ -170,7 +170,7 @@ async function main() {
     await page.locator('#scale option[value="classical.Major"]').waitFor({state:"attached"});
     const scales = await page.evaluate(async name=>Object.keys((await import(new URL(name,location.href).href)).studioScales).length,
       "./"+versions["scale-catalog.mjs"]);
-    assert.equal(scales,133);
+    assert.equal(scales,134);
     for (const name of ["camera-language.mjs","camera-presets.mjs","song-repertoire.mjs","chord-note-editor.mjs","song-workspace.mjs","song-player.mjs","song-library.mjs",
       "kimseye-score.mjs","kimseye-arrangement.mjs","SONG_DATA_LICENSE.md","pen-tracker.mjs","pen-shaft-vision.mjs","pen-color-shafts.mjs","pen-kit.mjs","pen-camera.mjs","drum-midi.mjs", "performance-timers.mjs", "drum-pattern.mjs", "accompaniment-clock.mjs", "camera-accompaniment.mjs"]) {
       assert.ok(manifest.files[name],"Missing published song asset: "+name);
