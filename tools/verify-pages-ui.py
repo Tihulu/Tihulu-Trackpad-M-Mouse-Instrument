@@ -149,6 +149,7 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
             base = f"http://127.0.0.1:{server.server_port}/"
             checks = [("shared/meter-browser.cjs", ""),
                       ("pocket-studio/play-selection-browser.cjs", "mobile-studio/"),
+                      ("pocket-studio/helper-release-browser.cjs", "mobile-studio/"),
                       ("pocket-studio/extra-notes-browser.cjs", "mobile-studio/"),
                       ("pocket-studio/scale-studio-browser.cjs", "mobile-studio/"),
                       ("pocket-studio/trackpad-fullscreen-browser.cjs", "mobile-studio/"),
