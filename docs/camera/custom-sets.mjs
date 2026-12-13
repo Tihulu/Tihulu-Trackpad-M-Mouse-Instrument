@@ -17,14 +17,15 @@ export function setChord(c) {
   if(text(c.sound,100))chord.sound=text(c.sound,100);
   return chord;
 }
-export function parseSetChord(value){
+export function parseSetChord(value){return parseSetEntry(value,true);}
+export function parseSetNotes(value){return parseSetEntry(value,false);}
+function parseSetEntry(value,allowChordSymbols){
   const [raw,named]=text(value,256).split(/\s*=\s*/);
   const source=named??raw;
   if(!source||!raw||value.split('=').length>2)return null;
   const tokens=source.split(/[\s,]+/);
-  // A single G7, C9, etc. is a chord. For a particular voicing the
-  // musician can instead enter a list of pitches, e.g. Dm = D3 A3 D4 F4.
-  if(tokens.length===1&&source.length<=64){
+  // G7 denotes a dominant seventh in chord mode and MIDI 103 in note mode.
+  if(allowChordSymbols&&tokens.length===1&&source.length<=64){
     const shape=chordVoicing(source.replace(/(^|\/)[a-g]/g,s=>s.toUpperCase()));
     if(shape)return setChord({label:named?raw:shape.label,notes:shape.notes.map(n=>n.midi+n.cents/100)});
   }
@@ -138,7 +139,7 @@ export function mountCustomSets(host,{scope,language=()=> 'en',pads=()=>[],padLa
   const total=()=>data.sets.reduce((n,s)=>n+s.steps.length,0);
   const steps=()=>current().steps;
   let editing=!steps().length,armed=false,selected=-1,disposed=false;
-  let visible=data.open,beats=4,source='',symbol='',choices=[],confirmDelete=false;
+  let visible=data.open,beats=4,source='',symbol='',choices=[],confirmDelete=false,notesOnly=false;
   let cursor=-1,playingSet=-1,queueTurn=-1;
   function warning(){
     $('warning').textContent=storageFailed||readFailed?t('Session only. Local saving unavailable.','Yalnızca bu oturumda geçerli. Cihaza kaydedilemiyor.','Nur für diese Sitzung. Lokales Speichern nicht möglich.'):'';
@@ -303,6 +304,11 @@ export function mountCustomSets(host,{scope,language=()=> 'en',pads=()=>[],padLa
             <button type="button" class="cs-add">＋ ${t('Add','Ekle','Hinzufügen')}</button>
           </div>
           <div class="cs-entry" hidden>
+            ${scope==='hand'?`<label>${t('Enter as','Giriş türü','Eingabeart')}
+              <select class="cs-entry-mode">
+                <option value="chord">${t('Chord symbol','Akor simgesi','Akkordsymbol')}</option>
+                <option value="notes">${t('Notes','Notalar','Noten')}</option>
+              </select></label>`:''}
             <input type="text" class="cs-symbol" aria-label="${t('Custom chord','Özel akor','Eigener Akkord')}" maxlength="256" placeholder="Dm7   ·   Am/E   ·   Dm = D3 A3 D4 F4">
             <span>${t('Enter a chord symbol, note names with octaves, or MIDI pitches.','Akor simgesi, oktavlı nota adları veya MIDI değerleri gir.','Akkordsymbol, Notennamen mit Oktave oder MIDI-Werte eingeben.')}</span>
           </div>
@@ -392,7 +398,7 @@ export function mountCustomSets(host,{scope,language=()=> 'en',pads=()=>[],padLa
     const picker=$('pad');
     choices=pads().map((item,i)=>setChord({...item,index:item?.index??i})).filter(Boolean);
     for(const [i,chord] of choices.entries())picker.add(new Option(padLabel(chord.index)+' · '+chord.label,String(i)));
-    picker.add(new Option(t('Custom chord…','Özel akor…','Eigener Akkord…'),'custom'));
+    picker.add(new Option(scope==='hand'?t('Custom note or chord…','Özel nota veya akor…','Eigene Note oder Akkord…'):t('Custom chord…','Özel akor…','Eigener Akkord…'),'custom'));
     const picked=steps()[selected];
     if(picked)picker.add(new Option(t('Keep','Koru','Behalten')+' · '+picked.label,'keep'));
     if(source==='keep'&&!picked)source='';
@@ -402,9 +408,27 @@ export function mountCustomSets(host,{scope,language=()=> 'en',pads=()=>[],padLa
     picker.onchange=()=>{source=picker.value;$('entry').hidden=source!=='custom';error('');if(source==='custom')$('symbol').focus();};
     $('symbol').value=symbol;
     $('symbol').oninput=e=>{symbol=e.target.value;error('');};
+    if(scope==='hand'){
+      const mode=$('entry-mode'),input=$('symbol'),help=$('entry').querySelector('span');
+      function describeEntry(){
+        mode.value=notesOnly?'notes':'chord';
+        input.setAttribute('aria-label',notesOnly?t('Notes','Notalar','Noten'):t('Custom chord','Özel akor','Eigener Akkord'));
+        input.placeholder=notesOnly?'C4   ·   F#4+12.5c   ·   D3 A3 F4':'Dm7   ·   Am/E   ·   Dm = D3 A3 D4 F4';
+        help.textContent=notesOnly?
+          t('Enter one or more notes with octaves or MIDI numbers. G7 plays a single high G.',
+            'Oktavlı nota adları veya MIDI numaraları gir. G7 tek bir tiz Sol çalar.',
+            'Eine oder mehrere Noten mit Oktave oder MIDI-Nummern eingeben. G7 spielt ein einzelnes hohes G.'):
+          t('G7 plays a dominant seventh chord. Choose Notes for a single pitch.',
+            'G7 dominant yedili akorunu çalar. Tek ses için Notalar seçeneğini kullan.',
+            'G7 spielt einen Dominantseptakkord. Für einen Einzelton „Noten“ wählen.');
+      }
+      mode.onchange=()=>{notesOnly=mode.value==='notes';describeEntry();error('');input.focus();};
+      describeEntry();
+    }
     function read(){
       if(!$('beats').reportValidity())return;
-      const c=source==='keep'?setChord(picked):source==='custom'?parseSetChord(symbol):choices[source];
+      const parse=notesOnly?parseSetNotes:parseSetChord;
+      const c=source==='keep'?setChord(picked):source==='custom'?parse(symbol):choices[source];
       if(!c){error(t('Check the chord or pitches.','Akoru veya nota değerlerini kontrol et.','Akkord oder Tonhöhen prüfen.'));return;}
       return c;
     }

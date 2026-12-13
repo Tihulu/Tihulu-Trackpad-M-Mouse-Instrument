@@ -1,3 +1,4 @@
+import {createFreeAssignments} from "./free-assign.mjs";
 import {createMidiPanel,mountMidiPanel} from './midi-panel.65a02d4e66b663319e2df12077c654e62fd68e0b.js';
 import {normalizeNoteRange,noteInRange} from './note-range.65a02d4e66b663319e2df12077c654e62fd68e0b.js';
 import {profilesFromHost,selectInstrumentProfile} from './instrument-profiles.65a02d4e66b663319e2df12077c654e62fd68e0b.js';
@@ -6,7 +7,7 @@ import {songRhythm} from './song-rhythm.65a02d4e66b663319e2df12077c654e62fd68e0b
 import {performanceTimers} from './performance-timers.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs';
 import {cameraLanguage, mountCameraLanguage, translateControls, putCameraText} from "./camera-language.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
 import {loadPlayerTracker} from "./standalone-tracker.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
+import {createGestureMapper, normalizeLaneAssignments, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
 import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
 import {createGestureOutput, setTwoSemitoneRange, defaultSynthSettings, normalizeSynthSettings, handTones, handToneGroups, isHandTone} from "./output.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
 import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
@@ -392,7 +393,12 @@ const chordEditors = fingerSelectors.map((selector,index) => {
     changeSettings({target:register.select});
   }});
   editor.append(individual.element,hint);
-  row.append(register.element,edit,editor,preview);
+  const absolute=document.createElement("button");
+  absolute.type="button";
+  absolute.id="freeFinger"+(index+1);
+  absolute.textContent="Assign any note or chord";
+  absolute.addEventListener("click",()=>freeEditor.focus("finger-"+index));
+  row.append(absolute,register.element,edit,editor,preview);
   function showDefinition() {
     const definition = customChordDefinitions[index];
     fields.name.value = definition.name;
@@ -428,10 +434,13 @@ const chordEditors = fingerSelectors.map((selector,index) => {
       putCameraText(ui.chordEditStatus,"Finger " + (index + 1) + " · " + error.message);
     }
   });
+  selector.addEventListener("change",()=>{
+    if(selector.value==="custom")freeEditor.focus("finger-"+index);
+  });
   for (const input of [fields.name,fields.degree,fields.notes])
     input.addEventListener("change", event => changeSettings(event));
   showDefinition();
-  return {row,summary,edit,editor,fields,individual,register,hint,preview,showDefinition};
+  return {row,summary,edit,editor,fields,individual,register,hint,preview,showDefinition,absolute};
 });
 function readCustomChords() {
   chordEditError = "";
@@ -585,7 +594,7 @@ window.addEventListener("tihulu-camera-language",()=>{
   syncHandSets();customSets?.refresh();fingerSets?.refresh();
 });
 function saveFingerBank() {
-  if (ui.chordBank.value!=="custom" && !fingerBankRestored) return;
+  if (ui.chordBank.value!=="custom" && !fingerBankRestored && !Object.keys(activeLanes()).length) return;
   try {
     const snapshot={layout:ui.layout.value,bank:ui.chordBank.value,scale:ui.scale.value,
       root:Number(ui.root.value),firstDegree:Number(ui.firstDegree.value),degreeCount:Number(ui.degreeCount.value),
@@ -600,7 +609,8 @@ function restoreFingerBank() {
     const raw=localStorage.getItem(fingerBankKey);
     if(!raw || raw.length>128*1024) return;
     const data=JSON.parse(raw);
-    if(!Object.hasOwn(layouts,data.layout) || !layouts[data.layout].roles.includes("fingerChord") ||
+    if(!Object.hasOwn(layouts,data.layout) ||
+       !(layouts[data.layout].roles.includes("fingerChord") || Object.keys(freeLanes[laneRole(data.layout)]??{}).length) ||
        !["custom","degrees","jazz"].includes(data.bank) ||
        ![data.choices,data.definitions,data.registers].every(list=>Array.isArray(list) && list.length===5) ||
        !data.choices.every(choice=>typeof choice==="string" && (choice==="custom" || normalizeChordSlot(choice))) ||
@@ -621,15 +631,92 @@ function restoreFingerBank() {
     ui.layout.value=data.layout; ui.chordBank.value=data.bank;
     populateFingerChoices();
     fingerSelectors.forEach((el,i)=>{el.value=data.choices[i];chordEditors[i].showDefinition();});
-    if (data.handSets) loadFingerSets(data.handSets);
+    if (data.handSets && isFinger()) loadFingerSets(data.handSets);
     fingerBankRestored=true;
     changeSettings({target:ui.layout});showTuning();
   } catch { /* An incompatible saved bank leaves the initial studio usable. */ }
 }
+// Finger edits use the existing five-slot bank. Height lanes are saved by
+// role and absolute degree, so changing scale or root never revoices them.
+const freeLaneKey="tihulu.handStudio.freeLanes.v1";
+const freeLanes={note:{},chord:{}};
+function checkedMap(role,data) {
+  const map=normalizeLaneAssignments(data);
+  if(role==="note" && Object.values(map).some(slot=>slot.notes.length!==1))
+    throw RangeError("A melody lane takes one note.");
+  return map;
+}
+try {
+  const saved=JSON.parse(localStorage.getItem(freeLaneKey));
+  if(saved?.version===1)for(const role of ["note","chord"])freeLanes[role]=checkedMap(role,saved[role]);
+} catch { /* Ignore an unavailable or invalid local map. */ }
+function saveLanes(){
+  try { localStorage.setItem(freeLaneKey,JSON.stringify({version:1,...freeLanes})); } catch {}
+}
+function laneRole(layout=ui.layout.value) {
+  return layouts[layout]?.roles.find(role=>role==="chord"||role==="note");
+}
+function activeLanes(){
+  return songWorkspace?.active ? {} : freeLanes[laneRole()]??{};
+}
+function tunedLanes() {
+  return Object.values(activeLanes()).some(slot=>slot.notes.some(n=>!Number.isInteger(n.cents/100)));
+}
+const freeEditor=createFreeAssignments({
+  after:ui.layout.closest("label"),language:()=>document.documentElement.lang==="de"?"de":cameraLanguage,
+  noteName:pitch=>noteName(pitch),
+  onAssign({role,index},entry) {
+    if(ui.layout.disabled||songWorkspace?.active)return;
+    const definition=entry && normalizeChordSlot(entry);
+    if(role==="finger"){
+      if(!isFinger())return;
+      const selected=selectedChordSlots();
+      if(ui.chordBank.value!=="custom"){
+        ui.chordBank.value="custom";
+        populateFingerChoices();
+        selected.forEach((slot,i)=>{
+          factoryRegisters[i]=0;
+          fingerSelectors[i].value=slot;
+        });
+      }
+      customChordDefinitions[index]=definition||normalizeChordSlot(defaultFingerSlots[index]);
+      factoryRegisters[index]=0;
+      fingerSelectors[index].value=definition?"custom":defaultFingerSlots[index];
+      chordEditors[index].showDefinition();
+      changeSettings({target:fingerSelectors[index]});
+    }else{
+      if(role!==laneRole())return;
+      if(definition)freeLanes[role][index]=definition;
+      else delete freeLanes[role][index];
+      saveLanes();
+      changeSettings({target:ui.layout});
+    }
+  }
+});
+function refreshAssignments(options,locked){
+  const items=[];
+  if(!onlyHelper()&&!songWorkspace?.active){
+    const {fingers,lanes}=getGestureLegend(options);
+    if(isFinger())fingers.forEach((finger,index)=>items.push({
+      key:"finger-"+index,role:"finger",index,label:finger.label,pitches:finger.pitches,
+      fixed:Boolean(options.chordSlots[index]?.notes)
+    }));
+    const role=laneRole();
+    if(role)for(const lane of lanes)items.push({
+      key:role+"-"+lane.degree,role,index:lane.degree,
+      fixed:Boolean(options.laneAssignments[lane.degree]),
+      label:role==="chord"?lane.chordLabel:lane.label,
+      pitches:role==="chord"?lane.pitches:[lane.pitch]
+    });
+  }
+  freeEditor.refresh({items,disabled:locked,layout:ui.layout.value});
+}
+window.addEventListener("tihulu-camera-language",()=>refreshAssignments(guideOptions(),ui.layout.disabled));
+
 function guideOptions() {
   return {layout:ui.layout.value,scale:ui.scale.value,chord:ui.chord.value,root:Number(ui.root.value),
     firstDegree:Number(ui.firstDegree.value),degreeCount:Number(ui.degreeCount.value),
-    chordSlots:selectedChordSlots(),chordOctaveOffset:laneOffset,swap:ui.swap.checked,mirror:ui.mirror.checked,
+    chordSlots:selectedChordSlots(),chordOctaveOffset:laneOffset,laneAssignments:activeLanes(),swap:ui.swap.checked,mirror:ui.mirror.checked,
     helperAssignments:helperAssignments(),controllers:selectedControllers(),sustainLatch:ui.sustainLatch.checked,
     fingerDebounceMS:Number(ui.fingerDebounce.value),fingerStableFrames:Number(ui.fingerFrames.value),legato:ui.legato.checked};
 }
@@ -816,7 +903,7 @@ const onlyHelper = () => roles().every(role => role === "helper" || role === "mu
 function microtonal() {
   if (songWorkspace?.active || fingerSets?.microtonal || customSets?.microtonal) return true;
   if (onlyHelper()) return false;
-  if (scales[ui.scale.value].steps.some(pitch => !Number.isInteger(pitch))) return true;
+  if (tunedLanes() || scales[ui.scale.value].steps.some(pitch => !Number.isInteger(pitch))) return true;
   return isFinger() && getGestureLegend(guideOptions()).fingers
     .some(chord => chord.pitches.some(pitch => !Number.isInteger(pitch)));
 }
@@ -887,11 +974,12 @@ function refreshForm() {
   putCameraText(ui.chordEditStatus,chordEditError);
   ui.chordEditStatus.dataset.error=String(Boolean(chordEditError));
   const options=guideOptions();
+  refreshAssignments(options,locked);
   const fingerPreview = isFinger() ? getGestureLegend(options).fingers : [];
   for (const [index,editor] of chordEditors.entries()) {
     editor.editor.hidden = fingerSelectors[index].value !== "custom";
     editor.edit.hidden = !editor.editor.hidden;
-    editor.edit.disabled = locked;
+    editor.absolute.disabled=editor.edit.disabled = locked;
     for (const input of Object.values(editor.fields)) input.disabled = locked;
     editor.individual.setDisabled(locked);
     if(!ui.fingerSettings.hidden && !ui.customSlots.hidden)
@@ -1052,7 +1140,8 @@ function changeSettings(event) {
   ui.picture.classList.toggle("mirror",ui.mirror.checked);
   initHandRows();refreshForm();
   if (!chordEditError) customSets?.refresh();
-  if(event && !songWorkspace?.active && !chordEditError && isFinger()) saveFingerBank();
+  if(event && !songWorkspace?.active && !chordEditError &&
+     (isFinger() || Object.keys(activeLanes()).length)) saveFingerBank();
 }
 for(const el of [ui.layout,ui.swap,ui.scaleFamily,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.firstDegree,ui.degreeCount,ui.output,ui.channel,ui.midiTuning,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.fingerDebounce,ui.fingerFrames,ui.legato,ui.mirror,ui.port,ui.chordBank,ui.keyboardInput,...fingerSelectors])el.addEventListener("change",changeSettings);
 let importSequence = 0;
@@ -1427,6 +1516,7 @@ async function start(){
       }
       deliverPlan(current,result.landmarks || []);
     }
+    const hasFixedMicrotones=tunedLanes();
     function deliverPlan(plan,observedLandmarks) {
       const chordSlots=plan.hands.filter(h=>h.role==="chord" || h.role==="fingerChord").map(h=>h.slot);
       const hasChordRole=roles().some(role=>role==="chord" || role==="fingerChord");
@@ -1436,7 +1526,7 @@ async function start(){
       // Keep each pinched melody tied to its tracked hand, even if two
       // melodies cross. Chords and accompaniment never provide slide IDs.
       const melodies=new Map();
-      if (scales[ui.scale.value].steps.some(p=>!Number.isInteger(p))) {
+      if (hasFixedMicrotones || scales[ui.scale.value].steps.some(p=>!Number.isInteger(p))) {
         for (const hand of plan.hands) if (hand.role==="note" && hand.pitches.length && pitches.includes(hand.pitches[0]))
           melodies.set(hand.trackID,hand.pitches[0]);
       }
@@ -1702,7 +1792,8 @@ function capturePerformancePreset() {
   if (chordEditError || cameraSettingsError()) throw Error(chordEditError || cameraSettingsError());
   return {kind:"instrument",liveAccompaniment:cameraAccompaniment.snapshot(),layout:ui.layout.value,swap:ui.swap.checked,scale:ui.scale.value,root:Number(ui.root.value),
     firstDegree:Number(ui.firstDegree.value),degreeCount:Number(ui.degreeCount.value),chord:ui.chord.value,
-    octaveOffset:laneOffset,assignments:selectedChordSlots().map(normalizeChordSlot),handSets:fingerSets?.capture(),
+    octaveOffset:laneOffset,assignments:selectedChordSlots().map(normalizeChordSlot),
+    ...(laneRole()?{laneAssignments:structuredClone(activeLanes())}:{}),handSets:fingerSets?.capture(),
     helpers:currentHelperConfigurations().map(entry=>({...entry,controllers:[...entry.controllers]})),
     tone:ui.tone.value,synth:{...synthSettings},
     ...(ui.scale.value.startsWith("personal.") ? {personal:structuredClone(scales[ui.scale.value])} : {})};
@@ -1726,7 +1817,7 @@ function validatedInstrumentSetup(raw) {
     if (!Array.isArray(raw.helpers) || raw.helpers.length!==slots.length) throw Error("Invalid saved Helpers.");
     if (slots.length) createExpressiveHelperBank({assignments:raw.helpers.map((entry,i)=>({...entry,...slots[i]}))});
   }
-  return {...raw,assignments:raw.assignments.map(normalizeChordSlot),synth:normalizeSynthSettings(raw.synth)};
+  return {...raw,laneAssignments:checkedMap(laneRole(raw.layout),raw.laneAssignments),assignments:raw.assignments.map(normalizeChordSlot),synth:normalizeSynthSettings(raw.synth)};
 }
 
 function applyFactoryRhythm(item) {
@@ -1768,6 +1859,10 @@ async function loadPerformancePreset(request) {
   populateCollections(scales[setup.scale].group);ui.scale.value=setup.scale;showRootMenu(scales[setup.scale],setup.root);
   populatePitchRange(true);ui.firstDegree.value=String(setup.firstDegree);ui.degreeCount.value=String(setup.degreeCount);
   ui.chord.value=setup.chord;laneOffset=setup.octaveOffset;
+  if(laneRole()){
+    freeLanes[laneRole()]=setup.laneAssignments;
+    saveLanes();
+  }
   chooseTone(setup.tone);applySoundSettings(setup.synth);
   if (setup.helpers) {
     helperConfigurations.set(setup.layout,setup.helpers.map(entry=>({...entry,controllers:new Set(entry.controllers)})));
