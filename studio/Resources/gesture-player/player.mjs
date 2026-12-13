@@ -573,7 +573,7 @@ function tunedLanes() {
   return Object.values(activeLanes()).some(slot=>slot.notes.some(n=>!Number.isInteger(n.cents/100)));
 }
 const freeEditor=createFreeAssignments({
-  after:ui.layout.closest("label"),language:()=>document.documentElement.lang==="de"?"de":cameraLanguage,
+  after:ui.cameraEffects,language:()=>document.documentElement.lang==="de"?"de":cameraLanguage,
   noteName:pitch=>noteName(pitch),
   onAssign({role,index},entry) {
     if(ui.layout.disabled||songWorkspace?.active)return;
