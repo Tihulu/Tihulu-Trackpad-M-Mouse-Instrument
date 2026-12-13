@@ -6,9 +6,13 @@ Audited on 2026-12-05. The scope covers all 74 existing World records, six added
 
 The 74 existing numeric recipes were checked against the selected tables, raw data rows and mathematical definitions listed below, with their finite or periodic treatment recorded explicitly. Existing presets retain their original numeric pitches. The changes expand the Nihavend vocabulary, separate 53-EDO from exact AEU ratios, and describe each source's evidence more precisely.
 
-The catalog now contains 100 World records and the camera catalog contains 133 entries including classical and jazz scales. Eight references remain finite. The other 125 camera entries repeat at the octave. All degrees, including every degree of 128-EDO, are covered by independent reference fixtures and per-voice routing tests.
+The catalog now contains 101 World records and the camera catalog contains 134 entries including classical and jazz scales. Eight references remain finite. The other 126 camera entries repeat at the octave. All degrees, including every degree of 128-EDO, are covered by independent reference fixtures and per-voice routing tests.
 
 The checks establish numeric transcription and model implementation for the selected references. Performance interpretation also depends on melodic direction, tonal hierarchy, attraction, ornamentation and the intonation of a particular performer or ensemble. Those aspects require evidence beyond a fixed pitch collection. Approximate, theoretical, source-specific and mathematical records keep distinct labels.
+
+## Furkan's Ney
+
+`tr.furkans-ney` is a custom, theoretical ney fingering collection. It uses 53-EDO positions `0,9,13,17,22,26,31,44` and repeats at the octave. With A4 (MIDI 69) as the root, the nearest piano keys are A, B, C, C♯, D, E♭, E and G. The preset leaves the player's root and concert pitch settings intact.
 
 ## Nihavend reference forms
 
@@ -173,7 +177,7 @@ Each internal synth voice uses `440 * 2^((pitchMIDI - 69)/12)`. External microto
 
 - `WorldTuningReferenceAuditTests` contains source fixtures independent of the catalog, checks all 80 records and their period/model metadata, and tests every degree in separately owned polyphonic native MPE chords. It checks bend, modulation and local sustain without overwriting member tunings.
 - `HandStudioCatalogTests` checks every exported catalog degree and metadata field, every paired-camera mapping, and snapshots with finite/dense scales, permissions and nonperiodic per-key edits.
-- `test-gesture-world-tuning.mjs` checks all 80 World records through injected synth frequencies and captured independent MIDI members. The complete ten-note song references are also exercised under bend, vibrato and sustain.
+- `test-gesture-world-tuning.mjs` checks all World records through injected synth frequencies and captured independent MIDI members. The complete ten-note song references are also exercised under bend, vibrato and sustain.
 - The score-reference fixtures reject the initial F-sharp step 49, a literal 50-cent E-flat conversion, and the dropped B-flat grace accidental.
 
 The fixtures above check source data, engine behavior and MIDI messages. Acoustic acceptance requires testing the selected external plugin, synthesizer, physical controller and performance route. Mac-only compilation and native integration remain separate CI gates.

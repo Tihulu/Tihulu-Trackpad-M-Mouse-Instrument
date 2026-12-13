@@ -22,9 +22,19 @@ function audio() {
   return {context,oscillators};
 }
 
+test("Furkan's Ney preserves the eight pitches from A4 in the Turkish group",()=>{
+  const ney=studioScales["tr.furkans-ney"];
+  assert.equal(ney.label,"Furkan's Ney");
+  assert.equal(ney.group,studioScales["tr.rast"].group);
+  assert.equal(ney.equalDivisions,53);
+  assert.equal(ney.octavePeriodic,true);
+  assert.deepEqual(ney.steps.map(step=>Math.round(69+step)),[69,71,72,73,74,75,76,79]);
+  [0,9,13,17,22,26,31,44].forEach((n,i)=>assert.ok(Math.abs(ney.steps[i]-n*12/53)<1e-10));
+});
+
 test("every native-exported World degree retains an independent synth frequency and MIDI bend",async()=>{
-  assert.equal(world.length,100);
-  assert.equal(Object.keys(studioScales).length,133);
+  assert.equal(world.length,101);
+  assert.equal(Object.keys(studioScales).length,134);
   for(const [id,scale] of world) {
     for(let start=0;start<scale.steps.length;start+=12) {
       const pitches=scale.steps.slice(start,start+12).map(step=>48+step);

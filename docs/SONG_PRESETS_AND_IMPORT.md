@@ -11,7 +11,7 @@ tradition, choose a bank and press **Load**. Searching and changing the
 selection only preview the bank. Turkish and Azerbaijani diacritics are folded
 for search, so plain `ayrilik` also finds **Ayriliq**.
 
-The December 2026 catalogue contains 212 five-slot banks: 62 Turkish, 83 world,
+The December 2026 catalogue contains 213 five-slot banks with 63 Turkish, 83 world,
 32 jazz, 15 experimental and 20 popular. The expansion adds 80 named banks
 (including explicitly named notation variants) and 17 Greek dromos studies.
 See the [source and arrangement notes](../studio/Resources/gesture-player/SONG_DATA_LICENSE.md)

@@ -29,6 +29,7 @@ private let auditedGridPositions: [Int: [String: [Int]]] = [
     ],
     53: [
         "az.ayriliq-symbtr53": [0,9,13,17,22,31,35,44,48],
+        "tr.furkans-ney": [0,9,13,17,22,26,31,44],
         "tr.rast": [0,9,17,22,31,40,48],
         "tr.ussak": [0,8,13,22,31,35,44],
         "tr.ussak-lower1": [0,7,13,22,31,35,44],

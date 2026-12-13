@@ -245,7 +245,7 @@ test("explicit imported source BPM has its own localized label", () => {
 });
 
 test("new jazz and pop palettes preserve teaching keys, irregular meters and identified tempo references", () => {
-  assert.equal(SONG_REPERTOIRE.length,212);
+  assert.equal(SONG_REPERTOIRE.length,213);
   const jazz = SONG_REPERTOIRE.filter(song => song.style === "standard-palette");
   const popular = SONG_REPERTOIRE.filter(song => song.style === "pop-palette");
   assert.equal(jazz.length,12);
