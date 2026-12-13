@@ -149,6 +149,10 @@ select option {color:#202722;background:#fff}
 #air-speaker{min-height:29px;font-family:"DM Sans",sans-serif;font-size:11px;letter-spacing:normal}
 #camera-fallback{color:#1c3025;background:var(--light);border-color:transparent}
 #sensor-status{margin:8px 0}
+#helper-release{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+#helper-release label{display:flex;align-items:center;gap:8px;min-height:44px;color:#e0ebdf;font-size:13px;cursor:pointer}
+#helper-keep{flex:none;margin:0;width:17px;height:17px;accent-color:var(--light)}
+#helper-reset{flex:none;min-height:44px;padding:5px 12px;border:1px solid #718277;border-radius:5px;background:#33423a;color:#eef4ef;font-size:13px;font-weight:650}
 #axis-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:8px;margin:12px 0}
 #axis-fields>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:4px 5px}
 #axis-fields label{color:#c5d1c7;font-size:12px;line-height:1.3}

@@ -109,6 +109,7 @@ const settings = {
   facing:choices(saved.facing,['user','environment'],'user'),
   axes:Object.fromEntries(axes.map((axis,i)=>[axis,choices(saved.axes?.[axis],targets,['pitch','expression','filter'][i])])),
   helperMirrors:Object.fromEntries(axes.map(axis=>[axis,saved.helperMirrors?.[axis]===true])),
+  helperKeep:saved.helperKeep===true,
   helperKeyboardMode:choices(saved.helperKeyboardMode,['notes','controls'],'notes'),
   noteRanges:savedNoteRanges, airRange:savedNoteRanges.air,
   airProfiles:normalizeAirProfiles(saved.airProfiles),airMirrors:normalizeAirMirrors(saved.airMirrors),
@@ -950,6 +951,17 @@ function renderLanes() {
 let currentAirMirrors={};
 let currentAirMapping = {};
 const axisMeters = new Map();
+const helperKeep=$('#helper-keep'),helperReset=$('#helper-reset');
+const touchHelper=()=>mode==='helper' && settings.source==='touch';
+const keepPosition=()=>touchHelper() && settings.helperKeep;
+helperKeep.checked=settings.helperKeep;
+helperKeep.onchange=()=>{
+  settings.helperKeep=helperKeep.checked;
+  if(!settings.helperKeep && surfacePointer===null)releaseFrame();
+  helperReset.disabled=!settings.helperKeep || !lastFrame;
+  save();
+};
+helperReset.onclick=()=>{surfacePointer=null;releaseFrame();};
 function airMode() { return settings.source === 'depth' ? 'beam' : settings.airMode; }
 function clearCoordinates() {
   for (const meter of axisMeters.values()) meter.textContent = '—';
@@ -957,6 +969,7 @@ function clearCoordinates() {
   $('#xr-readout').textContent = '';
 }
 function releaseFrame() {
+  helperReset.disabled=true;
   engine.airOff();for(const axis of axes) engine.releaseControl('helper','axis-'+axis);
   lastFrame=null;clearCoordinates();$('#surface').classList.remove('active');$('#surface-dot').style.cssText='';
   if(mode==='air'||mode==='helper')$('#note-readout').textContent='—';lightPads();
@@ -964,6 +977,7 @@ function releaseFrame() {
 function handleFrame(frame) {
   if(!['air','helper'].includes(mode)||frame.source!==settings.source)return;
   if(!frame.active){releaseFrame();return;}
+  if(!lastFrame && keepPosition())helperReset.disabled=false;
   lastFrame=frame;
   const assigned=mirroredAirFrame(frame,mode==='air'?currentAirMirrors:settings.helperMirrors);
   for (const [axis,meter] of axisMeters) {
@@ -1038,6 +1052,7 @@ function updateSensorUI() {
   $('#camera-fallback').hidden=!caps.camera||!offerCamera;
   $('#xr-camera-fallback').hidden=source!=='depth'||!caps.camera;
   $('#surface').dataset.source=source;
+  $('#helper-release').hidden=!touchHelper();
   cameraPreview.hidden=source!=='camera'||!active;
   fitCameraPreview();
   const hint=depthUnavailable ? 'depth-unavailable' : ({touch:'touchNow',camera:'cameraInfo',motion:'motionInfo',depth:'depthInfo'})[source];
@@ -1079,6 +1094,7 @@ function renderAxes() {
       } else {
         engine.releaseControl('helper','axis-'+axis);
         settings.axes[axis]=sel.value;
+        if(keepPosition() && lastFrame)handleFrame(lastFrame);
       }
       save();
     };
@@ -1131,7 +1147,12 @@ function renderMapping() {
     sel.onchange=()=>{stopSensor();settings.facing=sel.value;save();updateSensorUI();};mapField(host,t('lens'),sel);
   }
   const slider=document.createElement('input');slider.type='range';slider.id='sensitivity';slider.min='.25';slider.max='2';slider.step='.05';slider.value=settings.sensitivity;
-  slider.oninput=()=>{settings.sensitivity=Number(slider.value);save();};mapField(host,t('sensitivity'),slider);
+  slider.oninput=()=>{
+    settings.sensitivity=Number(slider.value);
+    if(keepPosition() && lastFrame)handleFrame(lastFrame);
+    save();
+  };
+  mapField(host,t('sensitivity'),slider);
   fields.prepend(host);
   if(existingTest)existingTest.textContent=t('testNote');
   else if(mode==='helper'){
@@ -1143,7 +1164,13 @@ function renderMapping() {
   }
 }
 const trackpadPart=()=>settings.trackpad.mode==='drums'?'drums':'trackpad';
+let helperRoute=engine.routes.helper;
 function updateOutput() {
+  // setRoute releases the previous destination's controls. Retire its held point too.
+  if(helperRoute!==engine.routes.helper){
+    helperRoute=engine.routes.helper;
+    if(keepPosition() && lastFrame)releaseFrame();
+  }
   midiPanel?.refresh();
   const route=engine.routes[mode==='trackpad'?trackpadPart():mode];
   if (route.mode==='internal') $('#deck-right').textContent=t('builtInSound');
@@ -1559,7 +1586,15 @@ surface.onpointerdown=e=>{
   const frame=touchFrame(e);handleFrame(frame);if(!performanceReady())perform(()=>{if(lastFrame?.source==='touch')handleFrame(lastFrame);});
 };
 surface.onpointermove=e=>{if(surfacePointer===e.pointerId)handleFrame(touchFrame(e));};
-function endTouch(e){if(surfacePointer===e.pointerId){surfacePointer=null;releaseFrame();}}
+// Only a normal release can keep the point. Cancellation and lifecycle resets
+// must still release both controller owners, especially pitch and sustain.
+function finishSurface(){if(!keepPosition())releaseFrame();}
+function endTouch(e){
+  if(surfacePointer!==e.pointerId)return;
+  surfacePointer=null;
+  if(e.type==='pointerup')finishSurface();
+  else releaseFrame();
+}
 for(const type of ['pointerup','pointercancel'])document.addEventListener(type,endTouch,true);
 surface.addEventListener('lostpointercapture',e=>{if(e.pointerType==='mouse' && e.buttons===0)endTouch(e);});
 surface.onkeydown=e=>{
@@ -1567,8 +1602,8 @@ surface.onkeydown=e=>{
   e.preventDefault();const f=lastFrame||{source:'touch',active:true,x:.5,y:.5};const next={...f,x:clamp(f.x+(e.key==='ArrowRight'?.05:e.key==='ArrowLeft'?-.05:0)),y:clamp(f.y+(e.key==='ArrowUp'?.05:e.key==='ArrowDown'?-.05:0))};
   handleFrame(next);if(!performanceReady())perform(()=>{if(lastFrame)handleFrame(lastFrame);});
 };
-surface.onkeyup=e=>{if(surfacePointer===null && [' ','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))releaseFrame();};
-surface.onblur=()=>{if(settings.source==='touch' && surfacePointer===null)releaseFrame();};
+surface.onkeyup=e=>{if(surfacePointer===null && [' ','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))finishSurface();};
+surface.onblur=()=>{if(settings.source==='touch' && surfacePointer===null)finishSurface();};
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!document.querySelector('dialog[open]')){panic();return;}
   if(e.altKey||e.ctrlKey||e.metaKey||e.repeat||e.target.closest('dialog,input,select,textarea')||$('#mixer').open)return;

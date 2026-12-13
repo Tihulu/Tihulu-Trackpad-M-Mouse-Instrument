@@ -99,6 +99,7 @@ export const copy = {
   cameraPlay:['Show an open hand and move it to play. Move out of view to release.','Açık elini kameraya göster ve hareket ettirerek çal. Notayı bırakmak için elini görüntüden çıkar.'],
   depthPlay:['Move your hand or an object through the beam. The readout shows its measured distance.','Elini veya bir nesneyi ışının içinde hareket ettir. Ekranda ölçülen mesafeyi görebilirsin.'],
   helperKeyboardMode:['MIDI keyboard','MIDI klavye'],helperKeyboardNotes:['Play through Helper','Yardımcı üzerinden çal'],helperControlsOnly:['Controls only','Yalnızca kontroller'],
+  helperKeep:['Keep position on release','Son konumu koru'],helperReset:['Reset pad','Sıfırla'],
   helperGuide:['Select your MIDI keyboard and Helper output in the Mixer. Hold a key or the test note, then move to shape the sound.','Mikserde MIDI klavyeni ve Yardımcı çıkışını seç. Klavyede bir tuşu veya deneme notasını basılı tut, ardından hareket ederek sesi değiştir.'],
   helperControlsGuide:['Play the instrument directly from your keyboard. Set the Helper output to the same instrument and MIDI channel to control it.','Enstrümanı doğrudan klavyenden çal. Sesi kontrol etmek için Yardımcı çıkışını aynı enstrümana ve MIDI kanalına yönlendir.'],
   source:['Control source','Kontrol kaynağı'],touch:['Touch surface','Dokunmatik yüzey'],motion:['Device tilt','Cihaz eğimi'],camera:['Hand camera','El kamerası'],depth:['XR depth sensor','XR derinlik sensörü'],
