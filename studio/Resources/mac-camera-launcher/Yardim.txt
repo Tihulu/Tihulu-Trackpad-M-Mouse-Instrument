@@ -90,7 +90,7 @@ tablet Web MIDI çıkışı sunmuyorsa yerel synth veya eşleşmiş Jam yolunu k
 
 
 Makam ve kişisel diziler
-Scale collection → Turkish / Ottoman → Uşşak · 53-comma seç. Tuning details &
+Scale collection → Turkish / Anatolian → Uşşak · 53-comma seç. Tuning details &
 personal scales bölümünde sent ve koma konumlarını görebilirsin. İran, Arap,
 Bizans, caz ve diğer koleksiyonlar da aynı menüdedir. Sabâ gibi sonlu
 diziler belgelenen son seste biter. Ses yüksekliğini karşılaştırmak için

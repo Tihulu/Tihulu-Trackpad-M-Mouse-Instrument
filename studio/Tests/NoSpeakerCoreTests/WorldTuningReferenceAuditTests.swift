@@ -6,6 +6,7 @@ import Testing
 // docs/WORLD_TUNING_AUDIT.md. Do not generate these values from the catalog.
 private let auditedGridPositions: [Int: [String: [Int]]] = [
     53: [
+        "tr.furkans-ney": [0,9,13,17,22,26,31,44],
         "tr.rast": [0,9,17,22,31,40,48],
         "tr.ussak": [0,8,13,22,31,35,44],
         "tr.ussak-lower1": [0,7,13,22,31,35,44],

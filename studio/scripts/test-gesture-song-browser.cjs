@@ -22,7 +22,7 @@ async function repertoire(frame) {
   check(get("presetDialog").open && !get("presetGroup").value && !get("presetChoice").options.length && get("songWorkspace").hidden,"First visit exposed an unrelated song");
   choose("presetGroup","world");
   check(!get("presetChoice").options.length,"World must wait for a tradition");
-  choose("presetTradition","Turkish / Ottoman");
+  choose("presetTradition","Turkish / Anatolian");
   check(!get("presetScaleFilterBox").hidden && !get("presetScaleFilter").value,"Optional makam filter omitted its All scales choice");
   choose("presetScaleFilter","tr.nihavend-song53");
   check([...get("presetChoice").options].some(item=>item.value==="kimseye-etmem-sikayet") &&
@@ -37,7 +37,7 @@ async function repertoire(frame) {
     "Language switch changed chord tuning, scale or camera text");
   await reload();
   check(doc.documentElement.lang==="tr" && get("openPresets").textContent==="Şarkı presetleri","Turkish choice was not restored");
-  click("openPresets"); choose("presetGroup","world"); choose("presetTradition","Turkish / Ottoman"); choose("presetChoice","kimseye-etmem-sikayet");
+  click("openPresets"); choose("presetGroup","world"); choose("presetTradition","Turkish / Anatolian"); choose("presetChoice","kimseye-etmem-sikayet");
   const factory=await import(new URL("./song-repertoire.mjs",doc.baseURI));
   const song=factory.SONG_REPERTOIRE.find(item=>item.id==="kimseye-etmem-sikayet");
   check(get("presetDescription").textContent.includes(song.description.tr),"Factory bank's Turkish description was not used");
@@ -54,7 +54,7 @@ async function repertoire(frame) {
   click("openPresets");check(get("presetChoice").length===2,"Named banks did not survive reload");
   await load(savedID);
   check(get("finger3-octave").value==="-1" && get("finger3-voice-2-cents").value.startsWith("-5.66") && get("scale").value==="tr.nihavend-song53","Named bank lost register, makam or per-voice tuning");
-  click("openPresets");choose("presetGroup","world");choose("presetTradition","Turkish / Ottoman");choose("presetChoice","kimseye-etmem-sikayet");
+  click("openPresets");choose("presetGroup","world");choose("presetTradition","Turkish / Anatolian");choose("presetChoice","kimseye-etmem-sikayet");
   click("songWorkspace");await tick();choose("songStyle","western");choose("song-chord-octave","-1");choose("songMode","chords");
   click("openPresets");get("presetName").value="My full score";click("savePreset");
   const scoredID=get("presetChoice").value;click("closePresets");await reload();
@@ -113,7 +113,7 @@ async function repertoireStage(frame) {
   const press=button=>button.dispatchEvent(new win.KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
   const lift=button=>button.dispatchEvent(new win.KeyboardEvent("keyup",{key:"Enter",bubbles:true}));
   click("openStage");check(!get("repertoireStage").hidden && get("stageBrowser").open && get("songPanel").hidden,"Stage picker unavailable in Basic");
-  choose("stageCollection","world");choose("stageTradition","Turkish / Ottoman");choose("stageScale","tr.rast");
+  choose("stageCollection","world");choose("stageTradition","Turkish / Anatolian");choose("stageScale","tr.rast");
   choose("stagePiece","yine-bir-gulnihal");click("performPiece");await settle();
   check(!get("songPanel").hidden && !get("stageBrowser").open && get("scale").value==="tr.rast" && get("root").value==="55" &&
     get("songPieceTitle").textContent.includes("Gülnihâl") && get("songStyle").closest("label").hidden,"Stage opened unrelated score controls");
@@ -166,7 +166,7 @@ async function rehearse(frame,scenario) {
   }
   const originalScale=get("scale").value;
   get("proView").click();
-  get("openPresets").click();choose("presetGroup","world");choose("presetTradition","Turkish / Ottoman");choose("presetChoice","kimseye-etmem-sikayet");
+  get("openPresets").click();choose("presetGroup","world");choose("presetTradition","Turkish / Anatolian");choose("presetChoice","kimseye-etmem-sikayet");
   get("songWorkspace").click(); await settle();
   check(!get("songPanel").hidden && get("songStyle").options.length===3,"Song preset or three styles unavailable");
   check(get("songTempo").value==="102" && get("songFingerBank").children.length===5 &&

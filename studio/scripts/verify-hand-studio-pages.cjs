@@ -20,7 +20,7 @@ async function verifyPitchCheck(browser, url) {
     await page.locator("#logic").click();
     await page.waitForFunction(()=>document.querySelector("#port").value==="logic");
     await page.selectOption("#scaleFamily","World");
-    await page.selectOption("#scaleGroup","Turkish / Ottoman");
+    await page.selectOption("#scaleGroup","Turkish / Anatolian");
     await page.selectOption("#scale","tr.rast");
     const test = page.locator("#midiPitchCheck button");
     assert.deepEqual(await page.evaluate(()=>window.pitchPackets),[]);
@@ -170,7 +170,7 @@ async function main() {
     await page.locator('#scale option[value="classical.Major"]').waitFor({state:"attached"});
     const scales = await page.evaluate(async name=>Object.keys((await import(new URL(name,location.href).href)).studioScales).length,
       "./"+versions["scale-catalog.mjs"]);
-    assert.equal(scales,113);
+    assert.equal(scales,114);
     for (const name of ["camera-language.mjs","camera-presets.mjs","song-repertoire.mjs","chord-note-editor.mjs","song-workspace.mjs","song-player.mjs","song-library.mjs",
       "kimseye-score.mjs","kimseye-arrangement.mjs","SONG_DATA_LICENSE.md","pen-tracker.mjs","pen-shaft-vision.mjs","pen-color-shafts.mjs","pen-kit.mjs","pen-camera.mjs","drum-midi.mjs", "performance-timers.mjs", "drum-pattern.mjs", "accompaniment-clock.mjs", "camera-accompaniment.mjs"]) {
       assert.ok(manifest.files[name],"Missing published song asset: "+name);
@@ -215,7 +215,7 @@ async function main() {
     await page.waitForFunction(()=>!document.querySelector("#start").disabled);
     await page.locator("#openPresets").click();
     await page.locator("#presetGroup").selectOption("world");
-    await page.locator("#presetTradition").selectOption("Turkish / Ottoman");
+    await page.locator("#presetTradition").selectOption("Turkish / Anatolian");
     await page.locator("#presetChoice").selectOption("kimseye-etmem-sikayet");
     await page.locator("#songWorkspace").click();
     await page.locator("#songPlay").click();

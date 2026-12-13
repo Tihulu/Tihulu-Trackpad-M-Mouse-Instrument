@@ -44,6 +44,15 @@ int main() {
     const auto tuned = pitchForKey(hicaz, 61);
     check(tuned && std::abs(*tuned - (60.0 + 5.0 * 12.0 / 53.0)) < 1e-10, "53-EDO fine pitch");
     check(std::abs(*pitchForKey(hicaz, 49) - (*tuned - 12)) < 1e-10, "negative octave wrapping");
+    const Tuning ney {presetIndex("tr.furkans-ney"), 9, true, false};
+    constexpr int neyKeys[] {69,71,72,73,74,75,76,79,81};
+    constexpr int neySteps[] {0,9,13,17,22,26,31,44,53};
+    for (size_t i = 0; i < std::size(neyKeys); ++i) {
+        const auto pitch = pitchForKey(ney, neyKeys[i]);
+        check(pitch && std::abs(*pitch - (69.0 + neySteps[i] * 12.0 / 53)) < 1e-10,
+              "Furkan's Ney 53-EDO pitches from A4 through A5");
+    }
+    for (int key : {70,77,78,80}) check(!pitchForKey(ney, key), "Furkan's Ney keyboard lock");
     Tuning finite {presetIndex("tr.saba"), 0, true, false};
     check(!pitchForKey(finite, 59) && !pitchForKey(finite, 68) && pitchForKey(finite, 67),
           "documented finite span must never repeat");
