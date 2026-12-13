@@ -123,7 +123,8 @@ import NoSpeakerCore
     defer { try? FileManager.default.removeItem(at: folder) }
     let cameraHTML = "<title>Hand Studio</title><link href=\"./style.css\"><script src=\"./player.mjs\"></script>"
     let drumLink = "<a href=\"/gesture/drums.html\">Drum Pads &amp; Air Drums</a>"
-    for asset in HandStudioAsset.allCases where !asset.isDrumAsset && !asset.isSongAsset && asset != .chordNoteEditor {
+    for asset in HandStudioAsset.allCases where !asset.isDrumAsset && !asset.isSongAsset &&
+        ![HandStudioAsset.chordNoteEditor, .freeAssignments, .freePitches].contains(asset) {
         let file = folder.appendingPathComponent(asset.rawValue)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data((asset == .index ? cameraHTML + drumLink : asset.rawValue).utf8).write(to: file)
@@ -189,7 +190,7 @@ func penKitIsOptionalForSongPlaybackAndRequiredForItsOwnDrumPage(importsMissingA
     }
 }
 
-@Test(arguments: [HandStudioAsset.songDataLicense, .songLibrary, .drums, .chordNoteEditor])
+@Test(arguments: [HandStudioAsset.songDataLicense, .songLibrary, .drums, .chordNoteEditor, .freeAssignments, .freePitches])
 func songCameraBundleRequiresItsDataCreditAndImportedModules(missing: HandStudioAsset) async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -197,7 +198,7 @@ func songCameraBundleRequiresItsDataCreditAndImportedModules(missing: HandStudio
     for asset in HandStudioAsset.allCases where asset != missing {
         let file = folder.appendingPathComponent(asset.rawValue)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let body = asset == .player ? "import {createSongWorkspace} from \"./song-workspace.mjs\";" : asset.rawValue
+        let body = asset == .player ? "import './free-assign.mjs'; import {createSongWorkspace} from \"./song-workspace.mjs\";" : asset.rawValue
         try Data(body.utf8).write(to: file)
     }
     let server = RemoteLoopbackPageServer(handStudioDirectory: folder)
