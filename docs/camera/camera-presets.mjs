@@ -1,16 +1,16 @@
-import {cameraLanguage, cameraText, putCameraText} from "./camera-language.ba14b7469b524b264631a32be844f4e091a10dc1.mjs";
-import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.ba14b7469b524b264631a32be844f4e091a10dc1.mjs";
-import {matchesSongSearch} from "./song-search.ba14b7469b524b264631a32be844f4e091a10dc1.mjs";
-import {songRhythm} from "./song-rhythm.ba14b7469b524b264631a32be844f4e091a10dc1.mjs";
-import {drumStyleLabel} from "./drum-pattern.ba14b7469b524b264631a32be844f4e091a10dc1.mjs";
-import {linkScoreClock} from "./linked-score.ba14b7469b524b264631a32be844f4e091a10dc1.mjs";
-import {mountSongImport, readImportedSongs} from "./song-import.ba14b7469b524b264631a32be844f4e091a10dc1.mjs";
-import {normalizeChordSlot} from "./music.ba14b7469b524b264631a32be844f4e091a10dc1.mjs";
-import {songPage, readOrder, mountSongSets} from "./song-sets.ba14b7469b524b264631a32be844f4e091a10dc1.mjs";
+import {cameraLanguage, cameraText, putCameraText} from "./camera-language.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
+import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
+import {matchesSongSearch} from "./song-search.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
+import {songRhythm} from "./song-rhythm.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
+import {drumStyleLabel} from "./drum-pattern.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
+import {linkScoreClock} from "./linked-score.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
+import {mountSongImport, readImportedSongs} from "./song-import.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
+import {normalizeChordSlot} from "./music.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
+import {songPage, readOrder, mountSongSets} from "./song-sets.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
 
 const availableSongs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
 export const findRepertoireSong=id=>availableSongs().find(song=>song.id===id);
-import {studioScales} from "./scale-catalog.ba14b7469b524b264631a32be844f4e091a10dc1.mjs";
+import {studioScales} from "./scale-catalog.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
 
 const prefix = "tihulu.handStudio.presets.v1.";
 const viewKey = "tihulu.handStudio.view.v1";

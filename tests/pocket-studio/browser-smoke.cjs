@@ -231,8 +231,9 @@ async function verifyPadPresets(browser,url) {
       }
       return ids;
     });
-    assert.equal(browsable.length,133);
-    assert.equal(new Set(browsable).size,133);
+    assert.equal(browsable.length,134);
+    assert.equal(new Set(browsable).size,134);
+    assert.ok(browsable.includes('tr.furkans-ney'));
     await page.click('#lang');await page.click('#open-pad-library');
     await page.selectOption('#library-family','world');
     await page.selectOption('#library-tradition','Turkish / Anatolian');
