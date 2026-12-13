@@ -12,7 +12,7 @@ The checks establish numeric transcription and model implementation for the sele
 
 ## Furkan's Ney
 
-`tr.furkans-ney` is a custom, theoretical Kız ney fingering collection. It uses 53-EDO positions `0,9,13,17,22,26,31,44` and repeats at the octave. With A4 (MIDI 69) as the root, the nearest piano keys are A, B, C, C♯, D, E♭, E and G. The preset leaves the player's root and concert pitch settings intact.
+`tr.furkans-ney` is a custom, theoretical ney fingering collection. It uses 53-EDO positions `0,9,13,17,22,26,31,44` and repeats at the octave. With A4 (MIDI 69) as the root, the nearest piano keys are A, B, C, C♯, D, E♭, E and G. The preset leaves the player's root and concert pitch settings intact.
 
 ## Nihavend reference forms
 
