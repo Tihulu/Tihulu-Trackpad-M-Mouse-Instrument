@@ -578,7 +578,7 @@ const turkish = {
   "High tom": "Tiz tom",
   "Crash": "Crash zil",
   "Classical & chord scales": "Klasik diziler ve akor dizileri",
-  "Turkish / Ottoman": "Türk / Osmanlı makamları",
+  "Turkish / Anatolian": "Türk / Anadolu makamları",
   "Iranian / Persian": "İran / Fars müziği",
   "Levant / Arabic": "Levant / Arap makamları",
   "Byzantine": "Bizans müziği",

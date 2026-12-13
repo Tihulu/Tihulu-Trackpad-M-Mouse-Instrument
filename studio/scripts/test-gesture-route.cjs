@@ -55,7 +55,7 @@ async function rehearse(frame, scenario) {
     }
     check(catalogueIDs.size >= 107 && ["jazz.dorian", "classical.Major", "tr.ussak-lower2", "ar.rast"]
       .every(id => catalogueIDs.has(id)), "Studio choices missing");
-    choose("scaleFamily", "World"); choose("scaleGroup", "Turkish / Ottoman"); choose("scale", "tr.ussak-lower2");
+    choose("scaleFamily", "World"); choose("scaleGroup", "Turkish / Anatolian"); choose("scale", "tr.ussak-lower2");
     check(get("scaleCommas").textContent.includes("0 · 6 · 13") && get("scaleCents").textContent.includes("135.85") &&
       get("scaleSource").textContent.includes("Panteli"), "Uşşak comma variant or source lost");
     choose("scaleGroup", "Levant / Arabic"); choose("scale", "ar.jins-sikah");
@@ -218,7 +218,7 @@ async function rehearse(frame, scenario) {
   } else if (scenario === "melodyRoute") {
     choose("output","midi");
     await get("logic").onclick();
-    choose("scaleFamily","World"); choose("scaleGroup","Turkish / Ottoman"); choose("scale","tr.rast");
+    choose("scaleFamily","World"); choose("scaleGroup","Turkish / Anatolian"); choose("scale","tr.rast");
     choose("layout","chordHelper"); choose("channel","4");
     check(!get("midiTuningBox").hidden && get("midiTuning").value==="poly" &&
       get("midiTuning").getBoundingClientRect().height>0,"Tuning is missing in Basic view");
@@ -287,7 +287,7 @@ async function rehearse(frame, scenario) {
     choose("finger1-notes","0, 3.8, 7.02");
     choose("finger2-mode","degrees");
     choose("finger2-notes","1, 2, 4");
-    choose("scaleFamily","World"); choose("scaleGroup","Turkish / Ottoman");
+    choose("scaleFamily","World"); choose("scaleGroup","Turkish / Anatolian");
     choose("scale","tr.ussak-lower2");
     check(get("fingerSlot1").value==="custom" && get("finger1-name").value==="My microtonal chord" &&
       !get("chordEditStatus").textContent, "Changing makam discarded the edited finger assignments");
@@ -372,7 +372,7 @@ async function rehearse(frame, scenario) {
     check(get("destination").innerText.includes("Choose a MIDI destination"),"Missing destination is unexplained");
     await get("logic").onclick();
     check(get("destination").innerText===names[0]+" · channel 1","Selected Logic route is missing");
-    choose("port",names[1]); choose("channel","9"); choose("scaleFamily","World"); choose("scaleGroup","Turkish / Ottoman"); choose("scale","tr.rast");
+    choose("port",names[1]); choose("channel","9"); choose("scaleFamily","World"); choose("scaleGroup","Turkish / Anatolian"); choose("scale","tr.rast");
     check(get("destination").innerText===names[1]+" · trackpad vibration · notes start on channel 11",
       "Haptic function or first microtonal note channel is misleading");
     choose("layout","twoHelpers"); choose("layout","chord");
@@ -386,7 +386,7 @@ async function rehearse(frame, scenario) {
     choose("channel","9");
     choose("layout","chordHelper");
     check(!get("helperTargetBox") || get("helperTargetBox").hidden,"Standard MIDI exposed a per-note target");
-    choose("scaleFamily","World"); choose("scaleGroup","Turkish / Ottoman"); choose("scale","tr.rast");
+    choose("scaleFamily","World"); choose("scaleGroup","Turkish / Anatolian"); choose("scale","tr.rast");
     check(get("helperTargetBox") && !get("helperTargetBox").hidden && get("channelLabel").innerText==="Primary channel",
       "Microtonal MIDI is missing its target or primary channel");
     if (scenario === "cameraHelper") {

@@ -32,7 +32,7 @@ async function rehearse(scenario) {
   const tick = () => new Promise(resolve => setTimeout(resolve, 0));
   function openScore() {
     get("openPresets").click();
-    for (const [id,value] of [["presetGroup","world"],["presetTradition","Turkish / Ottoman"],["presetChoice","kimseye-etmem-sikayet"]]) {
+    for (const [id,value] of [["presetGroup","world"],["presetTradition","Turkish / Anatolian"],["presetChoice","kimseye-etmem-sikayet"]]) {
       get(id).value=value;get(id).dispatchEvent(new Event("change"));
     }
     get("songWorkspace").click();
@@ -539,7 +539,7 @@ async function rehearse(scenario) {
     }
     if (scenario==="stageCamera") {
       if (get("mirror").checked) get("mirror").click();
-      get("openStage").click();choose("stageCollection","world");choose("stageTradition","Turkish / Ottoman");
+      get("openStage").click();choose("stageCollection","world");choose("stageTradition","Turkish / Anatolian");
       choose("stagePiece","yine-bir-gulnihal");get("performPiece").click();await tick();
       get("songCamera").click();await tick();guidePoints=shape(3);
       for (let i=0;i<5;i++) frame();
@@ -787,7 +787,7 @@ async function rehearse(scenario) {
   }
   if (scenario === "ussakChord") {
     function choose(id, value) { get(id).value=value; get(id).dispatchEvent(new Event("change")); }
-    choose("scaleFamily","World"); choose("scaleGroup","Turkish / Ottoman"); choose("scale","tr.ussak-lower2");
+    choose("scaleFamily","World"); choose("scaleGroup","Turkish / Anatolian"); choose("scale","tr.ussak-lower2");
     choose("layout","expressiveChords");
     get("start").click(); await tick();
     check(get("scaleGroup").disabled && get("importScales").disabled, "Tuning can change during playback");
