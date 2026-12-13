@@ -194,3 +194,17 @@ test('imported songs persist in every studio and a new window keeps the current 
     stored:{...updated.local},saved:{[key]:value}});
   assert.equal(reopened.local.getItem(key),null);
 });
+
+test('fixed Hand pitches survive a port change and can be cleared separately', () => {
+  const key='tihulu.handStudio.freeLanes.v1';
+  const options={studio:'camera',pathname:'/gesture/index.html',saved:{}};
+  const entry=JSON.stringify({version:1,note:{0:{notes:[{midi:63,cents:-15}]}},chord:{}});
+  const browser=open({...options,port:41001});
+  browser.local.setItem(key,entry);
+  browser.local.setItem(key+'.other','unrelated');
+  assert.deepEqual(browser.writes,[key]);
+  const reopened=open({...options,port:41102});
+  assert.equal(reopened.local.getItem(key),entry);
+  reopened.local.removeItem(key);
+  assert.equal(open({...options,port:43213}).local.getItem(key),null);
+});
