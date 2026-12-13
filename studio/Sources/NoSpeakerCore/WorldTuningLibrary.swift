@@ -156,7 +156,7 @@ public enum WorldTuningLibrary {
         // Append to preserve preset indices stored by DAW sessions.
         make("tr.furkans-ney", "Furkan's Ney", .turkish, .theoretical,
              [0,9,13,17,22,26,31,44].map { 1200 * Double($0) / 53 }, "TIHULU custom ney preset",
-             "Eight Kız ney fingering pitches in 53-EDO. Choose A4 (MIDI 69) for the original register. The pitches repeat at the octave.", divisions: 53)
+             "Eight K\u{131}z ney fingering pitches in 53-EDO. Choose A4 (MIDI 69) for the original register. The pitches repeat at the octave.", divisions: 53)
     ]
 
     public static func preset(id:String)->WorldTuningPreset? {presets.first{$0.id==id}}
