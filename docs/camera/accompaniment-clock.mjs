@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {MeterClock,STRIDE,EPSILON,transitionSettings} from './meter-clock.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs';
+import {MeterClock,STRIDE,EPSILON,transitionSettings} from './meter-clock.140ffb0b616d2f1ca8baefa5931373cd1bf7abb2.mjs';
 export {transitionSettings};
 /** One musical clock for four independently routed, chord-following accompaniment parts. */
 export const SEQUENCE_PATTERNS = Object.freeze({

@@ -1,5 +1,5 @@
-import {resolveHelperGestures} from "./expressive-helpers.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {studioScales, scaleAliases} from "./scale-catalog.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
+import {resolveHelperGestures} from "./expressive-helpers.140ffb0b616d2f1ca8baefa5931373cd1bf7abb2.mjs";
+import {studioScales, scaleAliases} from "./scale-catalog.140ffb0b616d2f1ca8baefa5931373cd1bf7abb2.mjs";
 
 // Keep existing mapper configurations readable, with each native scale listed once in the picker.
 function scaleLookup(personal = {}) {
@@ -257,9 +257,29 @@ function laneChordDefinition(chord, degree) {
   return intervals ? {degree,intervals} : {degree,degreeOffsets:[0,2,4]};
 }
 
-// Every offered register can play every available lane, including its top voice.
-export function laneChordOctaves({chord,scale,root},lanes) {
-  const definitions=lanes.map(({degree})=>laneChordDefinition(chord,degree));
+// Keys are absolute degree indices. A narrower visible range can hide a
+// binding, but must never renumber or transpose it.
+export function normalizeLaneAssignments(value = {}) {
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      ![null,Object.prototype].includes(Object.getPrototypeOf(value)))
+    throw new RangeError("Expected a table of lane assignments.");
+  const assignments={};
+  for (const [key,slot] of Object.entries(value)) {
+    const degree=Number(key);
+    if (!Number.isInteger(degree) || degree<0 || degree>128 || String(degree)!==key)
+      throw new RangeError("Choose a lane from 0 to 128.");
+    const definition=normalizeChordSlot(slot);
+    if (!definition.notes) throw new RangeError("Use individual notes for a lane assignment.");
+    assignments[key]=definition;
+  }
+  return assignments;
+}
+
+// The global chord register moves only scale-based lanes.
+export function laneChordOctaves({chord,scale,root,laneAssignments={},chordOctaveOffset=0},lanes) {
+  const definitions=lanes.filter(({degree})=>!Object.hasOwn(laneAssignments,degree))
+    .map(({degree})=>laneChordDefinition(chord,degree));
+  if (!definitions.length) return [{offset:chordOctaveOffset,label:displayPitch(Math.min(...lanes[0].pitches))}];
   const context={scale,root};
   const options=chordOctaveChoices(definitions[0],context);
   const voices=definitions.flatMap(d=>unshiftedFingerPitches(d,root,scales[scale],0));
@@ -278,12 +298,13 @@ export function getFingerChordChoices({scale="major", root=60, firstDegree=0} = 
 
 // Bounds use camera display coordinates (0 at the top), with the outer bands extending to the edges.
 export function getGestureLegend({scale="major", root=60, chord="auto", chordSlots=defaultFingerSlots,
-  firstDegree=0, degreeCount=129,chordOctaveOffset=0} = {}) {
+  firstDegree=0, degreeCount=129,chordOctaveOffset=0,laneAssignments} = {}) {
   if (!Number.isInteger(chordOctaveOffset) || Math.abs(chordOctaveOffset)>10 || !Object.hasOwn(scales, scale) || !Object.hasOwn(chords, chord) || !Number.isFinite(root) || root < 0 || root > 127 ||
       !Number.isInteger(firstDegree) || firstDegree < 0 || firstDegree > 128 ||
       !Number.isInteger(degreeCount) || degreeCount < 1 || degreeCount > 129 ||
       !Array.isArray(chordSlots) || chordSlots.length !== 5)
     throw new RangeError("Invalid gesture legend");
+  const assignments=normalizeLaneAssignments(laneAssignments);
   const tuning = scales[scale];
   let lastDegree = tuning.steps.length - (tuning.octavePeriodic ? 0 : 1);
   while (lastDegree > 0 && degreePitch(root, tuning, lastDegree) > 127) lastDegree--;
@@ -294,12 +315,20 @@ export function getGestureLegend({scale="major", root=60, chord="auto", chordSlo
   const lanes = Array.from({length:lastLane + 1}, (_, index) => {
     const degree = startDegree + index;
     const y = lastLane ? .85 - spacing * index : .5;
+    const minY = degree === lastDegree ? 0 : y - spacing / 2;
+    const maxY = index === 0 ? 1 : y + spacing / 2;
     const pitch = degreePitch(root, tuning, degree);
+    const assigned=assignments[degree];
+    if (assigned) {
+      const pitches=absoluteChordPitches(assigned,assigned.octaveOffset);
+      const chordLabel=assigned.name || pitches.map(p=>displayPitch(p)).join(" · ");
+      const single=pitches.length===1;
+      return {degree,y,minY,maxY,pitch:single ? pitches[0] : pitch,pitches,
+        label:single ? chordLabel : displayPitch(pitch),chordLabel};
+    }
     const definition=laneChordDefinition(chord,degree);
     const voices=unshiftedFingerPitches(definition,root,tuning,0);
     const pitches=atChordOctave(voices,chordOctaveOffset);
-    const minY = degree === lastDegree ? 0 : y - spacing / 2;
-    const maxY = index === 0 ? 1 : y + spacing / 2;
     return {degree, y, minY, maxY, pitch, pitches, label:displayPitch(pitch),
       chordLabel:pitches.length ? chordName(pitches[0], pitches, degree % tuning.steps.length, pitches.length === 4) : "Outside MIDI range"};
   });
@@ -418,7 +447,7 @@ function assignSlots(previous, observed) {
 }
 
 export function createGestureMapper({layout="note", scale="major", root=60, mirror=true, chord="auto", chordOctaveOffset=0, swap=false,
-  chordSlots=defaultFingerSlots, noteGapMS=0, firstDegree=0, degreeCount=129,
+  chordSlots=defaultFingerSlots, laneAssignments, noteGapMS=0, firstDegree=0, degreeCount=129,
   controllers=[], helperAssignments=[], fingerDebounceMS=100, fingerStableFrames=2, legato=true} = {}) {
   if (!Object.hasOwn(layouts, layout) || !Object.hasOwn(scales, scale) || !Object.hasOwn(chords, chord) ||
       !Number.isFinite(root) || root < 0 || root > 127 || !Number.isFinite(noteGapMS) || noteGapMS < 0 || noteGapMS > 1000 ||
@@ -435,7 +464,7 @@ export function createGestureMapper({layout="note", scale="major", root=60, mirr
     const selected=assignment?.controllers ?? (["expressiveChords","fingerChordMelody"].includes(layout) ? controllers : []);
     return new Set(Object.values(resolveHelperGestures("chord",selected,assignment?.gestures)));
   });
-  let legend = getGestureLegend({scale, root, chord, chordSlots, firstDegree, degreeCount,chordOctaveOffset});
+  let legend = getGestureLegend({scale, root, chord, chordSlots, firstDegree, degreeCount,chordOctaveOffset,laneAssignments});
   const tuning = {steps:[...scales[scale].steps],octavePeriodic:scales[scale].octavePeriodic};
   function setChordSlots(slots) {
     if (!Array.isArray(slots) || slots.length !== 5) throw new RangeError("Choose exactly five finger chords.");
@@ -614,7 +643,7 @@ export function createPairedGestureMapper(hands, role, keyCount) {
 
 // Isolate inference from the paired transport's main-thread ACK and release deadlines.
 export function createPairedHandDetector(numHands) {
-  const worker = new Worker(new URL("./paired-hands-worker.65a02d4e66b663319e2df12077c654e62fd68e0b.js", import.meta.url));
+  const worker = new Worker(new URL("./paired-hands-worker.140ffb0b616d2f1ca8baefa5931373cd1bf7abb2.js", import.meta.url));
   let resolveReady, rejectReady, pending, closed=false;
   const ready = new Promise((resolve,reject) => { resolveReady=resolve; rejectReady=reject; });
   function close() {

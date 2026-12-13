@@ -378,3 +378,22 @@ body[data-workspace=song] #openStage, body[data-workspace=song] #activePreset[da
 .drum-lane-tools label {display:inline-flex; align-items:center; gap:.35rem; margin:0;}
 .drum-lane-tools input {width:auto;}
 .drum-pattern-row.drum-muted {opacity:.65;}
+
+/* Scale-independent assignments in both Basic and Pro views. */
+.freeAssignments {border:1px solid #4a7760;border-radius:10px;background:#14231c;min-width:0;margin:.75rem 0;overflow-wrap:anywhere}
+.freeAssignments summary {padding:.78rem;color:#b0eac8;font-weight:650;cursor:pointer;min-height:44px}
+.freeAssignments fieldset {border:0;padding:0 .75rem .75rem;margin:0;min-inline-size:0}
+.freeAssignments label {min-width:0;margin:.38rem 0;display:block}
+.freeAssignments input,.freeAssignments select {width:100%;min-width:0;max-width:100%;margin-top:.25rem}
+.freeAssignments input {background:#0c1712;border:1px solid #649378;color:inherit;min-height:44px;border-radius:7px;padding:.5rem}
+.freeAssignments p {margin:.4rem 0;font-size:.82rem;line-height:1.4}
+.freePair,.freeActions {display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:.45rem}
+.freeActions {grid-template-columns:1fr 1fr}
+.freeActions button {padding:.45rem .25rem;min-width:0}
+#freeKeys {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.25rem;margin:.5rem 0}
+#freeKeys button {min-width:0;padding:0;min-height:44px;font-size:.87rem}
+#freeKeys button:is(:nth-child(2),:nth-child(4),:nth-child(7),:nth-child(9),:nth-child(11)) {background:#0b110f}
+#freeApply {background:#a3e4bc;color:#14261d}
+#freePreview,#freeCurrent {color:#afe3c2;font-variant-numeric:tabular-nums}
+#freePreview:empty {display:none}
+#freePreview[data-error=true] {color:#ffc793}
