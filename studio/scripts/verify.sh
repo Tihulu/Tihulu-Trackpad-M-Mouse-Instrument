@@ -20,7 +20,7 @@ python3 scripts/generate-scale-sounds-web.py --check
 python3 scripts/generate-scale-sound-bank.py --check
 
 echo "==> Testing Hand Studio gesture, tuning and output lifecycles"
-node --test scripts/test-gesture-*.mjs scripts/test-gamepad-rumble.mjs
+node --test scripts/test-gesture-*.mjs scripts/test-gamepad-rumble.mjs scripts/test-gamepad-tuning.mjs scripts/test-scale-piano-glide.mjs
 
 echo "==> Running shared-core tests"
 swift test

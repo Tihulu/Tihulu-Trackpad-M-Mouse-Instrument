@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {noteInRange} from '../mobile-studio/note-range.js';
 import {degreePitch} from '../shared/world-scales.js';
 
 export function familyOf(scale) {
@@ -80,4 +81,19 @@ export function cleanEdits(raw) {
     if (Object.keys(patch).length) clean[name][key] = patch;
   }
   return clean;
+}
+
+// The panel limits sounding pitches. Dense, finite and edited tunings can
+// put them on distant physical keys, even in a non-monotonic order.
+export function physicalKeyRange(map, locked, edits, range) {
+  if (!range) return null;
+  let low, high;
+  for (let key=0;key<=127;key++) {
+    const note=resolveKey(map,key,locked,edits);
+    if (!noteInRange(note.pitch,range)) continue;
+    low ??= key;
+    high=key;
+  }
+  // Keep a muted keyboard available for editing if nothing can sound.
+  return low === undefined ? range : {low,high};
 }
