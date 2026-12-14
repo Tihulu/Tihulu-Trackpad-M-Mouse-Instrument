@@ -132,7 +132,7 @@ export function songChordDefinition(draft,bankId,finger) {
   }))});
   if(!draft.songKey)return definition;
   const adapted=adaptSongChord({...definition,label:definition.name},scoreItem,draft.songKey);
-  return normalizeChordSlot({...definition,name:adapted.label,notes:adapted.notes});
+  return normalizeChordSlot({...definition,name:adapted.label,notes:adapted.notes,inversion:adapted.inversion});
 }
 
 export function songChordPitches(definition) {
@@ -189,7 +189,8 @@ export function compileSong(input) {
     arranged = boundaries.slice(0,-1).map((tick,index) => {
       const chord = accompaniment.find(event => tick>=event.tick && tick<event.tick+event.duration);
       const note = melody.find(event => tick>=event.tick && tick<event.tick+event.duration);
-      const rawDoubled = note ? note.pitch-12 : null;
+      const lower = note ? note.pitch-12 : null;
+      const rawDoubled=lower!==null&&lower>=0&&lower<=127?lower:null;
       // The same microtonal pitch can differ by one floating-point bit after
       // adding a transposition or subtracting an octave. Share its existing
       // voice so doubling cannot create an accidental unison or stuck note.

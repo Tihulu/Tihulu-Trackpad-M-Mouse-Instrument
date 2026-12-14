@@ -126,7 +126,10 @@ let drumGeneration=0;
 const drumsById=new Map(DRUMS.map(d=>[d.id,d]));
 const songs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
 const restoredSong=songs().find(song=>song.id===state.songId);
-let activeSong=restoredSong?adaptSongKey(restoredSong,saved.songKey):null, songAudition=0;
+// The legacy factory migration predates selectable song keys. A leftover key
+// from that old comparison must not undo the migrated score tuning; current
+// sessions carry the version marker and retain deliberate scale selections.
+let activeSong=restoredSong?adaptSongKey(restoredSong,migrateAyriliq?undefined:saved.songKey):null, songAudition=0;
 if(activeSong){
   state.songKey=normalizeSongKey(restoredSong,activeSong.songKey);
   state.scale=activeSong.scaleId;state.tonic=activeSong.tonicMidi;

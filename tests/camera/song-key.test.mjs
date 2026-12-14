@@ -56,3 +56,16 @@ test('OG restores exact score notes and Hand finger pages restore selected song 
   assert.deepEqual(initialFingerBank(recalled),first);
   assert.ok(first.some(chord=>chord.notes.some(note=>note.midi===61)));
 });
+
+test('a finite target can reduce a score chord without retaining an invalid inversion',()=>{
+  const draft={...createSongDraft(),songKey:{tonicMidi:57,scaleId:'ar.jins-sikah'}};
+  draft.banks.traditional.main[0]={name:'Gm',inversion:2,notes:[55,58,62].map(midi=>({midi,adjustment:0}))};
+  const definition=songChordDefinition(draft,'main',1);
+  assert.ok(definition.inversion<definition.notes.length);
+  assert.ok(compileSong(draft).accompaniment.length>0);
+});
+
+test('low saved roots never double full-score melody below MIDI zero',()=>{
+  const score=compileSong({...createSongDraft(),melodicDoubling:true,songKey:{tonicMidi:0,scaleId:'classical.Major'}});
+  assert.ok(score.accompaniment.every(event=>event.pitches.every(pitch=>pitch>=0&&pitch<=127)));
+});

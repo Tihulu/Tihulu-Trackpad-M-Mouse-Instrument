@@ -175,10 +175,12 @@ export function createSongWorkspace({element,acquireOutput,releaseSetOutput,stop
     try {
       const normalized = normalizeSongDraft(candidate);
       const compiled = compileSong(normalized);
+      const previousKey=JSON.stringify(normalizeSongKey(piece,piece.songKey));
       draft=normalized; song=compiled; piece=adaptSongKey(scoreItem,draft.songKey);error="";
       describePiece();
       renderDraft();
       configureCamera();
+      if(active&&previousKey!==JSON.stringify(normalizeSongKey(piece,piece.songKey)))onPiece(piece);
     } catch (problem) { error=problem.message; refresh(); }
   }
 
@@ -257,13 +259,14 @@ export function createSongWorkspace({element,acquireOutput,releaseSetOutput,stop
     const key=auditionNotes.get(midi);
     if (key) return key.button;
     const pitchClass=midi%12, cents=tuningOffsets(draft.tuning)[pitchClass]+draft.centAdjustments[pitchClass];
-    const label=pitchNames[pitchClass]+(Math.floor(midi/12)-1)+" · "+signed(cents)+"¢";
+    const pitch=adaptSongPitch(midi+cents/100,scoreItem,draft.songKey);
+    const label=pitchLabel(pitch);
     const button=document.createElement("button");
     button.type="button";
     button.dataset.note=String(midi);
     button.textContent=label;
     button.setAttribute("aria-label",label+". Hold to audition.");
-    const release=holdToPlay(button,()=>[midi+cents/100],"tuning-"+midi);
+    const release=holdToPlay(button,()=>[pitch],"tuning-"+midi);
     ui.auditionNotes.append(button);
     auditionNotes.set(midi,{button,release});
     return button;
@@ -273,7 +276,7 @@ export function createSongWorkspace({element,acquireOutput,releaseSetOutput,stop
     auditionNotes.clear(); ui.auditionNotes.replaceChildren();
     const notes=Array.from({length:48},(_,index)=>index+36);
     ui.auditionNote.replaceChildren(new Option("Choose a note…",""),
-      ...notes.map(midi=>new Option(pitchNames[midi%12]+(Math.floor(midi/12)-1),String(midi))));
+      ...notes.map(midi=>new Option(pitchLabel(adaptSongPitch(midi+(tuningOffsets(draft.tuning)[midi%12]+draft.centAdjustments[midi%12])/100,scoreItem,draft.songKey)),String(midi))));
     for (const midi of selectedNotes) addAuditionNote(midi);
     ui.clearAuditionNotes.hidden=selectedNotes.size===0;
   }

@@ -1,9 +1,10 @@
 // node tests/camera/song-key-browser.cjs http://127.0.0.1:8767/camera/
 const assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const browsers=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const browserName=process.env.UI_BROWSER||'chromium';
 
 async function main(url){
-  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/chromium'});
+  const browser=await browsers[browserName].launch({executablePath:browserName==='chromium'?process.env.CHROME_BIN:undefined});
   try{
     const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];
     page.on('pageerror',error=>errors.push(error.message));

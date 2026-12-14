@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // node tests/pocket-studio/song-key-browser.cjs http://localhost:8767/
 const assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const browsers=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const browserName=process.env.UI_BROWSER||'chromium';
 const originalId='sezen-aksu-gulumse';
 const target={tonicMidi:57,scaleId:'classical.Major'};
 const chord=[45,57,61,64];
 
 (async()=>{
-  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN});
+  const browser=await browsers[browserName].launch({executablePath:browserName==='chromium'?process.env.CHROME_BIN:undefined});
   const base=(process.argv[2]||'http://127.0.0.1:8767/').replace(/\/?$/,'/');
   const errors=[];
   try{
@@ -137,6 +138,24 @@ const chord=[45,57,61,64];
     await piano.locator('[data-song-chord="0"]').tap();
     assert.deepEqual(await piano.evaluate(()=>sent.filter(m=>(m[0]&240)===144 && m[2]>0).map(m=>m[1])),[53,56,60,63]);
     assert.deepEqual(await piano.evaluate(()=>[...held]),[]);
+    // A deliberate comparison selected with the new controls is persistent.
+    // A versionless legacy session still migrates even if a stale key remains.
+    await piano.click('#openSongs');
+    await piano.selectOption('#songChoice','ayriliq');
+    await pianoKey.locator('[data-song-key-scale]').selectOption('az.bayati-shiraz');
+    await piano.click('#loadSong');
+    await piano.reload();
+    assert.equal(await piano.inputValue('#scale'),'az.bayati-shiraz');
+    assert.equal((await pianoSaved()).factorySongTuningVersion,1);
+    assert.equal((await pianoSaved()).songKey.scaleId,'az.bayati-shiraz');
+    await piano.evaluate(()=>{
+      const key='tihulu-scale-piano-v1',state=JSON.parse(localStorage.getItem(key));
+      delete state.factorySongTuningVersion;
+      localStorage.setItem(key,JSON.stringify(state));
+    });
+    await piano.reload();
+    assert.equal(await piano.inputValue('#scale'),'az.ayriliq-symbtr53');
+    assert.equal((await pianoSaved()).songKey.scaleId,'az.ayriliq-symbtr53');
     assert.deepEqual(errors,[]);
     console.log('PASS Pocket and Scale Piano: G minor OG → A major, personal save/reload, Trackpad matching and independent picker, later jazz pages, exact MIDI notes and original restoration.');
   }finally{await browser.close();}
