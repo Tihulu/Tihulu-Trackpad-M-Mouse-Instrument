@@ -102,6 +102,7 @@ jobs:
           song_key_result=0
           node tests/pocket-studio/song-key-browser.cjs http://127.0.0.1:8768/ || song_key_result=1
           node tests/gamepad-studio/song-key-browser.cjs http://127.0.0.1:8768/gamepad-studio/ || song_key_result=1
+          node tests/gamepad-studio/custom-hybrid-browser.cjs http://127.0.0.1:8768/gamepad-studio/ || song_key_result=1
           node tests/camera/song-key-browser.cjs http://127.0.0.1:8768/camera/ || song_key_result=1
           exit "$song_key_result"
       - name: Verify searchable song libraries and shared imports in all four studios
