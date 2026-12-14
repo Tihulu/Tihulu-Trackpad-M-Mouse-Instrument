@@ -14,6 +14,7 @@ const labels = {
   'bass-seq':  ['Bass sequencer', 'Bas sekansörü'],
   'synth-seq': ['Synth sequencer', 'Synth sekansörü'],
   custom:      ['Custom pads', 'Özel padler'],
+  hybrid:      ['Custom · Hybrid', 'Custom · Hibrit'],
   helper:      ['MIDI Helper', 'MIDI Helper'],
   player:      ['Player', 'Oyuncu'],
 };
@@ -42,7 +43,8 @@ function instrumentLabelKeys(player) {
       const useKit = player.output !== 'midi' && drumKits.includes(player.kit);
       return { role: 'drums', mode: useKit ? player.kit : 'drums' };
     }
-    case 'pads': return { role: 'pads', mode: padPresets.includes(player.padPreset) ? player.padPreset : 'pads' };
+    case 'pads': return player.customMode ? {role:'hybrid',mode:'hybrid'} :
+      { role: 'pads', mode: padPresets.includes(player.padPreset) ? player.padPreset : 'pads' };
     case 'helper': return { role: 'helper', mode: 'helper' };
     default: return { role: 'player', mode: 'player' };
   }
