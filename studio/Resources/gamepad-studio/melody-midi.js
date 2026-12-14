@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// A ±2 semitone receiver needs 50 cents at either end for the note's tuning.
+export const TUNED_WHEEL_SCALE = 0.75;
+
 // A conventional instrument has one bend per channel. Keep one sounding voice
 // there, and remember which held pad to resume when a later pad is released.
 export class MelodyMidi {
@@ -22,8 +25,7 @@ export class MelodyMidi {
   }
 
   bend(route, voice) {
-    // Keep 50 cents available for the tuning at both ends of a ±2 semitone range.
-    const amount = 8192 + Math.round((route.wheel - 8192) * 0.75 + voice.offset * 4096);
+    const amount = 8192 + Math.round((route.wheel - 8192) * TUNED_WHEEL_SCALE + voice.offset * 4096);
     const word = Math.max(0, Math.min(16383, amount));
     return this.write(route, 0xe0, word & 127, word >> 7);
   }
