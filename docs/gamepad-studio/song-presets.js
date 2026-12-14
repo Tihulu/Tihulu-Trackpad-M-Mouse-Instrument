@@ -15,11 +15,11 @@ const roles = ['pads', 'drums', 'helper'];
 const cleanName = value => typeof value === 'string' ? value.trim().slice(0, 72) : '';
 
 function musicalSettings(player) {
-  const {role, kit, noteSound, chordSound, transpose, velocity, buttons, axes, padPreset, sequence, worldBank, accompaniment, chordPadLatch, transition, songId, songPage, songEdits} =
+  const {role, customMode, kit, noteSound, chordSound, transpose, velocity, buttons, axes, padPreset, sequence, worldBank, accompaniment, chordPadLatch, transition, songId, songPage, songEdits} =
     sanitizePlayer(player, player.id);
   const {scale, tonic, voicing} = normalizeBank(worldBank, player.id);
   return {
-    role, kit, noteSound, chordSound, transpose, velocity, buttons, axes, padPreset, scale, tonic, voicing,
+    role, ...(customMode?{customMode:true}:{}),kit,noteSound,chordSound,transpose,velocity,buttons,axes,padPreset,scale,tonic,voicing,
     ...(songId ? {songId, songPage} : {}),
     ...(songEdits ? {songEdits} : {}),
     ...(chordPadLatch ? {chordPadLatch:true} : {}),
@@ -31,10 +31,27 @@ function musicalSettings(player) {
 
 // Port, bend channels, input calibration, player name and mix belong to the destination.
 export function applyPersonal(player, record) {
+  if(player.customMode){
+    const incoming=record.settings?.buttons||{};
+    const directions=[12,13,14,15],isPitched=b=>b?.type==='chord'||b?.type==='note';
+    const original=directions.map(i=>incoming[i]);
+    const pool=original.every(isPitched)?original:SONG_BUTTONS.map(i=>incoming[i]).filter(isPitched).slice(0,4);
+    if(!pool.length)return null;
+    const buttons={...player.buttons};
+    for(let i=0;i<Math.min(directions.length,pool.length);i++){
+      const index=directions[i],previous=buttons[index]||{},source=pool[i];
+      buttons[index]={...source,mode:previous.mode||source.mode||'hold'};
+      if(previous.sound)buttons[index].sound=previous.sound;
+      else delete buttons[index].sound;
+    }
+    const songId=typeof record.settings?.songId==='string'?record.settings.songId:undefined;
+    return restoreSongButtons(sanitizePlayer({...player,buttons,padPreset:'custom',customMode:true,
+      songId,songPage:0,songEdits:undefined},player.id));
+  }
   const {scale, tonic, voicing, role, kit, transpose, velocity, buttons, axes, padPreset, sequence, accompaniment} = record.settings;
   const worldBank = normalizeBank({...normalizeBank(player.worldBank, player.id), scale, tonic, voicing}, player.id);
   return restoreSongButtons(sanitizePlayer({
-    ...player, role, kit, transpose, velocity, buttons, axes, padPreset, worldBank, chordPadLatch:record.settings.chordPadLatch===true,
+    ...player, role,customMode:record.settings.customMode===true, kit, transpose, velocity, buttons, axes, padPreset, worldBank, chordPadLatch:record.settings.chordPadLatch===true,
     transition:record.settings.transition,
     songId:record.settings.songId, songPage:record.settings.songPage, songEdits:record.settings.songEdits,
     noteSound:record.settings.noteSound ?? player.noteSound, chordSound:record.settings.chordSound ?? player.chordSound,
@@ -46,7 +63,8 @@ export function applyPersonal(player, record) {
 // Keep View, Menu and the stick switches independent of the song. User-assigned
 // controls such as a sustain pedal also stay put across changes of set.
 export const SONG_BUTTONS = Object.freeze([0,1,2,3,4,5,6,7,12,13,14,15]);
-export const songSlots = player => SONG_BUTTONS.filter(i => player.buttons[i]?.type !== 'control');
+export const CUSTOM_CHORD_BUTTONS=Object.freeze([12,13,14,15]);
+export const songSlots = player => player?.customMode?[...CUSTOM_CHORD_BUTTONS]:SONG_BUTTONS.filter(i=>player.buttons[i]?.type!=='control');
 export const songScope = player => 'gamepad-' + player.id;
 
 export function playerSong(player, storage) {
@@ -132,11 +150,11 @@ export function applyRepertoire(player, song) {
   const slots = songSlots(player);
   if (!slots.length) return null;
   const buttons = songButtons(player, slots, songPage(song, slots.length, 0, songScope(player)), 0, true);
-  const worldBank = normalizeBank({
-    ...normalizeBank(player.worldBank, player.id), scale: song.scaleId, tonic: song.tonicMidi
-  }, player.id);
-  return sanitizePlayer({...player, role:'pads', padPreset:'custom', songId:song.id, songPage:0, songEdits:undefined,
-    transpose:0, worldBank, buttons}, player.id);
+  const worldBank=player.customMode?player.worldBank:normalizeBank({
+    ...normalizeBank(player.worldBank,player.id),scale:song.scaleId,tonic:song.tonicMidi
+  },player.id);
+  return sanitizePlayer({...player,role:'pads',padPreset:'custom',songId:song.id,songPage:0,songEdits:undefined,
+    ...(player.customMode?{}:{transpose:0,worldBank}),buttons},player.id);
 }
 
 function readRecord(storage, key) {
@@ -294,7 +312,7 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
     const info = song ? [scaleLabel(getScale(song.scaleId),lang),song.root, meter, songTempoLabel(song,lang), groove, song.description?.[lang] || song.description?.en].filter(Boolean).join(' · ') :
       say('Saved assignments, controller gestures and playing settings.', 'Kayıtlı tuş atamaları, kol hareketleri ve çalım ayarları.');
     const sourceSong = song || playerSong(mapped, storage);
-    const slots = sourceSong ? songSlots(mapped) : SONG_BUTTONS.slice(0,8);
+    const slots=sourceSong?songSlots(mapped):mapped.customMode?CUSTOM_CHORD_BUTTONS:SONG_BUTTONS.slice(0,8);
     const labels = slots.map((i, position) =>
       '<li><kbd>' + (sourceSong ? (position+1) + ' · ' : '') + BUTTONS[i].label + '</kbd><span>' + escapeHTML(mappingName(mapped.buttons[i])) + '</span></li>');
     preview.innerHTML = '<p class="field-help">' + escapeHTML(info) + '</p><ul class="song-grid">' + labels.join('') + '</ul>';
