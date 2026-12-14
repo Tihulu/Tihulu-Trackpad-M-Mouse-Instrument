@@ -1,11 +1,13 @@
-import {SONG_REPERTOIRE} from "./song-repertoire.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {studioScales} from "./scale-catalog.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {normalizeChordSlot, maximumChordNotes} from "./music.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {kimseyeScore} from "./kimseye-score.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {kimseyeSections, kimseyeFingerProgression, kimseyeTraditionalProgression, kimseyeCadences, kimseyeBanks} from "./kimseye-arrangement.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
+import {SONG_REPERTOIRE} from "./song-repertoire.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs";
+import {studioScales} from "./scale-catalog.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs";
+import {normalizeChordSlot, maximumChordNotes} from "./music.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs";
+import {kimseyeScore} from "./kimseye-score.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs";
+import {kimseyeSections, kimseyeFingerProgression, kimseyeTraditionalProgression, kimseyeCadences, kimseyeBanks} from "./kimseye-arrangement.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs";
+import {normalizeSongKey, adaptSongPitch, adaptSongChord} from './song-key.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
 
 export const songID = "kimseye-etmem-sikayet";
-const scoreBpm = SONG_REPERTOIRE.find(song => song.id === songID).bpm;
+const scoreItem = SONG_REPERTOIRE.find(song => song.id === songID);
+const scoreBpm = scoreItem.bpm;
 export const songTitle = "Kimseye Etmem Şikâyet — Nihavend / Curcuna";
 export const songStyles = {
   traditional:"Traditional / Makam",
@@ -103,18 +105,34 @@ export function normalizeSongDraft(input) {
       });
     }
   }
+  const songKey=input.songKey ? normalizeSongKey(scoreItem,input.songKey) : undefined;
+  const keyChords={};
+  // Edits made after a scale conversion are absolute pitches in that key.
+  // Keeping them separate avoids an irreversible inverse scale conversion.
+  if(songKey && input.keyChords){
+    for(const style of Object.keys(songStyles))for(const bank of ['main','meyan'])for(let finger=1;finger<=5;finger++){
+      const id=[style,bank,finger].join(':');
+      if(Object.hasOwn(input.keyChords,id))keyChords[id]=normalizeChordSlot(input.keyChords[id]);
+    }
+  }
   return {format:input.format,version:1,songId:songID,style:input.style,tuning:input.tuning,
     tempo:input.tempo,meter:input.meter,melodicDoubling:input.melodicDoubling,
-    graceTicks:input.graceTicks,centAdjustments,banks};
+    graceTicks:input.graceTicks,centAdjustments,banks,...(songKey?{songKey}:{}),
+    ...(Object.keys(keyChords).length?{keyChords}:{})};
 }
 
 export function songChordDefinition(draft,bankId,finger) {
+  const keyChord=draft.keyChords?.[[draft.style,bankId,finger].join(':')];
+  if(keyChord&&draft.songKey)return normalizeChordSlot(keyChord);
   const chord = draft.banks[draft.style][bankId]?.[finger - 1];
   if (!chord) throw new RangeError("Choose a song chord assignment.");
   const offsets = tuningOffsets(draft.tuning);
-  return normalizeChordSlot({octaveOffset:chord.octaveOffset??0,name:chord.name,inversion:chord.inversion,notes:chord.notes.map(note => ({
+  const definition=normalizeChordSlot({octaveOffset:chord.octaveOffset??0,name:chord.name,inversion:chord.inversion,notes:chord.notes.map(note => ({
     midi:note.midi,cents:offsets[note.midi % 12] + draft.centAdjustments[note.midi % 12] + note.adjustment
   }))});
+  if(!draft.songKey)return definition;
+  const adapted=adaptSongChord({...definition,label:definition.name},scoreItem,draft.songKey);
+  return normalizeChordSlot({...definition,name:adapted.label,notes:adapted.notes,inversion:adapted.inversion});
 }
 
 export function songChordPitches(definition) {
@@ -127,6 +145,10 @@ export function songChordPitches(definition) {
 export function setSongChord(draft,bankId,finger,definition) {
   const chord = normalizeChordSlot(definition), offsets = tuningOffsets(draft.tuning);
   const updated = structuredClone(draft);
+  if(draft.songKey){
+    updated.keyChords={...updated.keyChords,[[draft.style,bankId,finger].join(':')]:chord};
+    return normalizeSongDraft(updated);
+  }
   updated.banks[draft.style][bankId][finger - 1] = {...(chord.octaveOffset ? {octaveOffset:chord.octaveOffset}:{}),name:chord.name,inversion:chord.inversion,
     notes:chord.notes.map(note => ({midi:note.midi,
       adjustment:note.cents-offsets[note.midi % 12]-draft.centAdjustments[note.midi % 12]}))};
@@ -141,7 +163,7 @@ export function compileSong(input) {
     const preceding = kimseyeScore.notes[index-1];
     const borrowed = preceding?.ornament && preceding.tick === note.tick ? draft.graceTicks : 0;
     return {id:note.id,tick:note.tick+borrowed,duration:note.ornament ? draft.graceTicks : note.duration-borrowed,
-      pitch:note.midi+(offsets[note.midi%12]+draft.centAdjustments[note.midi%12])/100,
+      pitch:adaptSongPitch(note.midi+(offsets[note.midi%12]+draft.centAdjustments[note.midi%12])/100,scoreItem,draft.songKey),
       velocity:note.ornament ? 65 : 88,spelling:note.spelling,ornament:note.ornament};
   });
   const accompaniment = [];
@@ -167,13 +189,18 @@ export function compileSong(input) {
     arranged = boundaries.slice(0,-1).map((tick,index) => {
       const chord = accompaniment.find(event => tick>=event.tick && tick<event.tick+event.duration);
       const note = melody.find(event => tick>=event.tick && tick<event.tick+event.duration);
-      const doubled = note ? note.pitch-12 : null;
+      const lower = note ? note.pitch-12 : null;
+      const rawDoubled=lower!==null&&lower>=0&&lower<=127?lower:null;
+      // The same microtonal pitch can differ by one floating-point bit after
+      // adding a transposition or subtracting an octave. Share its existing
+      // voice so doubling cannot create an accidental unison or stuck note.
+      const doubled=rawDoubled===null?null:chord.pitches.find(pitch=>Math.abs(pitch-rawDoubled)<1e-8)??rawDoubled;
       return {...chord,id:"doubling-"+index,tick,duration:boundaries[index+1]-tick,
         pitches:[...new Set([...chord.pitches,...(doubled === null ? [] : [doubled])])],
         rearticulatePitches:note?.tick === tick && doubled !== null ? [doubled] : []};
     });
   }
-  return {id:songID,title:songTitle,ticksPerQuarter:96,tempo:draft.tempo,lengthTicks:kimseyeScore.lengthTicks,
+  return {id:songID,title:songTitle,...(draft.songKey?{songKey:draft.songKey}:{}),ticksPerQuarter:96,tempo:draft.tempo,lengthTicks:kimseyeScore.lengthTicks,
     meter:{numerator:10,denominator:8,...songMeters[draft.meter]},
     sections,melody,accompaniment:arranged,style:draft.style,tuning:draft.tuning,
     banks:Object.fromEntries(["main","meyan"].map(bankId => [bankId,

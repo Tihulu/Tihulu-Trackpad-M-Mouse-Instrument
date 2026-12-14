@@ -11,6 +11,30 @@ tradition, choose a bank and press **Load**. Searching and changing the
 selection only preview the bank. Turkish and Azerbaijani diacritics are folded
 for search, so plain `ayrilik` also finds **Ayriliq**.
 
+### Choose the song's key and scale
+
+The ready-preset preview includes **Root note** and **Scale**. A newly selected
+song starts in its original preset key, shown with **(OG)**. For example,
+choose **A** and **Major** to adapt a G-minor preset to A major. Changing only
+the root transposes the existing voices and preserves their cent offsets;
+changing the scale adapts the notes and chord qualities to its degrees. The
+preview and loaded pads show the resulting chord names or, for an unusual
+microtonal voicing, its actual notes.
+
+**Original · … (OG)** restores the original key and scale. The OG label means
+the catalogue preset's original arrangement; a separately documented recording
+or notation variant can have its own original key. The catalogue itself is
+never overwritten by the preview.
+
+The selected key follows every song set, generated chord, arpeggio and bass
+part in Pocket, Hand, Gamepad and Scale Piano. Tempo, meter, set order and drum
+notes are retained. Pocket's Trackpad song picker and **Use pad notes** use the
+same key, and Hand's full Kimseye score adapts its melody and accompaniment
+together. Session recall and personal presets retain the selected key; choosing
+another ready preset starts that song at OG again. A new scale is an automatic
+arrangement: chromatic deviations are retained relative to nearby source
+degrees, and finite measured scales use only their documented pitch range.
+
 The December 2026 catalogue contains 212 five-slot banks: 62 Turkish, 83 world,
 32 jazz, 15 experimental and 20 popular. The expansion adds 80 named banks
 (including explicitly named notation variants) and 17 Greek dromos studies.

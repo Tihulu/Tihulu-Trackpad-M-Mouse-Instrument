@@ -4,6 +4,7 @@ import {SONG_REPERTOIRE} from './pad-library.js';
 import {songNotes} from './song-notes.js';
 import {cleanTuning} from './scale-tuning.js';
 import {normalizeExtraNotes} from './trackpad.js';
+import {adaptSongKey,normalizeSongKey,songKeySource} from '../camera/song-key.mjs';
 
 export const trackpadSongs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
 export const songTitle=(song,lang)=>lang==='tr'?song.titleTR||song.title:song.title;
@@ -13,8 +14,15 @@ function findSong(id){
   return byId.get(id)??readImportedSongs().find(song=>song.id===id);
 }
 
-// Only the user's changes belong in local storage. The root, scale and original
-// passing tones come from the current arrangement, even after a catalog update.
+// Original arrangements keep their existing edit IDs. Other root/scale choices
+// have separate tuning edits, so a changed third cannot inherit an old comma.
+export function songEditKey(song){
+  const source=songKeySource(song),base=normalizeSongKey(source),key=normalizeSongKey(source,song.songKey);
+  return key.tonicMidi===base.tonicMidi && key.scaleId===base.scaleId
+    ? song.id : song.id+'@'+key.tonicMidi+'@'+key.scaleId;
+}
+// Only the selection and user's edits belong in storage. Factory notes are
+// resolved from the current catalogue so updates do not leave stale pitches.
 const cache=new WeakMap();
 function defaults(song){
   if(!cache.has(song))cache.set(song,songNotes(song));
@@ -40,17 +48,23 @@ function cleanEdits(song,raw){
 export function restoreSongSettings(raw){
   const songEdits={};
   if(raw?.songEdits && typeof raw.songEdits==='object'){
-    for(const song of trackpadSongs()){
-      if(!Object.hasOwn(raw.songEdits,song.id))continue;
-      const changes=cleanEdits(song,raw.songEdits[song.id]);
-      if(Object.keys(changes).length)songEdits[song.id]=changes;
+    const songs=new Map(trackpadSongs().map(song=>[song.id,song]));
+    for(const [id,entry] of Object.entries(raw.songEdits)){
+      const source=songs.get(id.split('@')[0]);
+      if(!source)continue;
+      const song=adaptSongKey(source,id===source.id?undefined:entry?.songKey);
+      if(songEditKey(song)!==id)continue;
+      const changes=cleanEdits(song,entry);
+      if(Object.keys(changes).length)songEdits[id]={...changes,
+        ...(id!==source.id?{songKey:normalizeSongKey(source,song.songKey)}:{})};
     }
   }
-  return {songId:findSong(raw?.songId)?.id??'',songEdits};
+  const song=findSong(raw?.songId);
+  return {songId:song?.id??'',songEdits,...(song?{songKey:normalizeSongKey(song,raw?.songKey)}:{})};
 }
 
 export function songProfile(prefs,song){
-  const original=defaults(song),edits=prefs.songEdits[song.id]??{};
+  const original=defaults(song),edits=prefs.songEdits?.[songEditKey(song)]??{};
   return {
     song,scale:original.scale,root:original.root,
     extraNotes:edits.extraNotes??original.extraNotes,
@@ -62,16 +76,20 @@ export function songProfile(prefs,song){
 // Keep the free-play key and its edits intact. A song is a temporary layer
 // shared only by the Trackpad renderer and the tuning editor.
 export function trackpadProfile(prefs){
-  const song=findSong(prefs.songId);
-  if(!song)return prefs;
+  const source=findSong(prefs.songId);
+  if(!source)return prefs;
+  const song=adaptSongKey(source,prefs.songKey);
   const score=songProfile(prefs,song);
   return {...prefs,root:score.root,scale:score.scale.id,score};
 }
 
 export function useSongNotes(prefs,song,changes){
   prefs.songId=song?.id??'';
+  if(song)prefs.songKey=normalizeSongKey(songKeySource(song),song.songKey);
+  else delete prefs.songKey;
   if(!song || !changes)return;
-  const edits=cleanEdits(song,changes);
-  if(Object.keys(edits).length)prefs.songEdits[song.id]=edits;
-  else delete prefs.songEdits[song.id];
+  const edits=cleanEdits(song,changes),id=songEditKey(song);
+  prefs.songEdits??={};
+  if(Object.keys(edits).length)prefs.songEdits[id]={...edits,...(id!==song.id?{songKey:prefs.songKey}:{})};
+  else delete prefs.songEdits[id];
 }

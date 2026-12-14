@@ -73,6 +73,7 @@ body[data-performance-studio="pocket"] #instrument[data-mode="trackpad"] .deck-h
 .deck-title-row {display:grid;grid-template-columns:minmax(0,1fr) clamp(70px,25%,150px);align-items:center;gap:10px}
 #note-readout {min-width:0;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .deck-title-row h2 {min-width:0;overflow-wrap:anywhere}
+#pocket-song-key {color:#c1cec2;overflow-wrap:anywhere}
 .deck-title-row h2,.side-heading h2 { font:600 34px/1 var(--headline);letter-spacing:-.35px }
 .readout {font-size:12px;letter-spacing:1px;color:var(--light);background:#171e1b;min-width:65px;padding:7px 10px;text-align:center;border-radius:4px;border:1px solid #3e4b41}
 .selectors { display:flex; gap:7px; margin:18px 0 14px;align-items:stretch }

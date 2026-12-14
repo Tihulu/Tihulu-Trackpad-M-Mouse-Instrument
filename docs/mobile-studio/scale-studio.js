@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {WORLD_SCALES,getScale,groupLabel,scaleLabel} from '../shared/world-scales.js';
 import {songRhythm} from '../camera/song-rhythm.mjs';
-import {songProfile,trackpadSongs,songTitle} from './trackpad-songs.js';
+import {songProfile,trackpadSongs,songTitle,songEditKey} from './trackpad-songs.js';
+import {mountSongKey,songKeyCaption} from '../camera/song-key-control.mjs';
 import {normalizeSongSearch,matchesSongSearch} from '../shared/song-search.mjs';
 import {bankKey,pitchName} from './pad-bank.js';
 import {scaleFamily} from './pad-library.js';
@@ -69,6 +70,7 @@ function markup(t,trackpad){
       <div><small id="tune-group"></small><h2 id="tune-name"></h2></div>
       <label>${t('Root','Kök')} <select id="tune-root"></select></label>
     </div>
+    <div id="trackpad-song-key"></div>
     <div class="scale-between tune-hint">
       <span>${t('Tap a note to hear and edit it.','Dinlemek ve ayarlamak için notaya dokun.')}</span>
       <button id="tune-play"></button>
@@ -113,7 +115,7 @@ export function mountScaleStudio({language,profile,preview,stopPreview,roundedMi
   document.body.append(dialog);
   const el=id=>dialog.querySelector('#'+id);
   const t=(en,tr)=>language()==='tr'?tr:en;
-  let part,prefs,scale,root,draft,rows,selected,timer,score,songs;
+  let part,prefs,scale,root,draft,rows,selected,timer,score,songs,songKeyControl;
   const drafts=new Map();
   const sameBank=()=>prefs.activeBank && !prefs.activeBank.songId && scale.id===prefs.scale && root===prefs.root;
 
@@ -220,7 +222,7 @@ export function mountScaleStudio({language,profile,preview,stopPreview,roundedMi
       const info=songProfile(prefs,song);
       text.textContent=songTitle(song,language());
       const rhythm=songRhythm(song),meter=rhythm?.meter;
-      detail.textContent=[pitchName(info.root,language()),scaleLabel(info.scale,language()),
+      detail.textContent=[songKeyCaption(song,language()),
         rhythm && rhythm.bpm+' BPM',meter && meter.numerator+'/'+meter.denominator].filter(Boolean).join(' · ');
       const extras=info.extraNotes.map(pc=>{
         const offset=info.extraCents[pc]??info.originalCents[pc]??0;
@@ -324,7 +326,7 @@ export function mountScaleStudio({language,profile,preview,stopPreview,roundedMi
   }
 
   function tune(){
-    const key=score?'song:'+score.song.id:bankKey(scale,root);
+    const key=score?'song:'+songEditKey(score.song):bankKey(scale,root);
     // Keep each audition separate. Apply saves only the displayed root and scale.
     if(!drafts.has(key))drafts.set(key,{
       degree:{...(score?.tuning??(sameBank()?prefs.activeBank.tuning:prefs.tunings[key]))},
@@ -335,7 +337,9 @@ export function mountScaleStudio({language,profile,preview,stopPreview,roundedMi
     el('tune-group').textContent=score?scaleLabel(scale,language()):groupLabel(scale.group,language());
     el('tune-apply').textContent=score?t('Use notes','Notaları aç'):t('Apply','Uygula');
     el('tune-root').disabled=!!score;
+    el('tune-root').closest('label').hidden=!!score;
     el('tune-root').value=root;
+    songKeyControl.setSong(score?.song??null,score?.song.songKey);
     const grid=el('tune-degrees');
     grid.replaceChildren();
     const base=reference(scale);
@@ -388,7 +392,11 @@ export function mountScaleStudio({language,profile,preview,stopPreview,roundedMi
     scale=getScale(prefs.scale);root=prefs.root;score=prefs.score;songs=null;
     drafts.clear();
     dialog.setAttribute('aria-label',t('Scales and tuning','Diziler ve akort'));
+    songKeyControl?.destroy();
     dialog.innerHTML=markup(t,part==='trackpad');
+    songKeyControl=mountSongKey(el('trackpad-song-key'),{language,onChange(key,song){
+      stop();score=songProfile(prefs,song);scale=score.scale;root=score.root;tune();
+    }});
     el('trackpad-song-search').oninput=el('trackpad-song-collection').onchange=el('trackpad-song-micro').onchange=showSongs;
     el('tune-root').replaceChildren(...Array.from({length:12},(_,n)=>new Option(pitchName(n,language()),n)));
     const groups=new Set(catalog.filter(row=>row.family==='world').map(row=>row.scale.group));

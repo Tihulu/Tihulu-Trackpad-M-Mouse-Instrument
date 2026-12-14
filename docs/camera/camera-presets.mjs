@@ -1,16 +1,21 @@
-import {cameraLanguage, cameraText, putCameraText} from "./camera-language.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {matchesSongSearch} from "./song-search.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {songRhythm} from "./song-rhythm.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {drumStyleLabel} from "./drum-pattern.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {linkScoreClock} from "./linked-score.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {mountSongImport, readImportedSongs} from "./song-import.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {normalizeChordSlot} from "./music.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {songPage, readOrder, mountSongSets} from "./song-sets.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
+import {cameraLanguage, cameraText, putCameraText} from "./camera-language.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs";
+import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs";
+import {matchesSongSearch} from "./song-search.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs";
+import {songRhythm} from "./song-rhythm.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs";
+import {drumStyleLabel} from "./drum-pattern.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs";
+import {linkScoreClock} from "./linked-score.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs";
+import {mountSongImport, readImportedSongs} from "./song-import.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs";
+import {normalizeChordSlot} from "./music.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs";
+import {songPage, readOrder, mountSongSets} from "./song-sets.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs";
+import {adaptSongKey, normalizeSongKey} from './song-key.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
+import {mountSongKey, songKeyCaption} from './song-key-control.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
 
 const availableSongs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
-export const findRepertoireSong=id=>availableSongs().find(song=>song.id===id);
-import {studioScales} from "./scale-catalog.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
+export const findRepertoireSong=(id,key)=>{
+  const song=availableSongs().find(song=>song.id===id);
+  return song && key ? adaptSongKey(song,key) : song;
+};
+import {studioScales} from "./scale-catalog.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs";
 
 const prefix = "tihulu.handStudio.presets.v1.";
 const viewKey = "tihulu.handStudio.view.v1";
@@ -128,11 +133,13 @@ export function mountFingerSets(element,{song,saved,read,apply,bpm,labels,slotPi
     },
     ...voice});
   page=control.page;
+  const keyLabel=document.createElement('p');keyLabel.className='song-key-active';
+  keyLabel.textContent=songKeyCaption(song,cameraLanguage);element.prepend(keyLabel);
   return {
-    hit:index=>control.hit(index), refresh:()=>control.refresh(), stop:()=>control.stop(),
+    hit:index=>control.hit(index), refresh:()=>{keyLabel.textContent=songKeyCaption(song,cameraLanguage);control.refresh();}, stop:()=>control.stop(),
     get steps() { return control.steps; },
     get microtonal() { return [...edits.values(),...song.chords].some(slot=>slot.notes?.some(note=>note.cents)); },
-    capture() { remember();return {id:song.id,page,legacyLayout:control.legacyLayout,edits:[...edits]}; },
+    capture() { remember();return {id:song.id,songKey:normalizeSongKey(song,song.songKey),page,legacyLayout:control.legacyLayout,edits:[...edits]}; },
     destroy() { control.destroy();voice.onRelease();element.replaceChildren();element.hidden=true; }
   };
 }
@@ -180,6 +187,9 @@ export function mountCameraPresets({ui,capture,apply,locked}) {
   let store;
   try { store=cameraPresetStore(localStorage); } catch { /* Built-in presets can still play. */ }
   let options=[],loadedID=null,pending=false,freePreset=null;
+  const keyHost=document.createElement('div');ui.presetChoiceBox.after(keyHost);
+  let keySongId=null;
+  const keyControl=mountSongKey(keyHost,{language:()=>cameraLanguage,onChange:()=>describe()});
 
   function view(mode, persist) {
     document.body.dataset.view=mode;
@@ -209,7 +219,10 @@ export function mountCameraPresets({ui,capture,apply,locked}) {
     for (const button of [ui.loadPreset,ui.songWorkspace,ui.updatePreset,ui.savePreset]) button.disabled=disabled;
   }
   function describe() {
-    const item=selected(), mine=ui.presetGroup.value==="mine";
+    const original=selected(), mine=ui.presetGroup.value==="mine";
+    const id=!mine&&original?.id||null;
+    if(id!==keySongId){keySongId=id;keyControl.setSong(id?original:null);}else keyControl.refresh();
+    const item=mine?original:keyControl.song;
     ui.presetChoiceBox.hidden=!options.length;
     ui.loadPreset.hidden=!item;
     setActionState(locked());
@@ -221,9 +234,9 @@ export function mountCameraPresets({ui,capture,apply,locked}) {
     ui.updatePreset.hidden=!loadedID || !store?.list().some(item=>item.id===loadedID);
     ui.presetDescription.textContent=!item ? (mine ? cameraText("Your named song and instrument setups will appear here.") : "")
       : mine ? cameraText(item.setup.kind==="repertoire" ? cameraText("Saved repertoire bank and performance settings.") : item.setup.kind==="song" ? "Score performance with your tuning and accompaniment banks." : "Saved instrument and chord assignments.")
-      : [studioScales[item.scaleId]?.label,item.root,item.meter,songTempoLabel(item,cameraLanguage),
+      : [songKeyCaption(item,cameraLanguage),item.meter,songTempoLabel(item,cameraLanguage),
         drumStyleLabel(songRhythm(item)?.style,cameraLanguage),
-        item.description?.[cameraLanguage] || item.description?.en].filter(Boolean).join(" · ");
+        JSON.stringify(normalizeSongKey(original))===JSON.stringify(item.songKey) ? item.description?.[cameraLanguage] || item.description?.en : ''].filter(Boolean).join(" · ");
     const chords=item?.chords ? initialFingerBank(item) : item?.setup?.assignments || [];
     ui.presetVoices.replaceChildren(...chords.map((chord,index)=>{
       const li=document.createElement("li"); li.textContent=chord.label || chord.name || "Chord "+(index+1); return li;
@@ -316,13 +329,13 @@ export function mountCameraPresets({ui,capture,apply,locked}) {
   }});
   ui.presetChoice.addEventListener("change",()=>{notice("");describe();});
   async function load(score=false) {
-    const item=selected();
+    const item=ui.presetGroup.value==='mine'?selected():keyControl.song;
     if(!item || pending || locked()) return;
     pending=true; describe();
     try {
       const mine=ui.presetGroup.value==="mine";
       await apply(score ? {kind:"perform",item} : mine ? item.setup : {kind:"factory",item});
-      loaded(mine ? item.id : null,item.name || songTitle(item));
+      loaded(mine ? item.id : null,item.name || songTitle(item)+' · '+songKeyCaption(item,cameraLanguage));
       ui.presetDialog.close();
     } catch(problem){showError(problem);}
     finally {pending=false;describe();}
@@ -383,6 +396,10 @@ export function mountCameraPresets({ui,capture,apply,locked}) {
 
 export function mountRepertoireStage(ui,perform) {
   let current=null, pending=false;
+  const keyHost=document.createElement('div');ui.stagePieceBox.after(keyHost);
+  let keySongId=null;
+  const keyIdentity=item=>item.id+':'+JSON.stringify(normalizeSongKey(item,item.songKey));
+  const keyControl=mountSongKey(keyHost,{language:()=>cameraLanguage,onChange:()=>render()});
   const title=item=>cameraLanguage==="tr" && item.titleTR ? item.titleTR : item.title;
   function selectOptions(field,entries,wanted) {
     field.replaceChildren(...entries.map(([id,label])=>new Option(label,id)));
@@ -415,8 +432,10 @@ export function mountRepertoireStage(ui,perform) {
       group.append(...entries.map(item=>new Option(title(item),item.id)));ui.stagePiece.append(group);
     }
     if (items.some(item=>item.id===piece)) ui.stagePiece.value=piece;
+    const selected=items.find(item=>item.id===ui.stagePiece.value);
+    if((selected?.id||null)!==keySongId){keySongId=selected?.id||null;keyControl.setSong(selected);}else keyControl.refresh();
     ui.stagePieceBox.hidden=!items.length;ui.performPiece.hidden=!items.length;
-    ui.performPiece.disabled=pending || (!ui.songPanel.hidden && current===ui.stagePiece.value);
+    ui.performPiece.disabled=pending || (!ui.songPanel.hidden && keyControl.song && current===keyIdentity(keyControl.song));
   }
   function show() {
     ui.repertoireStage.hidden=false;
@@ -439,7 +458,7 @@ export function mountRepertoireStage(ui,perform) {
   });
   ui.stageSearch.addEventListener("input",()=>{ui.stageNotice.hidden=true;render();});
   ui.performPiece.addEventListener("click",async()=>{
-    const item=findRepertoireSong(ui.stagePiece.value);
+    const item=keyControl.song;
     if (!item || pending) return;
     pending=true;render();ui.stageNotice.hidden=true;
     try { await perform(item); }
@@ -451,13 +470,16 @@ export function mountRepertoireStage(ui,perform) {
     if(!ui.repertoireStage.hidden)render();
   });
   return { hide,selected(item) {
-    current=item.id;
+    current=keyIdentity(item);
+    keySongId=item.id;keyControl.setSong(item,item.songKey);
     if (ui.stagePiece.value===item.id) { show();ui.stageBrowser.open=false;return; }
     ui.stageSearch.value="";
     ui.stageCollection.value=item.origin==="imported"?"imported":item.category==="turkish" ? "world" : item.category;
     ui.stageJazzStyle.value=item.style==="microtonal-jazz" ? item.style : "";
     render();
     if (ui.stageCollection.value==="world") ui.stageTradition.value=item.country || item.tradition;
-    ui.stageScale.value="";render(item.id);show();ui.stageBrowser.open=false;
+    ui.stageScale.value="";render(item.id);
+    keySongId=item.id;keyControl.setSong(item,item.songKey);
+    show();ui.stageBrowser.open=false;
   }};
 }
