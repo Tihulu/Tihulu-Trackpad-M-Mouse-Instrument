@@ -1,7 +1,7 @@
-import {performanceTimers} from './performance-timers.mjs';
-import {cameraLanguage} from "./camera-language.mjs";
+import {performanceTimers} from './performance-timers.33741e00779f7290767c12852936c378bb28a33d.mjs';
+import {cameraLanguage} from "./camera-language.33741e00779f7290767c12852936c378bb28a33d.mjs";
 
-import {drumVoices} from "./drums.mjs";
+import {drumVoices} from "./drums.33741e00779f7290767c12852936c378bb28a33d.mjs";
 const preference = "tihulu.handStudio.drumOutput.v1";
 
 // All percussion uses GM channel 10. Release just the notes this page owns.

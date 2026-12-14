@@ -1,23 +1,23 @@
-import {createMidiPanel,mountMidiPanel} from './midi-panel.js';
-import {normalizeNoteRange,noteInRange} from './note-range.js';
-import {profilesFromHost,selectInstrumentProfile} from './instrument-profiles.js';
-import {mountCameraAccompaniment} from './camera-accompaniment.mjs';
-import {songRhythm} from './song-rhythm.mjs';
-import {performanceTimers} from './performance-timers.mjs';
-import {cameraLanguage, mountCameraLanguage, translateControls, putCameraText} from "./camera-language.mjs";
-import {loadPlayerTracker} from "./standalone-tracker.mjs";
-import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.mjs";
-import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.mjs";
-import {createGestureOutput, setTwoSemitoneRange, defaultSynthSettings, normalizeSynthSettings, handTones, handToneGroups, isHandTone} from "./output.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.mjs";
-import {mountCameraPresets,mountRepertoireStage,findRepertoireSong,initialFingerBank,mountFingerSets,setPlayback} from "./camera-presets.mjs";
-import {mountCustomSets} from "./custom-sets.mjs";
-import {createSongWorkspace} from "./song-workspace.mjs";
+import {createMidiPanel,mountMidiPanel} from './midi-panel.7b00045debf65f971916acc667698bd9e3b934b6.js';
+import {normalizeNoteRange,noteInRange} from './note-range.7b00045debf65f971916acc667698bd9e3b934b6.js';
+import {profilesFromHost,selectInstrumentProfile} from './instrument-profiles.7b00045debf65f971916acc667698bd9e3b934b6.js';
+import {mountCameraAccompaniment} from './camera-accompaniment.7b00045debf65f971916acc667698bd9e3b934b6.mjs';
+import {songRhythm} from './song-rhythm.7b00045debf65f971916acc667698bd9e3b934b6.mjs';
+import {performanceTimers} from './performance-timers.7b00045debf65f971916acc667698bd9e3b934b6.mjs';
+import {cameraLanguage, mountCameraLanguage, translateControls, putCameraText} from "./camera-language.7b00045debf65f971916acc667698bd9e3b934b6.mjs";
+import {loadPlayerTracker} from "./standalone-tracker.7b00045debf65f971916acc667698bd9e3b934b6.mjs";
+import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.7b00045debf65f971916acc667698bd9e3b934b6.mjs";
+import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.7b00045debf65f971916acc667698bd9e3b934b6.mjs";
+import {createGestureOutput, setTwoSemitoneRange, defaultSynthSettings, normalizeSynthSettings, handTones, handToneGroups, isHandTone} from "./output.7b00045debf65f971916acc667698bd9e3b934b6.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.7b00045debf65f971916acc667698bd9e3b934b6.mjs";
+import {mountCameraPresets,mountRepertoireStage,findRepertoireSong,initialFingerBank,mountFingerSets,setPlayback} from "./camera-presets.7b00045debf65f971916acc667698bd9e3b934b6.mjs";
+import {mountCustomSets} from "./custom-sets.7b00045debf65f971916acc667698bd9e3b934b6.mjs";
+import {createSongWorkspace} from "./song-workspace.7b00045debf65f971916acc667698bd9e3b934b6.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
-import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.mjs";
+import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.7b00045debf65f971916acc667698bd9e3b934b6.mjs";
 import {createExpressiveHelperBank, defaultExpressiveControllers, defaultHelperGesture, helperGestureLabels,
-  helperGestureOptions} from "./expressive-helpers.mjs";
+  helperGestureOptions} from "./expressive-helpers.7b00045debf65f971916acc667698bd9e3b934b6.mjs";
 
 const guide = createStageLegend(ui);
 const fingerSelectors = Array.from({length:5}, (_,i)=>ui["fingerSlot"+(i+1)]);

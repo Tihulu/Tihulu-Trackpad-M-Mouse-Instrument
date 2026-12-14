@@ -37,7 +37,7 @@ async function main(url){
     await page.waitForFunction(()=>window.sent.some(([s,n,v])=>(s&240)===144&&v>0));
     const notes=await page.evaluate(()=>[...new Set(window.sent.filter(([s,n,v])=>(s&240)===144&&v>0&&(s&15)!==9).map(([,n])=>n))].sort((a,b)=>a-b));
     assert.deepEqual(notes,[45,57,61,64]);
-    await page.click('#fingerSongSets .ss-stop');await page.click('#stop');
+    await page.click('#fingerSongSets .ss-stop');await page.locator('#layout:enabled').waitFor();
     await page.click('#openPresets');await page.selectOption('#presetGroup','all');
     await page.selectOption('#presetChoice','kimseye-etmem-sikayet');
     assert.match(await dialog.locator('[data-song-key-label]').innerText(),/\(OG\)/);

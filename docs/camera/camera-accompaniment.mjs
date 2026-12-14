@@ -1,13 +1,13 @@
-import {cameraLanguage} from './camera-language.mjs';
-import {Sequencer,SEQUENCE_PATTERNS,transitionSettings} from './accompaniment-clock.mjs';
-import {mountMeter} from './meter-editor.mjs';
-import {normalizeMeter,isCommonTime,groupSteps,validSignature,validGroups} from './meter.mjs';
-import {syncLinkedScore} from './linked-score.mjs';
-import {drumsAtStep,normalizeParts,mountPartControls,withMeter,chooseDrumStyle} from './drum-pattern.mjs';
-import {drumBanks,drumVoices,resolveDrumHit,populateDrumBanks} from './drums.mjs';
-import {performanceTimers} from './performance-timers.mjs';
+import {cameraLanguage} from './camera-language.7b00045debf65f971916acc667698bd9e3b934b6.mjs';
+import {Sequencer,SEQUENCE_PATTERNS,transitionSettings} from './accompaniment-clock.7b00045debf65f971916acc667698bd9e3b934b6.mjs';
+import {mountMeter} from './meter-editor.7b00045debf65f971916acc667698bd9e3b934b6.mjs';
+import {normalizeMeter,isCommonTime,groupSteps,validSignature,validGroups} from './meter.7b00045debf65f971916acc667698bd9e3b934b6.mjs';
+import {syncLinkedScore} from './linked-score.7b00045debf65f971916acc667698bd9e3b934b6.mjs';
+import {drumsAtStep,normalizeParts,mountPartControls,withMeter,chooseDrumStyle} from './drum-pattern.7b00045debf65f971916acc667698bd9e3b934b6.mjs';
+import {drumBanks,drumVoices,resolveDrumHit,populateDrumBanks} from './drums.7b00045debf65f971916acc667698bd9e3b934b6.mjs';
+import {performanceTimers} from './performance-timers.7b00045debf65f971916acc667698bd9e3b934b6.mjs';
 import {ACCOMPANIMENT_PARTS,normalizePartRoutes,mountPartRouting} from '../shared/accompaniment-part-routes.mjs';
-import {handTones} from './hand-voices.mjs';
+import {handTones} from './hand-voices.7b00045debf65f971916acc667698bd9e3b934b6.mjs';
 
 const preference='tihulu.handStudio.accompaniment.v1';
 const names=['accompaniment:arp','accompaniment:bass'];

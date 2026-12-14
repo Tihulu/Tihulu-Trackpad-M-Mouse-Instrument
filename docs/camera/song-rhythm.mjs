@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {normalizeMeter,validGroups,validSignature} from './meter.mjs';
-import {SONG_REPERTOIRE} from './song-repertoire.mjs';
+import {normalizeMeter,validGroups,validSignature} from './meter.7b00045debf65f971916acc667698bd9e3b934b6.mjs';
+import {SONG_REPERTOIRE} from './song-repertoire.7b00045debf65f971916acc667698bd9e3b934b6.mjs';
 
 const factory=new Map(SONG_REPERTOIRE.map(song=>[song.id,song]));
 

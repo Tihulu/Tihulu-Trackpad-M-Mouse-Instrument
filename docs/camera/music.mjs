@@ -1,5 +1,5 @@
-import {resolveHelperGestures} from "./expressive-helpers.mjs";
-import {studioScales, scaleAliases} from "./scale-catalog.mjs";
+import {resolveHelperGestures} from "./expressive-helpers.7b00045debf65f971916acc667698bd9e3b934b6.mjs";
+import {studioScales, scaleAliases} from "./scale-catalog.7b00045debf65f971916acc667698bd9e3b934b6.mjs";
 
 // Keep existing mapper configurations readable, with each native scale listed once in the picker.
 function scaleLookup(personal = {}) {
@@ -614,7 +614,7 @@ export function createPairedGestureMapper(hands, role, keyCount) {
 
 // Isolate inference from the paired transport's main-thread ACK and release deadlines.
 export function createPairedHandDetector(numHands) {
-  const worker = new Worker(new URL("./paired-hands-worker.js", import.meta.url));
+  const worker = new Worker(new URL("./paired-hands-worker.7b00045debf65f971916acc667698bd9e3b934b6.js", import.meta.url));
   let resolveReady, rejectReady, pending, closed=false;
   const ready = new Promise((resolve,reject) => { resolveReady=resolve; rejectReady=reject; });
   function close() {

@@ -1,6 +1,6 @@
-import {drumBanks, drumKit, drumVoices, drumName, populateDrumBanks, populateDrumVoices} from "./drums.mjs";
-import {penStrikeTarget} from "./pen-tracker.mjs";
-import {cameraLanguage,cameraText,putCameraText} from "./camera-language.mjs";
+import {drumBanks, drumKit, drumVoices, drumName, populateDrumBanks, populateDrumVoices} from "./drums.33741e00779f7290767c12852936c378bb28a33d.mjs";
+import {penStrikeTarget} from "./pen-tracker.33741e00779f7290767c12852936c378bb28a33d.mjs";
+import {cameraLanguage,cameraText,putCameraText} from "./camera-language.33741e00779f7290767c12852936c378bb28a33d.mjs";
 
 const storageKey="tihulu.airDrums.penKit.v1";
 const libraryKey="tihulu.airDrums.savedKits.v1";
