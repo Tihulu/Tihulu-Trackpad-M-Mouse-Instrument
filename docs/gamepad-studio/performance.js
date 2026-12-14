@@ -520,7 +520,8 @@ export class Performance {
     if (!notes.length) return;
     const sourceOnly=!drum && silentSource(p);
     const tuningMode=midiTuningMode(p), advanced=tuningMode==='mpe' || tuningMode==='melody';
-    const channel=drum && advanced?10:midiMainChannel(p);
+    // All physical drum pads use GM channel 10, including mixed Custom-mode pads.
+    const channel=drum?10:midiMainChannel(p);
     const melodyNote=!drum && tuningMode==='melody'?Math.max(...notes):null;
     const record={slot,index,key,mode,notes,velocity,sound:gesture.sound,target:this.target(p),output:p.midiOutput,channel,
       internal:!sourceOnly && this.canInternal(p),midi:!sourceOnly && this.canMidi(p),drum:Boolean(drum),timer:null,
