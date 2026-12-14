@@ -68,7 +68,8 @@ test('Factory song changes only Custom four D-pad pitches; drums, mapping, voice
   assert.equal(next.kit,before.kit);
   assert.equal(next.noteSound,before.noteSound);
   assert.equal(next.chordSound,before.chordSound);
-  assert.deepEqual(next.accompaniment,before.accompaniment);
+  // Sanitization may expand a legacy shorthand to its canonical rhythm grid.
+  assert.deepEqual(next.accompaniment,sanitizePlayer(before,before.id).accompaniment);
   assert.notDeepEqual([12,13,14,15].map(i=>next.buttons[i]),[12,13,14,15].map(i=>before.buttons[i]));
 });
 
