@@ -51,7 +51,7 @@ async function main(url){
       return {melody:score.melody.length,chords:score.accompaniment.length,key:score.songKey};
     });
     assert.ok(state.melody>100);assert.ok(state.chords>10);assert.equal(state.key.scaleId,'classical.Major');
-    await page.click('#openStage');
+    await page.click('#stageBrowser > summary');
     const stage=page.locator('#repertoireStage');
     await stage.locator('[data-song-key-original]').click();await page.click('#performPiece');
     assert.match(await page.locator('#songPieceDetails').innerText(),/\(OG\)/);
