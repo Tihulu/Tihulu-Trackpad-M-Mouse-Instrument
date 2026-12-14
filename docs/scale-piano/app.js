@@ -10,6 +10,8 @@ import {PianoEngine, CHORD_PRESETS, PIANO_PRESETS, PIANO_GROUPS, parseMIDI} from
 import {SONG_REPERTOIRE, songTempoLabel} from '../camera/song-repertoire.mjs';
 import {songRhythm} from '../camera/song-rhythm.mjs';
 import {mountSongSets} from '../camera/song-sets.mjs';
+import {adaptSongKey,normalizeSongKey,isOriginalSongKey} from '../camera/song-key.mjs';
+import {mountSongKey,songKeyCaption} from '../camera/song-key-control.mjs';
 import {mountCustomSets} from '../camera/custom-sets.mjs';
 import {matchesSongSearch} from '../shared/song-search.mjs';
 import {mountSongImport, readImportedSongs} from '../shared/song-import.mjs';
@@ -123,7 +125,13 @@ const hits=new Map();
 let drumGeneration=0;
 const drumsById=new Map(DRUMS.map(d=>[d.id,d]));
 const songs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
-let activeSong=songs().find(song=>song.id===state.songId) || null, songAudition=0;
+const restoredSong=songs().find(song=>song.id===state.songId);
+let activeSong=restoredSong?adaptSongKey(restoredSong,saved.songKey):null, songAudition=0;
+if(activeSong){
+  state.songKey=normalizeSongKey(restoredSong,activeSong.songKey);
+  state.scale=activeSong.scaleId;state.tonic=activeSong.tonicMidi;
+  map=keyboardMap(getScale(state.scale),state.tonic);selected=state.tonic;
+}else state.songId='';
 let songSets=null;
 const autoSongOwner='song:auto';
 const customOwner='piano-set:';
@@ -482,13 +490,14 @@ function edit(changes){
 }
 function newMap(id,tonic=state.tonic){
   abortNotes();activeSong=null;state.songId='';state.scale=id;state.tonic=tonic;map=keyboardMap(getScale(id),tonic);selected=tonic;
+  delete state.songKey;
   if(!map.scale.octavePeriodic)state.octave=Math.floor(tonic/12)-1;
   save();paintScale();buildKeys();paintEditor();paintSong();
 }
 
 const songTitle=song=>displayLanguage==='tr' && song.titleTR?song.titleTR:song.title;
 function songDetails(song) {
-  return [scaleLabel(getScale(song.scaleId),displayLanguage),song.root || name(song.tonicMidi),song.meter,
+  return [songKeyCaption(song,displayLanguage),song.meter,
     Number.isFinite(song.bpm)?songTempoLabel(song,displayLanguage):''].filter(Boolean).join(' · ');
 }
 function songSource(element,song,tempo=false) {
@@ -599,22 +608,30 @@ function liftSong(owner) {
 function loadSong(song) {
   editing=false;
   newMap(song.scaleId,song.tonicMidi);
-  activeSong=song;state.songId=song.id;
+  activeSong=song;state.songId=song.id;state.songKey=normalizeSongKey(song,song.songKey);
   state.octave=Math.max(-1,Math.min(9,Math.floor(song.tonicMidi/12)-1));
   save();buildKeys();paintSong();$('songLibrary').close();
   if(Number.isFinite(song.bpm))window.dispatchEvent(new CustomEvent('tihulu-song-tempo',{detail:songRhythm(song)??{bpm:song.bpm}}));
 }
-function previewSong() {
+const songKeyChoice=mountSongKey($('songKeyChoice'),{language:()=>displayLanguage,onChange:describeSongSelection});
+function previewSong(reset=true) {
   const song=songs().find(item=>item.id===$('songChoice').value);
+  if(reset || song?.id!==songKeyChoice.song?.id)songKeyChoice.setSong(song);
+  else songKeyChoice.refresh();
+  describeSongSelection();
+}
+function describeSongSelection() {
+  const song=songKeyChoice.song;
   $('loadSong').disabled=!song;
-  $('songPreview').textContent=song?[songDetails(song),song.description?.[displayLanguage] || song.description?.en].filter(Boolean).join(' · '):'';
+  $('songPreview').textContent=song?[songDetails(song),isOriginalSongKey(song) &&
+    (song.description?.[displayLanguage] || song.description?.en)].filter(Boolean).join(' · '):'';
   $('songVoices').replaceChildren(...(song?.chords || []).map(chord=>{
     const item=document.createElement('li');item.textContent=chord.label;return item;
   }));
   songSource($('songSource'),song);
   songSource($('songTempoSource'),song,true);
 }
-function listSongs(preferred=$('songChoice').value) {
+function listSongs(preferred=$('songChoice').value,resetKey=false) {
   const collection=$('songCollection').value;
   let list=songs().filter(song=>collection==='all' || (collection==='imported'?song.origin==='imported':
     collection==='world'?['world','turkish'].includes(song.category):song.category===collection));
@@ -623,7 +640,7 @@ function listSongs(preferred=$('songChoice').value) {
   list=list.filter(song=>(!$('songScale').value || song.scaleId===$('songScale').value) && matchesSongSearch(song,$('songSearch').value));
   options($('songChoice'),[['',t('chooseSong')],...list.map(song=>[song.id,songTitle(song)])],list.some(song=>song.id===preferred)?preferred:'');
   $('songResults').textContent=list.length?list.length+' '+t('results'):t('noSongs');
-  previewSong();
+  previewSong(resetKey);
 }
 function songLibraryLanguage() {
   songImporter.refresh();
@@ -632,19 +649,19 @@ function songLibraryLanguage() {
     ...['world','jazz','popular','experimental'].map(id=>[id,t(id)])],collection);
   listSongs();paintSong();
 }
-$('openSongs').onclick=()=>{listSongs(activeSong?.id);$('songLibrary').showModal();$('songSearch').focus();};
+$('openSongs').onclick=()=>{listSongs(activeSong?.id,true);$('songLibrary').showModal();$('songSearch').focus();};
 $('closeSongs').onclick=()=>$('songLibrary').close();
 $('songSearch').oninput=()=>listSongs();
 $('songCollection').onchange=()=>{$('songScale').value='';listSongs();};
-$('songScale').onchange=()=>listSongs();$('songChoice').onchange=previewSong;
-$('loadSong').onclick=()=>{const song=songs().find(item=>item.id===$('songChoice').value);if(song)loadSong(song);};
+$('songScale').onchange=()=>listSongs();$('songChoice').onchange=()=>previewSong();
+$('loadSong').onclick=()=>{const song=songKeyChoice.song;if(song)loadSong(song);};
 $('clearSong').onclick=()=>{
-  releaseSongPads();activeSong=null;state.songId='';save();paintSong();
+  releaseSongPads();activeSong=null;state.songId='';delete state.songKey;save();paintSong();
 };
 const songImporter=mountSongImport($('songImport'),{language:()=>displayLanguage,onImported(song){
-  $('songCollection').value='imported';$('songScale').value='';$('songSearch').value='';listSongs(song.id);
+  $('songCollection').value='imported';$('songScale').value='';$('songSearch').value='';listSongs(song.id,true);
 }});
-window.addEventListener('tihulu-song-import-changed',()=>{if($('songLibrary').open)listSongs();});
+window.addEventListener('tihulu-song-import-changed',()=>{if($('songLibrary').open)listSongs(undefined,true);});
 $('songPads').addEventListener('pointerdown',event=>{
   const button=event.target.closest('[data-song-chord]');if(!button || event.button!==0)return;
   event.preventDefault();$('songPads').setPointerCapture(event.pointerId);

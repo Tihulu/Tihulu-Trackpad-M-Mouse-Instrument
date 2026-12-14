@@ -11,6 +11,7 @@ import {syncAccompaniment,mountGamepadAccompaniment,lanePlayer,normalizeAccompan
 import {drumsAtStep,withMeter,chooseDrumStyle} from './drum-pattern.mjs?v=drum-kits-1';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {openSongPresets, SONG_BUTTONS, songButtons, songSlots, songScope, playerSong, rememberSongEdits, restoreSongButtons, retainSongLayout} from './song-presets.js?v=song-tempos-1';
+import {songKeyCaption} from '../camera/song-key-control.mjs';
 import {mountSongSets} from '../camera/song-sets.mjs';
 import {mountCustomSets} from '../camera/custom-sets.mjs';
 import {linkScoreClock,syncLinkedScore} from '../camera/linked-score.mjs';
@@ -116,7 +117,7 @@ function initDefaults(){
 }
 function padPreset(p,preset){
   if(sequencePart(preset))return enterSequencePreset(p,preset);
-  const {sequence: _sequence,songId,songPage,songEdits,...layout}=p;
+  const {sequence: _sequence,songId,songPage,songKey,songEdits,...layout}=p;
   const copy={...layout,buttons:{...p.buttons},padPreset:preset};
   const roots = preset==='bass' ? [36,38,39,41,43,46,48,50] : [60,62,64,65,67,69,71,72];
   for(let i=0;i<8;i++){
@@ -922,6 +923,7 @@ function customPanel(root,slot) {
 function syncSongPanel() {
   const container = $('#gamepad-song-sets'), slot = selected, player = players[slot];
   const song = container && playerSong(player,profileStorage);
+  const key = song && song.scaleId+':'+song.tonicMidi;
   if (!player.songId) customSetSlots.delete(slot);
   const custom = Boolean(container && (!song || customSetSlots.has(slot)));
   const slots = song && songSlots(player);
@@ -931,6 +933,9 @@ function syncSongPanel() {
     const title = document.createElement('h3');
     title.textContent = lang === 'tr' && song.titleTR ? song.titleTR : song.title;
     title.translate = false;
+    const keySummary=document.createElement('p');
+    keySummary.className='field-help';keySummary.dataset.songCurrentKey='';
+    keySummary.textContent=songKeyCaption(song,lang);
     const toggle=document.createElement('button');
     toggle.type='button';toggle.id='gamepad-set-source';toggle.className='button ghost small';
     toggle.textContent=custom ? tr('Şarkı setlerine dön','Back to song sets') : tr('Kendi setlerim','My sets');
@@ -940,13 +945,13 @@ function syncSongPanel() {
       if (songPanel?.custom) songPanel.controller.open();
       $('#gamepad-set-source')?.focus({preventScroll:true});
     };
-    container.append(title,toggle);
+    container.append(title,keySummary,toggle);
   }
   if (custom) root.id='gamepad-custom-sets';
   container?.append(root);
   if (songPanel) {
     if (songPanel.slot === slot && ((custom && songPanel.custom) ||
-        (!custom && song && songPanel.id === song.id && songPanel.controller.page === player.songPage
+        (!custom && song && songPanel.id === song.id && songPanel.key === key && songPanel.controller.page === player.songPage
          && songPanel.slots.join() === slots.join()))) {
       songPanel.controller.attach(root);
       songPanel.controller.refresh();
@@ -980,7 +985,7 @@ function syncSongPanel() {
       auto = null;
     }
   });
-  songPanel = {slot, id:song.id, slots, controller};
+  songPanel = {slot, id:song.id, key, slots, controller};
 }
 function renderPads(p){
   const slots = p.songId ? songSlots(p) : [];

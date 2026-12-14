@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {songPage,readOrder} from '../camera/song-sets.mjs';
+import {normalizeSongKey} from '../camera/song-key.mjs';
 import {getScale} from '../shared/world-scales.js';
 import {cleanTuning} from './scale-tuning.js';
 import {validPad, voicings} from './pad-bank.js';
@@ -254,7 +255,11 @@ export function chordBank(input) {
     // Old pad edits refer to absolute unmerged positions. Keep their layout
     // separate from an untouched factory bank until the player resets it.
     const legacyLayout=input.legacyLayout??(Object.keys(overrides).length>0);
-    songInfo={songId:input.songId,songPage,songSize,songAnchor,overrides,legacyLayout:legacyLayout===true};
+    const key=input.songKey, keyScale=getScale(key?.scaleId);
+    const songKey=keyScale && Number.isInteger(key?.tonicMidi) && key.tonicMidi>=0 && key.tonicMidi<=127
+      ? {scaleId:keyScale.id,tonicMidi:key.tonicMidi} : null;
+    songInfo={songId:input.songId,songPage,songSize,songAnchor,overrides,legacyLayout:legacyLayout===true,
+      ...(songKey?{songKey}:{})};
   }
   const tuning=songInfo.songId ? {} : cleanTuning(getScale(input.scale),input.tuning);
   return {...songInfo,scale:getScale(input.scale).id, tonic:input.tonic, voicing:voicings.includes(input.voicing)?input.voicing:'stack', pads,
@@ -290,6 +295,7 @@ export const asSongPad=chord=>validPad({name:chord.label, notes:chord.notes.map(
 export function songBank(song,group=0,side=4) {
   const chords=songPage(song,gridCount(side),0,pocketScope(group));
   return chordBank({scale:song.scaleId,tonic:song.tonicMidi,voicing:'stack',songId:song.id,songSize:side,
+    songKey:normalizeSongKey(song,song.songKey),
     pads:chords.map(asSongPad)});
 }
 

@@ -1,23 +1,23 @@
-import {createMidiPanel,mountMidiPanel} from './midi-panel.65a02d4e66b663319e2df12077c654e62fd68e0b.js';
-import {normalizeNoteRange,noteInRange} from './note-range.65a02d4e66b663319e2df12077c654e62fd68e0b.js';
-import {profilesFromHost,selectInstrumentProfile} from './instrument-profiles.65a02d4e66b663319e2df12077c654e62fd68e0b.js';
-import {mountCameraAccompaniment} from './camera-accompaniment.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs';
-import {songRhythm} from './song-rhythm.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs';
-import {performanceTimers} from './performance-timers.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs';
-import {cameraLanguage, mountCameraLanguage, translateControls, putCameraText} from "./camera-language.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {loadPlayerTracker} from "./standalone-tracker.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {createGestureOutput, setTwoSemitoneRange, defaultSynthSettings, normalizeSynthSettings, handTones, handToneGroups, isHandTone} from "./output.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {mountCameraPresets,mountRepertoireStage,findRepertoireSong,initialFingerBank,mountFingerSets,setPlayback} from "./camera-presets.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {mountCustomSets} from "./custom-sets.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {createSongWorkspace} from "./song-workspace.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
+import {createMidiPanel,mountMidiPanel} from './midi-panel.js';
+import {normalizeNoteRange,noteInRange} from './note-range.js';
+import {profilesFromHost,selectInstrumentProfile} from './instrument-profiles.js';
+import {mountCameraAccompaniment} from './camera-accompaniment.mjs';
+import {songRhythm} from './song-rhythm.mjs';
+import {performanceTimers} from './performance-timers.mjs';
+import {cameraLanguage, mountCameraLanguage, translateControls, putCameraText} from "./camera-language.mjs";
+import {loadPlayerTracker} from "./standalone-tracker.mjs";
+import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.mjs";
+import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.mjs";
+import {createGestureOutput, setTwoSemitoneRange, defaultSynthSettings, normalizeSynthSettings, handTones, handToneGroups, isHandTone} from "./output.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.mjs";
+import {mountCameraPresets,mountRepertoireStage,findRepertoireSong,initialFingerBank,mountFingerSets,setPlayback} from "./camera-presets.mjs";
+import {mountCustomSets} from "./custom-sets.mjs";
+import {createSongWorkspace} from "./song-workspace.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
-import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
+import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.mjs";
 import {createExpressiveHelperBank, defaultExpressiveControllers, defaultHelperGesture, helperGestureLabels,
-  helperGestureOptions} from "./expressive-helpers.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
+  helperGestureOptions} from "./expressive-helpers.mjs";
 
 const guide = createStageLegend(ui);
 const fingerSelectors = Array.from({length:5}, (_,i)=>ui["fingerSlot"+(i+1)]);
@@ -552,7 +552,7 @@ function clearFingerSets() {
   fingerSets?.destroy();fingerSets=null;
   showMine=false;
 }
-function loadFingerSets(saved,song=saved?.id && findRepertoireSong(saved.id)) {
+function loadFingerSets(saved,song=saved?.id && findRepertoireSong(saved.id,saved.songKey)) {
   clearFingerSets();
   if (!song || !isFinger() || ui.chordBank.value!=="custom") return;
   // The same arrangement can also be edited on stage while free play is hidden.
@@ -1757,7 +1757,7 @@ async function loadPerformancePreset(request) {
     raw={kind:"instrument",layout:(!songWorkspace.active && isFinger())?ui.layout.value:"fingerChords",
       swap:!songWorkspace.active && isFinger() && ui.swap.checked, scale:item.scaleId,root:item.tonicMidi,
       firstDegree:0,degreeCount:Math.min(8,scales[item.scaleId].steps.length+1),chord:"auto",octaveOffset:0,
-      assignments:initialFingerBank(item),handSets:{id:item.id},tone:ui.tone.value,synth:synthSettings};
+      assignments:initialFingerBank(item),handSets:{id:item.id,songKey:item.songKey},tone:ui.tone.value,synth:synthSettings};
   }
   const setup=validatedInstrumentSetup(raw);
   if (songWorkspace.active) await songWorkspace.selectWorkspace(false);

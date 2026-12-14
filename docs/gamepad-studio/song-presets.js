@@ -3,6 +3,8 @@ import {BUTTONS, sanitizePlayer} from './core.js?v=drum-kits-1';
 import {normalizeBank} from './world-bank.js?v=xbox-tuning-1';
 import {getScale, scaleLabel, groupLabel} from '../shared/world-scales.js';
 import {SONG_REPERTOIRE, songTempoLabel} from '../camera/song-repertoire.mjs?v=song-tempos-1';
+import {adaptSongKey, normalizeSongKey} from '../camera/song-key.mjs';
+import {mountSongKey, songKeyCaption} from '../camera/song-key-control.mjs';
 import {songPage,readOrder,legacyArrangement} from '../camera/song-sets.mjs';
 import {songRhythm} from '../camera/song-rhythm.mjs';
 import {drumStyleLabel} from './drum-pattern.mjs?v=drum-kits-1';
@@ -15,12 +17,13 @@ const roles = ['pads', 'drums', 'helper'];
 const cleanName = value => typeof value === 'string' ? value.trim().slice(0, 72) : '';
 
 function musicalSettings(player) {
-  const {role, kit, noteSound, chordSound, transpose, velocity, buttons, axes, padPreset, sequence, worldBank, accompaniment, chordPadLatch, transition, songId, songPage, songEdits} =
+  const {role, kit, noteSound, chordSound, transpose, velocity, buttons, axes, padPreset, sequence, worldBank, accompaniment, chordPadLatch, transition, songId, songPage, songKey, songEdits} =
     sanitizePlayer(player, player.id);
   const {scale, tonic, voicing} = normalizeBank(worldBank, player.id);
   return {
     role, kit, noteSound, chordSound, transpose, velocity, buttons, axes, padPreset, scale, tonic, voicing,
     ...(songId ? {songId, songPage} : {}),
+    ...(songKey ? {songKey} : {}),
     ...(songEdits ? {songEdits} : {}),
     ...(chordPadLatch ? {chordPadLatch:true} : {}),
     ...(transition ? {transition} : {}),
@@ -36,7 +39,7 @@ export function applyPersonal(player, record) {
   return restoreSongButtons(sanitizePlayer({
     ...player, role, kit, transpose, velocity, buttons, axes, padPreset, worldBank, chordPadLatch:record.settings.chordPadLatch===true,
     transition:record.settings.transition,
-    songId:record.settings.songId, songPage:record.settings.songPage, songEdits:record.settings.songEdits,
+    songId:record.settings.songId, songPage:record.settings.songPage, songKey:record.settings.songKey, songEdits:record.settings.songEdits,
     noteSound:record.settings.noteSound ?? player.noteSound, chordSound:record.settings.chordSound ?? player.chordSound,
     accompaniment:accompaniment && {...accompaniment,source:accompaniment.source==='self'?player.id:accompaniment.source},
     sequence: sequence && {...sequence, source: sequence.source === 'self' ? player.id : sequence.source}
@@ -52,7 +55,8 @@ export const songScope = player => 'gamepad-' + player.id;
 export function playerSong(player, storage) {
   if (!player.songId) return null;
   const songs = player.songId.startsWith('imported-') ? readImportedSongs(storage) : SONG_REPERTOIRE;
-  return songs.find(song => song.id === player.songId) || null;
+  const song = songs.find(song => song.id === player.songId);
+  return song ? adaptSongKey(song, player.songKey) : null;
 }
 
 function chordButton(chord) {
@@ -135,7 +139,8 @@ export function applyRepertoire(player, song) {
   const worldBank = normalizeBank({
     ...normalizeBank(player.worldBank, player.id), scale: song.scaleId, tonic: song.tonicMidi
   }, player.id);
-  return sanitizePlayer({...player, role:'pads', padPreset:'custom', songId:song.id, songPage:0, songEdits:undefined,
+  return sanitizePlayer({...player, role:'pads', padPreset:'custom', songId:song.id, songPage:0,
+    songKey:normalizeSongKey(song, song.songKey), songEdits:undefined,
     transpose:0, worldBank, buttons}, player.id);
 }
 
@@ -208,7 +213,7 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
     <label id="song-jazz-row" hidden>${say('Jazz style','Caz türü')}<select id="song-jazz"></select></label>
     <label id="song-scale-row" hidden>${say('Scale / makam','Dizi / makam')}<select id="song-scale"></select></label>
     </div><div class="field" id="song-choice-row" hidden><label for="song-choice">${say('Preset','Preset')}</label>
-    <select id="song-choice"></select></div><p id="song-results" class="field-help" role="status" aria-live="polite"></p><div id="song-preview"></div>
+    <select id="song-choice"></select></div><p id="song-results" class="field-help" role="status" aria-live="polite"></p><div id="song-key-controls"></div><div id="song-preview"></div>
     <div class="song-actions song-delete" hidden><button class="button ghost small" type="button" id="song-delete">${say('Delete selected preset','Seçili preseti sil')}</button>
       <button class="button subtle small" type="button" id="song-delete-confirm" hidden>${say('Confirm deletion','Silmeyi onayla')}</button></div>
     <details class="world-bank song-save"><summary>${saveLabel}</summary>
@@ -223,6 +228,8 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
   const choice = $('#song-choice'), preview = $('#song-preview'), name = $('#song-name');
   const status = $('#song-status'), replace = $('#song-replace'), load = $('#song-load');
   const collection = $('#song-collection'), tradition = $('#song-tradition'), scale = $('#song-scale');
+  let keySongId = '';
+  const keyControl = mountSongKey($('#song-key-controls'),{language:()=>lang,onChange:()=>update()});
   let family = personal.length ? 'mine' : '', region = '', scaleId = '', jazzStyle = '';
   function populate() {
     const catalog=[...SONG_REPERTOIRE,...readImportedSongs(storage)];
@@ -269,11 +276,14 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
   const importedChanged=()=>{populate();if(family!=='mine'&&!factory.has(selected)){selected='';choice.value='';}update();};
   window.addEventListener('tihulu-song-import-changed',importedChanged);
   $('#song-import').closest('dialog').addEventListener('close',()=>{
-    window.removeEventListener('tihulu-song-import-changed',importedChanged);importer.destroy();
+    window.removeEventListener('tihulu-song-import-changed',importedChanged);importer.destroy();keyControl.destroy();
   },{once:true});
   function update() {
     selected = choice.value;
-    const song = factory.get(selected), saved = personal.find(s => s.id === selected);
+    const original = factory.get(selected), saved = personal.find(s => s.id === selected);
+    keyControl.setSong(original || null,original?.id===keySongId ? keyControl.key : undefined);
+    keySongId=original?.id || '';
+    const song = keyControl.song;
     const mapped = song ? applyRepertoire(player, song) : saved ? applyPersonal(player, saved) : null;
     replace.hidden = !saved;
     $('.song-delete').hidden = !saved;
@@ -291,9 +301,11 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
     const signature=rhythm?.meter && rhythm.meter.numerator+'/'+rhythm.meter.denominator;
     const meter=signature && !song.meter?.includes(signature)?signature:song?.meter;
     const groove=rhythm && say('Drums · ','Davul · ')+drumStyleLabel(rhythm.style,lang);
-    const info = song ? [scaleLabel(getScale(song.scaleId),lang),song.root, meter, songTempoLabel(song,lang), groove, song.description?.[lang] || song.description?.en].filter(Boolean).join(' · ') :
-      say('Saved assignments, controller gestures and playing settings.', 'Kayıtlı tuş atamaları, kol hareketleri ve çalım ayarları.');
     const sourceSong = song || playerSong(mapped, storage);
+    const originalKey=song && song.scaleId===original.scaleId && song.tonicMidi===original.tonicMidi;
+    const info = song ? [songKeyCaption(song,lang), meter, songTempoLabel(song,lang), groove,
+      originalKey && (song.description?.[lang] || song.description?.en)].filter(Boolean).join(' · ') :
+      [sourceSong && songKeyCaption(sourceSong,lang),say('Saved assignments, controller gestures and playing settings.', 'Kayıtlı tuş atamaları, kol hareketleri ve çalım ayarları.')].filter(Boolean).join(' · ');
     const slots = sourceSong ? songSlots(mapped) : SONG_BUTTONS.slice(0,8);
     const labels = slots.map((i, position) =>
       '<li><kbd>' + (sourceSong ? (position+1) + ' · ' : '') + BUTTONS[i].label + '</kbd><span>' + escapeHTML(mappingName(mapped.buttons[i])) + '</span></li>');
@@ -360,7 +372,7 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
   $('#song-save-form').addEventListener('submit', event => { event.preventDefault(); store(); });
   replace.addEventListener('click', () => store(selected));
   load.addEventListener('click', () => {
-    const song = factory.get(selected);
+    const song = factory.has(selected) ? keyControl.song : null;
     const saved = readRecord(storage, keyPrefix + selected);
     if (song) apply(applyRepertoire(player, song), localizedTitle(song), songRhythm(song));
     else if (saved) apply(applyPersonal(player, saved), saved.name);

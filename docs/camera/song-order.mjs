@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A preset is a palette, not a list of pad assignments. Keep pitch and spelling
 // together and only reference the palette by index in the editable arrangement.
-import {chordVoicing, normalizeChordSymbol, tuneVoicing} from './song-import-core.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs';
-import {studioScales} from './scale-catalog.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs';
+import {chordVoicing, normalizeChordSymbol, tuneVoicing} from './song-import-core.mjs';
+import {studioScales} from './scale-catalog.mjs';
+import {songKeySource, adaptSongChord} from './song-key.mjs';
 
-import {popEvents} from './pop-events.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs';
-import {standardEvents} from './standard-events.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs';
-import {makamEvents} from './makam-events.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs';
-import {jazzStudyEvents} from './jazz-study-events.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs';
-import {easternEvents} from './eastern-events.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs';
-import {hymnEvents} from './hymn-events.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs';
-import {worldEvents} from './world-events.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs';
+import {popEvents} from './pop-events.mjs';
+import {standardEvents} from './standard-events.mjs';
+import {makamEvents} from './makam-events.mjs';
+import {jazzStudyEvents} from './jazz-study-events.mjs';
+import {easternEvents} from './eastern-events.mjs';
+import {hymnEvents} from './hymn-events.mjs';
+import {worldEvents} from './world-events.mjs';
 
 const reviewed = {
   ...popEvents,...standardEvents,...makamEvents,...jazzStudyEvents,...easternEvents,...hymnEvents,...worldEvents,
@@ -196,6 +197,11 @@ const concertChord=(label,pitches)=>({label,notes:pitches.map(midi=>({midi,cents
 // Revision 2 stored palette indices and absolute pad edits, even on a simple
 // Loop change. Reconstruct those exact indices only when reading old data.
 export function legacyArrangement(song) {
+  const source=songKeySource(song);
+  if(source!==song){
+    const plan=legacyArrangement(source);
+    return {...plan,palette:plan.palette.map(chord=>adaptSongChord(chord,source,song.songKey))};
+  }
   if(song.importData)return parseArrangement(song);
   const chords=song.chords.slice();
   if(song.id==='radiohead-creep'){
@@ -212,6 +218,13 @@ export function legacyArrangement(song) {
 }
 
 export function arrangement(song) {
+  // Compile original symbols, generated jazz chords and literal note cues
+  // before adapting the complete palette. Saved step indices stay stable.
+  const source=songKeySource(song);
+  if(source!==song){
+    const plan=arrangement(source);
+    return {...plan,palette:plan.palette.map(chord=>adaptSongChord(chord,source,song.songKey))};
+  }
   const plan=parseArrangement(song);
   if(song.importData || song.origin==='imported')return plan;
   const voices=registers[song.id];
@@ -244,7 +257,7 @@ export function readOrder(song, size, scope, {retainLayout=false}={}) {
   const valid=validRows(saved?.steps,old?.palette??plan.palette);
   const full=valid && (!saved.order?.length || (Array.isArray(saved.order) &&
     saved.order.length===Math.ceil(saved.steps.length/size) && saved.order.every((v,i)=>v===i)));
-  const first=valid && !saved.revision && !song.importData && sameRows(saved.steps,previousPlan(song).steps);
+  const first=valid && !saved.revision && !song.importData && sameRows(saved.steps,previousPlan(songKeySource(song)).steps);
   const upgrade=first || (valid && old && !retainLayout && !saved.legacyLayout && full && sameRows(saved.steps,old.steps));
   const legacyLayout=!!old && !upgrade && (valid || retainLayout);
   const layout=legacyLayout?old:plan;

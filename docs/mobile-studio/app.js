@@ -15,7 +15,9 @@ import {makePadEditor} from './pad-editor.js';
 import {mountMeter} from '../camera/meter-editor.mjs';
 import {groupSteps,normalizeMeter,validGroups,validSignature,meterKey} from '../camera/meter.mjs';
 import {normalizeDrumPattern,mountDrumPattern,withMeter,chooseDrumStyle} from './drum-pattern.mjs';
-import {restoreSongSettings,trackpadProfile,useSongNotes,songTitle} from './trackpad-songs.js';
+import {restoreSongSettings,trackpadProfile,useSongNotes,songTitle,songEditKey} from './trackpad-songs.js';
+import {adaptSongKey} from '../camera/song-key.mjs';
+import {songKeyCaption} from '../camera/song-key-control.mjs';
 import {mountScaleStudio} from './scale-studio.js';
 import {restoreTunings,tunedScale} from './scale-tuning.js';
 import {MusicEngine, PocketAudio, BUS, MIX_PARTS, PATTERNS, DEFAULT_CHANNELS, partSound, drumTone,transitionSettings} from './music.js';
@@ -131,7 +133,8 @@ const autoOwners=['order:0','order:1'];
 const factoryById=new Map(SONG_REPERTOIRE.map(item=>[item.id,item]));
 function resolveSong(bank) {
   if(!bank?.songId)return;
-  return factoryById.get(bank.songId) || readImportedSongs().find(s=>s.id===bank.songId);
+  const song=factoryById.get(bank.songId) || readImportedSongs().find(s=>s.id===bank.songId);
+  return song?adaptSongKey(song,bank.songKey):undefined;
 }
 // Migrate only unedited five-slot factory banks that can be identified
 // unambiguously. Never replace a user's hand-built or named personal setup.
@@ -425,7 +428,7 @@ const scaleStudio=mountScaleStudio({
     if(part==='trackpad'){
       if(score)return selectTrackpadSong(score.song,{extraNotes:score.extraNotes,tuning,extraCents});
       const prefs=settings.trackpad;
-      prefs.songId='';prefs.scale=scale.id;prefs.root=root;
+      prefs.songId='';delete prefs.songKey;prefs.scale=scale.id;prefs.root=root;
       storeEdits(prefs.tunings,key,tuning);
       storeEdits(prefs.extraCentsByScale,key,extraCents);
       save();renderTrackpad();midiPanel?.refresh();
@@ -502,11 +505,11 @@ $('#trackpad-restore-song').onclick=()=>{
   if(score)selectTrackpadSong(score.song,{});
 };
 function renderTrackpadSong({score,mode}){
-  const backing=padSong(),canMatch=backing && backing.id!==score?.song.id;
+  const backing=padSong(),canMatch=backing && (!score || songEditKey(backing)!==songEditKey(score.song));
   const tr=displayLanguage==='tr';
   songStrip.hidden=mode==='drums'||(!score&&!canMatch);
   $('#trackpad-song-active').hidden=!score;
-  $('#trackpad-song-title').textContent=score?songTitle(score.song,displayLanguage):'';
+  $('#trackpad-song-title').textContent=score?songTitle(score.song,displayLanguage)+' · '+songKeyCaption(score.song,displayLanguage):'';
   freeButton.textContent=tr?'Serbest çal':'Free play';
   $('#trackpad-restore-song').hidden=!score?.edited;
   $('#trackpad-restore-song').textContent=tr?'Sıfırla':'Reset';
@@ -517,8 +520,8 @@ window.addEventListener('tihulu-song-import-changed',({detail})=>{
   const prefs=settings.trackpad;
   if(detail?.deleted){
     for(const id of detail.ids??[detail.id]){
-      delete prefs.songEdits[id];
-      if(prefs.songId===id)prefs.songId='';
+      for(const key of Object.keys(prefs.songEdits))if(key===id || key.startsWith(id+'@'))delete prefs.songEdits[key];
+      if(prefs.songId===id){prefs.songId='';delete prefs.songKey;}
     }
     save();
   }
@@ -689,7 +692,7 @@ $('#trackpad-controls').addEventListener('change',event=>{
   }
   trackpad.release();
   if(event.target.id==='trackpad-root' || event.target.id==='trackpad-scale'){
-    settings.trackpad.songId='';
+    settings.trackpad.songId='';delete settings.trackpad.songKey;
     settings.trackpad.root=Number($('#trackpad-root').value);
     settings.trackpad.scale=$('#trackpad-scale').value;
   }
@@ -1158,6 +1161,9 @@ function renderInstrument(languageOnly=false) {
   for(const btn of all('[data-tab]'))btn.setAttribute('aria-pressed',String(btn.dataset.tab===mode));
   const ensemble=settings.tabletop.enabled;
   const chordSettings=mode==='chords'||ensemble;
+  const activeSong=chordSettings?resolveSong(pads.activeBank):null;
+  $('#pocket-song-key').hidden=!activeSong;
+  $('#pocket-song-key').textContent=activeSong?songKeyCaption(activeSong,displayLanguage):'';
   renderSizePickers(ensemble);
   for(const group of [0,1]){
     const visible=chordSettings && group===editGroup();

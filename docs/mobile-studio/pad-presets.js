@@ -3,6 +3,8 @@ import {getScale, groupLabel, scaleLabel} from '../shared/world-scales.js';
 import {DRUM_NOTES} from './music.js';
 import {drumStyleLabel} from './drum-pattern.mjs';
 import {songRhythm} from '../camera/song-rhythm.mjs';
+import {mountSongKey, songKeyCaption} from '../camera/song-key-control.mjs';
+import {isOriginalSongKey} from '../camera/song-key.mjs';
 import {originalDrum, DRUM_KITS, SONG_REPERTOIRE, readPresets, songBank, songTempoLabel, validDrum, writePreset} from './pad-library.js';
 import {matchesSongSearch} from '../shared/song-search.mjs';
 import {mountSongImport, readImportedSongs} from '../shared/song-import.mjs';
@@ -40,19 +42,24 @@ export function makeDrumEditor({t, read, assign, getDrumLayout=()=>null}) {
 export function makePadLibrary({t, language, getGroup=()=>0, getGridSize=()=>4, getPart, getBank, getDrumTone, getDrumLayout=()=>null, loadBank, loaded, setLoaded}) {
   const dialog=el('pad-presets'), family=el('library-family'), tradition=el('library-tradition'), scale=el('library-scale'), item=el('library-item'), style=el('library-style');
   let part='chords', personal=[], factory=[];
+  const songKey=mountSongKey(el('library-song-key'),{language,onChange:describeSelection});
   const songs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
   const traditionName = group => t(group)!==group ? t(group) : groupLabel(group,language());
   function current() {
     return (family.value==='mine'?personal:factory).find(r=>r.id===item.value);
   }
   function describe() {
-    const row=current(), source=el('library-source');
+    songKey.setSong(part==='chords' && family.value!=='mine'?current():null);
+    describeSelection();
+  }
+  function describeSelection() {
+    const row=songKey.song ?? current(), source=el('library-source');
     const rhythm=part==='chords' && family.value!=='mine' ? songRhythm(row) : null;
     el('library-load').disabled=!row;
-    el('library-description').textContent=[row?.scaleId && scaleLabel(getScale(row.scaleId),language()),row?.root,row?.meter,
+    el('library-description').textContent=[row?.scaleId && songKeyCaption(row,language()),row?.meter,
       rhythm?.meter && !row?.meter?.includes('/') && rhythm.meter.numerator+'/'+rhythm.meter.denominator,
       row?.bpm && songTempoLabel(row,language()),drumStyleLabel(rhythm?.style,language()),
-      row?.description?.[language()] || row?.description?.en].filter(Boolean).join(' · ');
+      row && (!songKey.song || isOriginalSongKey(row)) && (row.description?.[language()] || row.description?.en)].filter(Boolean).join(' · ');
     source.hidden=!row?.source?.url;
     if (row?.source?.url) {source.href=row.source.url;source.textContent=row.source.label;} else source.removeAttribute('href');
     const tempoSource=el('library-tempo-source');tempoSource.hidden=!row?.tempoSource?.url;
@@ -121,7 +128,7 @@ export function makePadLibrary({t, language, getGroup=()=>0, getGridSize=()=>4, 
   });
   family.onchange=groupChanged;tradition.onchange=style.onchange=fillScales;scale.onchange=()=>fillItems();item.onchange=describe;
   el('library-load').onclick=()=>{
-    const row=current();if(!row)return;
+    const row=songKey.song ?? current();if(!row)return;
     const mine=family.value==='mine';
     const song=!mine && part==='chords';
     loadBank(part,song?songBank(row,getGroup(),getGridSize()):row.bank,{id:mine?row.id:'',name:mine?row.name:language()==='tr'?(row.titleTR||row.title):row.title},song?row.bpm:undefined,row.kit,mine?row.drumLayout:row.id);

@@ -5,6 +5,7 @@ import {normalizeNoteRange} from '../mobile-studio/note-range.js';
 import {isPadSound} from '../mobile-studio/pad-sounds.js';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {normalizeBank} from './world-bank.js?v=xbox-tuning-1';
+import {getScale} from '../shared/world-scales.js';
 import { sequencePart, sequenceSettings } from './sequence-settings.js';
 import {readRawFrame, sanitizeInputProfile, translateRawFrame} from './input-map.js';
 export {standardInputProfile, sanitizeInputProfile, translateRawFrame} from './input-map.js';
@@ -99,7 +100,7 @@ export function createPlayer(index = 0) {
 export function rolePreset(role, index = 0, currentConfig) {
   const base = currentConfig ? sanitizePlayer(currentConfig, index) : createPlayer(index);
   const nextRole = enumValue(role, ['drums', 'pads', 'helper'], base.role);
-  const { padPreset: _previousLayout, sequence: _previousSequence, songId, songPage, songEdits, ...routing } = base;
+  const { padPreset: _previousLayout, sequence: _previousSequence, songId, songPage, songKey, songEdits, ...routing } = base;
   return { ...routing, role: nextRole, ...(nextRole === 'pads' ? {padPreset: 'notes'} : {}), ...mappings(nextRole) };
 }
 
@@ -231,6 +232,10 @@ export function sanitizePlayer(raw, index = 0) {
   const part=sequencePart(padPreset);
   const hasSong = role === 'pads' && (padPreset === 'custom' || part)
     && typeof source.songId === 'string' && /^[a-zA-Z0-9_.-]{1,129}$/.test(source.songId);
+  const keyScale = hasSong && getScale(source.songKey?.scaleId);
+  const songKey = keyScale && Number.isInteger(source.songKey?.tonicMidi)
+    && source.songKey.tonicMidi >= 0 && source.songKey.tonicMidi <= 127
+    ? {tonicMidi:source.songKey.tonicMidi, scaleId:keyScale.id} : null;
   const songEdits = hasSong && readSongEdits(source.songEdits);
   const buttons = Object.fromEntries(BUTTONS.map(({ index: button }) => [button,
     sanitizeButton(source.buttons?.[button], preset.buttons[button]),
@@ -249,6 +254,7 @@ export function sanitizePlayer(raw, index = 0) {
     noteRange:normalizeNoteRange(source.noteRange) ?? null,
     ...(role === 'pads' ? {padPreset} : {}),
     ...(hasSong ? {songId:source.songId, songPage:integer(source.songPage,0,4095)} : {}),
+    ...(songKey ? {songKey} : {}),
     ...(songEdits ? {songEdits} : {}),
     ...(source.chordPadLatch===true ? {chordPadLatch:true} : {}),
     // Earlier saved toggled chords always re-attacked shared pitches.

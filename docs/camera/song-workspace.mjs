@@ -1,13 +1,15 @@
-import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {SONG_REPERTOIRE,songTempoLabel} from "./song-repertoire.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {studioScales} from "./scale-catalog.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {createSongTransport} from "./song-player.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {songRhythm} from "./song-rhythm.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {drumStyleLabel} from "./drum-pattern.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {initialFingerBank,fingerSteps,mountFingerSets} from "./camera-presets.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
+import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.mjs";
+import {SONG_REPERTOIRE,songTempoLabel} from "./song-repertoire.mjs";
+import {studioScales} from "./scale-catalog.mjs";
+import {adaptSongKey,normalizeSongKey,adaptSongPitch} from './song-key.mjs';
+import {songKeyCaption} from './song-key-control.mjs';
+import {createSongTransport} from "./song-player.mjs";
+import {songRhythm} from "./song-rhythm.mjs";
+import {drumStyleLabel} from "./drum-pattern.mjs";
+import {initialFingerBank,fingerSteps,mountFingerSets} from "./camera-presets.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.mjs";
 import {createSongDraft,normalizeSongDraft,compileSong,compileRepertoireBank,songID,songStyles,songTunings,songMeters,songNotes,
-  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.65a02d4e66b663319e2df12077c654e62fd68e0b.mjs";
+  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.mjs";
 
 const pitchNames = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
 const rounded = value => Number(value.toFixed(2));
@@ -79,7 +81,7 @@ export function createSongWorkspace({element,acquireOutput,releaseSetOutput,stop
 
   for (const note of songNotes) {
     const label = document.createElement("label");
-    label.textContent = note.label;
+    const text=document.createElement('span');text.textContent=note.label;label.append(text);
     const input = document.createElement("input");
     input.id = "song-tuning-" + note.pitchClass;
     input.type = "number"; input.min="-200"; input.max="200"; input.step=".01";
@@ -173,7 +175,8 @@ export function createSongWorkspace({element,acquireOutput,releaseSetOutput,stop
     try {
       const normalized = normalizeSongDraft(candidate);
       const compiled = compileSong(normalized);
-      draft=normalized; song=compiled; error="";
+      draft=normalized; song=compiled; piece=adaptSongKey(scoreItem,draft.songKey);error="";
+      describePiece();
       renderDraft();
       configureCamera();
     } catch (problem) { error=problem.message; refresh(); }
@@ -191,6 +194,20 @@ export function createSongWorkspace({element,acquireOutput,releaseSetOutput,stop
       : draft.tuning === "aeu" ? "Published Arel–Ezgi–Uzdilek ratios define this theoretical reference. The score spellings select the corresponding notes."
       : draft.tuning === "proposal53" ? "This comparison uses the initial F♯ proposal at +9.43 cents. The score reference uses −13.21 cents."
       : "Every pitch class starts at equal temperament. The individual cent fields remain editable.");
+    const key=normalizeSongKey(scoreItem,draft.songKey),converted=key.scaleId!==scoreItem.scaleId;
+    ui.songTuningNotes.hidden=!isScore()||converted;
+    ui.songTuning.closest('label').hidden=converted;
+    if(converted)ui.songTuningHint.textContent=cameraLanguage==='tr'
+      ? 'Nota ve akorlar seçilen gama uyarlanır. Akorların nota ve cent değerleri aşağıdan ayrı ayrı düzenlenebilir.'
+      : 'Notes and chords follow the selected scale. Edit individual chord notes and cents below.';
+    else for(const note of songNotes){
+      const input=tuningFields.get(note.pitchClass),label=input?.parentElement.querySelector('span');
+      if(label){
+        const pitch=adaptSongPitch(60+note.pitchClass,scoreItem,key),name=pitchNames[((Math.round(pitch)%12)+12)%12];
+        label.textContent=key.tonicMidi===scoreItem.tonicMidi?note.label:name;
+        input.setAttribute('aria-label',name+' cents from equal temperament');
+      }
+    }
     bankButtons=[];
     renderEditor(); renderProgression(); renderBeats(); if (isScore()) renderAudition();
     renderState({tick:position,playing:false}); refresh();
@@ -473,7 +490,7 @@ export function createSongWorkspace({element,acquireOutput,releaseSetOutput,stop
   });
   ui.songReset.addEventListener("click",()=>{
     position=0; ui.songLoop.value=""; tuningErrors.clear(); chordError=""; notice="";
-    updateDraft(createSongDraft());
+    updateDraft({...createSongDraft(),...(draft.songKey?{songKey:draft.songKey}:{})});
   });
   ui.songSave.addEventListener("click",()=>{
     try {
@@ -501,12 +518,13 @@ export function createSongWorkspace({element,acquireOutput,releaseSetOutput,stop
   function describePiece() {
     const score=isScore();
     ui.songPieceTitle.textContent=cameraLanguage==="tr" && piece.titleTR ? piece.titleTR : piece.title;
-    const details=score ? cameraText("Nihavend · Curcuna 10/8 · Rast G · Neva D")
-      : [cameraText(piece.country || piece.tradition),cameraText(studioScales[piece.scaleId].label),piece.meter,
+    const details=score ? [songKeyCaption(piece,cameraLanguage),piece.meter].join(' · ')
+      : [songKeyCaption(piece,cameraLanguage),cameraText(piece.country || piece.tradition),piece.meter,
         cameraText("Practice phrase")].filter(Boolean).join(" · ");
     ui.songPieceDetails.textContent=[details,songTempoLabel(piece,cameraLanguage),
       drumStyleLabel(songRhythm(piece)?.style,cameraLanguage)].filter(Boolean).join(" · ");
-    ui.stageTips.hidden=score;
+    const originalKey=normalizeSongKey(piece),sourceKey=normalizeSongKey(findPiece(piece.id)||piece);
+    ui.stageTips.hidden=score||originalKey.tonicMidi!==sourceKey.tonicMidi||originalKey.scaleId!==sourceKey.scaleId;
     ui.stageTips.textContent=score ? "" : piece.description[cameraLanguage] || piece.description.en;
     const source=score ? {url:"./SONG_DATA_LICENSE.md",label:"Score & credits"} : piece.source;
     ui.songSource.hidden=!source?.url;
@@ -516,6 +534,9 @@ export function createSongWorkspace({element,acquireOutput,releaseSetOutput,stop
     if(piece.tempoSource?.url){ui.songTempoSource.href=piece.tempoSource.url;ui.songTempoSource.textContent=cameraText("Tempo source")+" · "+piece.tempoSource.label;}
     else {ui.songTempoSource.removeAttribute("href");ui.songTempoSource.textContent="";}
     for (const field of element.querySelectorAll("[data-score-control]")) field.hidden=!score;
+    const converted=normalizeSongKey(scoreItem,draft.songKey).scaleId!==scoreItem.scaleId;
+    ui.songTuningNotes.hidden=!score||converted;
+    ui.songTuning.closest('label').hidden=converted;
     putCameraText(ui.songPlay,score ? "Play song" : "Practice this set");
     putCameraText(ui.songEditTitle,score ? "Tuning & accompaniment" : "Edit accompaniment");
     const labels=score ? {
@@ -566,11 +587,11 @@ export function createSongWorkspace({element,acquireOutput,releaseSetOutput,stop
     loadingPiece=true;
     try {
       const score=item.id===songID;
-      const scoreDraft=score && !setup ? {...draft,tempo:item.bpm} : draft;
+      const scoreDraft=score && !setup ? {...createSongDraft(),tempo:item.bpm,songKey:normalizeSongKey(item,item.songKey)} : draft;
       const next=score ? compileSong(scoreDraft) : compileSet(item,
         setup && !setup.handSets ? setup.assignments : initialFingerBank(item,setup?.handSets),
         setup?.tempo,fingerSteps(item,setup?.handSets?.page,setup?.handSets));
-      const changed=piece.id!==item.id;
+      const changed=piece.id!==item.id||JSON.stringify(normalizeSongKey(piece,piece.songKey))!==JSON.stringify(normalizeSongKey(item,item.songKey));
       if (active || isBusy()) {
         await stopAll("Stopped.");
         if (isBusy() || hasReleaseDebt()) throw Error("Stop & release before loading a preset.");
@@ -613,21 +634,21 @@ export function createSongWorkspace({element,acquireOutput,releaseSetOutput,stop
     },
     capturePreset() {
       if (blockingError()) throw Error(blockingError());
-      if (!isScore()) return {kind:"repertoire",pieceId:piece.id,assignments:structuredClone(song.banks.main),handSets:sets?.capture(),
+      if (!isScore()) return {kind:"repertoire",pieceId:piece.id,songKey:normalizeSongKey(piece,piece.songKey),assignments:structuredClone(song.banks.main),handSets:sets?.capture(),
         tempo:song.tempo,mode:ui.songMode.value,otherHand:ui.songOtherHand.value,loop:ui.songLoop.value,metronome:ui.songMetronome.checked};
       return {kind:"song",draft:normalizeSongDraft(draft),mode:ui.songMode.value,otherHand:ui.songOtherHand.value,
         loop:ui.songLoop.value,metronome:ui.songMetronome.checked};
     },
     async loadPreset(setup) {
       if (setup.kind==="repertoire") {
-        const item=findPiece(setup.pieceId);
+        const item=findPiece(setup.pieceId,setup.songKey??setup.handSets?.songKey);
         if (!item || item.id===songID || !Array.isArray(setup.assignments) || !["listen","chords","melody","both"].includes(setup.mode) ||
           !["unused","helper","melody"].includes(setup.otherHand) || !["","five-pads"].includes(setup.loop) ||
           typeof setup.metronome!=="boolean") throw Error("Invalid song performance settings.");
         return openPiece(item,setup);
       }
       const next=normalizeSongDraft(setup.draft);
-      if (!isScore()) await openPiece(scoreItem,setup);
+      if (!isScore()) await openPiece(adaptSongKey(scoreItem,next.songKey),setup);
       const hasOption=(element,value)=>[...element.options].some(option=>option.value===value);
       if (!hasOption(ui.songMode,setup.mode) || !hasOption(ui.songOtherHand,setup.otherHand) ||
           !hasOption(ui.songLoop,setup.loop) || typeof setup.metronome!=="boolean") throw Error("Invalid song performance settings.");

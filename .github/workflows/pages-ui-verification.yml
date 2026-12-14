@@ -16,6 +16,7 @@ on:
       - 'tests/scale-piano/**'
       - tools/generate-scale-sounds-web.py
       - tools/refresh-panel-app-assets.py
+      - tools/refresh-camera-assets.py
       - tools/refresh-pocket-assets.py
       - 'tests/performance-studio/**'
       - tools/verify-pages-ui.py
@@ -30,6 +31,7 @@ on:
       - 'tests/scale-piano/**'
       - tools/generate-scale-sounds-web.py
       - tools/refresh-panel-app-assets.py
+      - tools/refresh-camera-assets.py
       - tools/refresh-pocket-assets.py
       - 'docs/gamepad-studio/**'
       - 'tests/gamepad-studio/**'
@@ -82,6 +84,8 @@ jobs:
         if: matrix.browser == 'chromium'
         run: |
           node --test tests/gamepad-studio/*.test.mjs tests/pocket-studio/*.test.mjs tests/performance-studio/*.test.mjs tests/scale-piano/*.test.mjs tests/instrument-panels/*.test.mjs tests/shared/*.test.mjs
+          node --test tests/camera/song-key.test.mjs
+          python tools/refresh-camera-assets.py --check
           python tools/refresh-pocket-assets.py --check
           python tools/refresh-panel-app-assets.py --check
           python tools/generate-scale-sounds-web.py --check
@@ -102,6 +106,9 @@ jobs:
           export PLAYWRIGHT_MODULE="$(python -c 'from pathlib import Path; import playwright; print(Path(playwright.__file__).parent / "driver/package")')"
           export CHROME_BIN="$(command -v google-chrome || command -v chromium || python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
           node tests/performance-studio/song-tempo-browser.cjs http://127.0.0.1:8765/
+          node tests/pocket-studio/song-key-browser.cjs http://127.0.0.1:8765/
+          node tests/gamepad-studio/song-key-browser.cjs http://127.0.0.1:8765/gamepad-studio/
+          node tests/camera/song-key-browser.cjs http://127.0.0.1:8765/camera/
           node tests/performance-studio/song-tempo-browser.cjs 'http://127.0.0.1:8765/?view=stage'
           node tests/pocket-studio/panel-presets-browser.cjs http://127.0.0.1:8765/mobile-studio/
           node tests/pocket-studio/panel-apply-all-browser.cjs http://127.0.0.1:8765/mobile-studio/
