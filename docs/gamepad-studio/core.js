@@ -58,6 +58,20 @@ function mappings(role) {
     buttons[9] = control('panic');
     axes.rx = axis('brightness', false, 'keep');
     axes.ry = axis('expression', true, 'keep');
+  } else if (role === 'custom') {
+    Object.assign(buttons, kitButtons(DRUM_KIT_PRESETS[0]));
+    buttons[8] = control('sustain','toggle');
+    buttons[9] = control('panic');
+    buttons[10] = control('pitchReset');
+    buttons[11] = control('sustain');
+    buttons[12] = {type:'chord',notes:[60,64,67],mode:'hold'};
+    buttons[13] = {type:'chord',notes:[57,60,64],mode:'hold'};
+    buttons[14] = {type:'chord',notes:[53,57,60],mode:'hold'};
+    buttons[15] = {type:'chord',notes:[55,59,62],mode:'hold'};
+    axes.lx = axis('pitch');
+    axes.ly = axis('modulation',true,'keep');
+    axes.rx = axis('brightness',false,'keep');
+    axes.ry = axis('expression',true,'keep');
   } else if (role === 'pads') {
     [60, 62, 64, 65, 67, 69, 71, 72].forEach((note, i) => { buttons[i] = { type: 'note', note, mode: 'hold' }; });
     buttons[8] = control('sustain', 'toggle'); buttons[9] = control('panic');
@@ -98,9 +112,12 @@ export function createPlayer(index = 0) {
 /** Change the playing role while keeping the player's destination and mix. */
 export function rolePreset(role, index = 0, currentConfig) {
   const base = currentConfig ? sanitizePlayer(currentConfig, index) : createPlayer(index);
-  const nextRole = enumValue(role, ['drums', 'pads', 'helper'], base.role);
-  const { padPreset: _previousLayout, sequence: _previousSequence, songId, songPage, songEdits, ...routing } = base;
-  return { ...routing, role: nextRole, ...(nextRole === 'pads' ? {padPreset: 'notes'} : {}), ...mappings(nextRole) };
+  const hybrid=role==='custom';
+  const nextRole=hybrid?'pads':enumValue(role,['drums','pads','helper'],base.role);
+  const {padPreset:_previousLayout,sequence:_previousSequence,customMode:_previousCustom,songId,songPage,songEdits,...routing}=base;
+  return {...routing,role:nextRole,...(nextRole==='pads'?{padPreset:hybrid?'custom':'notes'}:{}),
+    ...(hybrid?{customMode:true}:{}),...mappings(hybrid?'custom':nextRole),
+    channel:nextRole==='pads'&&base.channel===10?1:base.channel};
 }
 
 function sanitizeButton(value, fallback) {
@@ -226,7 +243,8 @@ export function sanitizePlayer(raw, index = 0) {
   const drumKits = readSavedKits(source.drumKits);
   const knownPreset = DRUM_KIT_PRESETS.some(p => p.id === source.drumKitPreset) || drumKits.some(p => p.id === source.drumKitPreset);
   const role = enumValue(source.role, ['drums', 'pads', 'helper'], defaults.role);
-  const preset = mappings(role);
+  const hybrid=role==='pads'&&source.customMode===true;
+  const preset=mappings(hybrid?'custom':role);
   const padPreset=enumValue(source.padPreset,['notes','dj','chords','bass','bass-seq','synth-seq','custom'],source.buttons?'custom':'notes');
   const part=sequencePart(padPreset);
   const hasSong = role === 'pads' && (padPreset === 'custom' || part)
@@ -246,8 +264,9 @@ export function sanitizePlayer(raw, index = 0) {
   }));
   return {
     id: defaults.id, name: text(source.name, defaults.name, 32) || defaults.name, role,
+    ...(hybrid?{customMode:true}:{}),
     noteRange:normalizeNoteRange(source.noteRange) ?? null,
-    ...(role === 'pads' ? {padPreset} : {}),
+    ...(role==='pads'?{padPreset:hybrid?'custom':padPreset}:{}),
     ...(hasSong ? {songId:source.songId, songPage:integer(source.songPage,0,4095)} : {}),
     ...(songEdits ? {songEdits} : {}),
     ...(source.chordPadLatch===true ? {chordPadLatch:true} : {}),
