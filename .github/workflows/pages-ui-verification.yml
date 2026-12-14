@@ -7,6 +7,7 @@ on:
       - 'docs/performance/**'
       - 'docs/shared/**'
       - 'docs/camera/**'
+      - 'tests/camera/**'
       - 'docs/gamepad-studio/**'
       - 'tests/gamepad-studio/**'
       - 'docs/scale-piano/**'
@@ -37,6 +38,7 @@ on:
       - 'tests/gamepad-studio/**'
       - 'docs/shared/**'
       - 'docs/camera/**'
+      - 'tests/camera/**'
       - tools/test-studio-song-library.py
       - .github/workflows/pages-ui-verification.yml
   workflow_dispatch:
@@ -84,7 +86,7 @@ jobs:
         if: matrix.browser == 'chromium'
         run: |
           node --test tests/gamepad-studio/*.test.mjs tests/pocket-studio/*.test.mjs tests/performance-studio/*.test.mjs tests/scale-piano/*.test.mjs tests/instrument-panels/*.test.mjs tests/shared/*.test.mjs
-          node --test tests/camera/song-key.test.mjs
+          node --test tests/camera/*.test.mjs
           python tools/refresh-camera-assets.py --check
           python tools/refresh-pocket-assets.py --check
           python tools/refresh-panel-app-assets.py --check
