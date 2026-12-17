@@ -32,7 +32,7 @@ def check_pad_sounds(page, url):
     expect(note).to_have_value("keys")
     expect(chord).to_have_value("")
     expect(note.locator("optgroup")).to_have_count(16)
-    expect(chord.locator("optgroup option")).to_have_count(110)
+    expect(chord.locator("optgroup option")).to_have_count(142)
     note.select_option("baglama")
     chord.select_option("cinema-strings")
     page.locator('.pad-card [data-edit-button="0"]').click()
@@ -72,6 +72,10 @@ def check_pad_sounds(page, url):
     expect(page.locator('[for="chord-sound-3"]')).to_have_text("Dahili akor sesi")
     expect(chord.locator("option:checked")).to_have_text("Yaylı tanbur")
     expect(chord.locator('option[value="jazz-guitar"]')).to_have_text("Yumuşak caz gitarı")
+    chord.select_option("selpe-baglama")
+    expect(chord.locator("option:checked")).to_have_text("Şelpe bağlama")
+    page.locator('[data-pad="1"]').click()
+    assert page.evaluate("window.tones.slice(-3)") == [[n, 3, "selpe-baglama"] for n in (62, 65, 69)]
     page.locator('[data-select-player="1"]').click()
     expect(page.locator("#note-sound-1")).to_have_value("keys")
     assert not errors, errors
@@ -90,9 +94,15 @@ def check(page, url, desktop_language=None):
     page.goto(url)
     kit = page.locator("#drum-kit-select")
     expect(kit).to_have_value("classic")
-    expect(kit.locator('optgroup').first.locator('option')).to_have_count(22)
+    expect(kit.locator('optgroup').first.locator('option')).to_have_count(24)
     stored = lambda: page.evaluate("JSON.parse(localStorage.getItem('tihulu-gamepad-studio-v1')).players")
     follow = page.locator("#follow-drum-style")
+
+    for style, slot, voice, note in (("kasik", 2, "spoons", 76), ("glitch", 6, "fmbell", 67)):
+        kit.select_option(style)
+        expect(page.locator("#kit-select")).to_have_value(style)
+        button = stored()[0]["buttons"][str(slot)]
+        assert (button["drum"], button["note"]) == (voice, note)
 
     kit.select_option("davul")
     expect(page.locator("#kit-select")).to_have_value("davul")

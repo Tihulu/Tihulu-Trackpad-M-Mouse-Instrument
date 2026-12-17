@@ -139,6 +139,7 @@ test('tone follows the selected style, keeping edited pads and the matching kit 
     assert.deepEqual(drumProfile(JSON.parse(JSON.stringify(profile))).drums,profile.drums);
   }
   for(const [tone,hits] of [
+    ['kasik','dairedum dairetek spoons masa'],['glitch','punchkick bitsnare closedhat openhat'],
     ['deep808','subkick snare closedhat openhat'],['club909','punchkick clap closedhat openhat'],
     ['house','kick clap closedhat openhat'],['brushes','kick brushtap brushsweep ride'],
     ['anatolian','darbukadum darbukatek darbukaka tambourine'],['frame','bendirdum bendirtek kudumlow kudumhigh']

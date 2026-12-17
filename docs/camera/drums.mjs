@@ -152,6 +152,24 @@ voice("cajonSlap",world,"Cajón slap","Kahon tokat",38,"snare",
 voice("palmas",world,"Palmas","El çırpma",39,"snare",
   [hiss(1270,.094,.54),hiss(1700,.12,.36,0,.017),tone(808,595,.058,.19)]);
 
+// Hand accompaniment uses this lightweight layered renderer. Keep the
+// existing spoon sound and MIDI mapping in user-edited Hand patterns.
+voice("dairedum",anatolian,"Daire · dum","Daire · düm",41,"bass",
+  [...skin(129,.57,1.54,.13),hiss(4900,.29,.19,.008)]);
+voice("dairetek",anatolian,"Daire · tek","Daire · tek",63,"snare",
+  [...skin(312,.29,2.05,.48),hiss(5250,.21,.38,.008)]);
+voice("masa",anatolian,"Jingle tongs","Zilli maşa",54,"metal",
+  [tone(2210,2203,.19,.19),tone(2307,2307,.14,.21),hiss(3100,.18,.43),hiss(4300,.32,.38,.002,.026)]);
+voice("punchkick",electronic,"Punch kick","Sert kick",36,"bass",bass(51,.26,226,.44));
+voice("bitsnare",electronic,"Glitch snare","Kesik trampet",40,"snare",
+  [tone(328,165,.21,.52,"triangle",.025),hiss(1560,.029,.53),hiss(1900,.028,.41,0,.034),hiss(2460,.024,.32,0,.067)]);
+voice("bitclick",electronic,"Digital click","Dijital tık",76,"wood",
+  [tone(2520,630,.061,.23,"square",.007),hiss(5900,.011,.13)]);
+voice("zap",electronic,"Laser zap","Lazer",78,"tom",[tone(1560,67,.39,.45,"sine",.17)]);
+// Approximate the FM sidebands with independently damped fixed oscillators.
+voice("fmbell",electronic,"FM bell","FM çanı",67,"metal",
+  [tone(572,572,.79,.33),tone(1381,1381,.34,.18),tone(237,237,.25,.13),tone(2190,2190,.13,.09)]);
+
 export const drumVoices = Object.freeze(Object.fromEntries(voices.map(v=>[v.id,v])));
 
 function bank(id,group,en,tr,slots={},extras={}) {
@@ -204,6 +222,12 @@ export const drumBanks = Object.freeze([
   bank("cajon",world,"Cajón & palmas","Kahon ve el çırpma",
     ["cajonBass","cajonSlap","shaker","riqShake","claves","palmas","bongoLow","zill"],
     {clap:"palmas",rim:"claves",ride:"riqShake",cowbell:"zill"}),
+  bank("kasik",anatolian,"Spoons & jingle tongs","Kaşık ve zilli maşa",
+    ["dairedum","dairetek","spoons","masa","darbukaTek","darbukaKa","bendirDum","zill"],
+    {clap:"dairetek",rim:"spoons",ride:"masa",cowbell:"zill"}),
+  bank("glitch",electronic,"Glitch & FM","Glitch ve FM",
+    ["punchkick","bitsnare","bitclick","metalOpen","zap","fmbell","waveTom","waveCrash"],
+    {clap:"clap808",rim:"bitclick",ride:"metalHat",cowbell:"fmbell"}),
 ]);
 const banksByID = new Map(drumBanks.map(item=>[item.id,item]));
 export function drumSound(bankID,id) {

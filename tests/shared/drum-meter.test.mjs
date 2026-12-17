@@ -69,7 +69,7 @@ for(const [name,api] of Object.entries(studios)){
   test(name+' factory accents fit uneven, minimum and maximum bars',()=>{
     for(const meter of ['1/16','13/16','3/8','7/8','9/8','11/8','5/4','16/2']){
       const styles=['rock','house','hiphop','funk','reggae','bossa','jazzfunk','hand'];
-      if(name!=='hand')styles.push('turkish','davul','frame','tabla','metal','samba');
+      if(name!=='hand')styles.push('turkish','davul','frame','tabla','metal','samba','kasik','glitch');
       for(const style of styles){
         const pattern=normalizeDrumPattern({style,meter,enabled:true});
         assert.equal(pattern.style,style);

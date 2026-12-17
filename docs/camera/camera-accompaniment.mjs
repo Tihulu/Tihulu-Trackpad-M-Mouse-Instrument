@@ -1,13 +1,13 @@
-import {cameraLanguage} from './camera-language.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
-import {Sequencer,SEQUENCE_PATTERNS,transitionSettings} from './accompaniment-clock.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
-import {mountMeter} from './meter-editor.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
-import {normalizeMeter,isCommonTime,groupSteps,validSignature,validGroups} from './meter.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
-import {syncLinkedScore} from './linked-score.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
-import {drumsAtStep,normalizeParts,mountPartControls,withMeter,chooseDrumStyle} from './drum-pattern.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
-import {drumBanks,drumVoices,resolveDrumHit,populateDrumBanks} from './drums.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
-import {performanceTimers} from './performance-timers.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
+import {cameraLanguage} from './camera-language.2d803ff178512544d0764586cab01a26db745f60.mjs';
+import {Sequencer,SEQUENCE_PATTERNS,transitionSettings} from './accompaniment-clock.2d803ff178512544d0764586cab01a26db745f60.mjs';
+import {mountMeter} from './meter-editor.2d803ff178512544d0764586cab01a26db745f60.mjs';
+import {normalizeMeter,isCommonTime,groupSteps,validSignature,validGroups} from './meter.2d803ff178512544d0764586cab01a26db745f60.mjs';
+import {syncLinkedScore} from './linked-score.2d803ff178512544d0764586cab01a26db745f60.mjs';
+import {drumsAtStep,normalizeParts,mountPartControls,withMeter,chooseDrumStyle} from './drum-pattern.2d803ff178512544d0764586cab01a26db745f60.mjs';
+import {drumBanks,drumVoices,resolveDrumHit,populateDrumBanks} from './drums.2d803ff178512544d0764586cab01a26db745f60.mjs';
+import {performanceTimers} from './performance-timers.2d803ff178512544d0764586cab01a26db745f60.mjs';
 import {ACCOMPANIMENT_PARTS,normalizePartRoutes,mountPartRouting} from '../shared/accompaniment-part-routes.mjs';
-import {handTones} from './hand-voices.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
+import {handTones} from './hand-voices.2d803ff178512544d0764586cab01a26db745f60.mjs';
 
 const preference='tihulu.handStudio.accompaniment.v1';
 const names=['accompaniment:arp','accompaniment:bass'];
@@ -281,7 +281,7 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
     if(!routeHolder){routeHolder=document.createElement('div');routeHolder.id='accompanimentPartRoutes';fields.after(routeHolder);}
     routeEditor=mountPartRouting({element:routeHolder,routes,ports:getPartPorts?.()??[],
       voices:handTones.map(t=>[t.id,t.name[cameraLanguage]??t.name.en]),
-      drumVoices:drumBanks.map(d=>[d.id,d.name?.[cameraLanguage]??d.name?.en??d.id]),
+      drumVoices:drumBanks.map(d=>[d.id,d.name[cameraLanguage==='tr'?1:0]]),
       lang:cameraLanguage,defaults:{arp:'triangle',bass:'sine',drums:'studio'},
       onConnect:onConnectPartMidi,onChange(next){
         if(output||starting){release();void releaseIdle?.();}

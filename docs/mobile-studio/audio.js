@@ -1,5 +1,6 @@
 /* TIHULU SoundEngine. Web Audio pad instruments and percussion. */
 import {DrumEngine} from './drum-engine.js';
+import {strikeShape,strikeMode} from '../camera/tone-dynamics.mjs';
 import {padModel} from './pad-sounds.js';
 import {panelControls} from './panel-controls.js';
 
@@ -556,10 +557,11 @@ export class SoundEngine extends DrumEngine {
     const ctx = this.context, now = voice.started, frequency = voice.hz;
     const nyquist = ctx.sampleRate * .46;
     const filter = ctx.createBiquadFilter();
-    const cutoff = Math.min(nyquist, Math.max(2*frequency,model.cutoff*(.55+.45*velocity)));
+    const shape = strikeShape(model,frequency,velocity);
+    const cutoff = Math.min(nyquist,shape.cutoff);
     filter.type = 'lowpass';
     filter.Q.value = .6;
-    filter.frequency.setValueAtTime(model.brightnessDecay ? Math.min(nyquist,2.5*cutoff) : cutoff,now);
+    filter.frequency.setValueAtTime(Math.min(nyquist,(1+shape.bloom)*cutoff),now);
     if (model.brightnessDecay) filter.frequency.setTargetAtTime(cutoff,now,model.brightnessDecay);
     filter.connect(voice.gain);
     voice.nodes.push(filter);
@@ -578,14 +580,20 @@ export class SoundEngine extends DrumEngine {
     } else {
       // Non-integer resonances of bells and bars cannot use a periodic wave.
       model.ratios.forEach((ratio,i)=>{
-        if (model.partials[i] && frequency*ratio < nyquist)
-          this._noteOsc(voice,'sine',ratio,model.partials[i]*norm,filter);
+        if (!model.partials[i] || frequency*ratio >= nyquist) return;
+        const level=model.partials[i]*norm;
+        if (ratio===1) this._noteOsc(voice,'sine',ratio,level,filter);
+        else {
+          const blend=this._gain(voice,filter,level);
+          strikeMode(blend.gain,level,ratio,model,velocity,now);
+          this._noteOsc(voice,'sine',ratio,1,blend);
+        }
       });
     }
     if (!voice.pitched.length) { this._dispose(voice); return; }
     if (model.noise || model.air) {
-      const burst = this._gain(voice,filter,model.noise+model.air);
-      burst.gain.setValueAtTime(model.noise+model.air,now);
+      const burst = this._gain(voice,filter,shape.noise+model.air);
+      burst.gain.setValueAtTime(shape.noise+model.air,now);
       burst.gain.exponentialRampToValueAtTime(model.air+.00001,now+.045);
       this._noise(voice,burst,model.air ? undefined : now+.065,650,Math.min(nyquist,Math.max(2000,frequency*7)));
     }
