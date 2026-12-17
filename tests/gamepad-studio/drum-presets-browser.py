@@ -170,7 +170,10 @@ def check(page, url, desktop_language=None):
     page.locator('[data-select-player="1"]').click()
     page.select_option("#role-select", "drums")
     expect(kit.locator(f'option[value="{saved_id}"]')).to_have_count(0)
-    expect(kit).to_have_value("house")
+    # Fresh players now share the sampled Studio kit. This built-in
+    # layout has the stable id "classic", independent of the Classic engine.
+    expect(kit).to_have_value("classic")
+    assert stored()[1]["kit"] == "studio"
     expect(follow).to_be_checked()
     page.locator('[data-select-player="0"]').click()
     expect(kit).to_have_value(saved_id)
