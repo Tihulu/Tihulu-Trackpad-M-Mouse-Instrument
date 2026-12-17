@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {panelControls,assignableCCs,canonicalPanelAction,customAction} from './panel-controls.32144ef6fd06c4d92f58ae4ece80de493d89ec60.js';
-import {instrumentFamilies} from './instrument-profiles.32144ef6fd06c4d92f58ae4ece80de493d89ec60.js';
+import {panelControls,assignableCCs,canonicalPanelAction,customAction} from './panel-controls.2d803ff178512544d0764586cab01a26db745f60.js';
+import {instrumentFamilies} from './instrument-profiles.2d803ff178512544d0764586cab01a26db745f60.js';
 
 export const panelGroups = ['follow','play',...Object.keys(instrumentFamilies),'tone','mix','envelope','vibrato','effects','glide','custom'];
 export const MAX_PANEL_PRESETS = 50;

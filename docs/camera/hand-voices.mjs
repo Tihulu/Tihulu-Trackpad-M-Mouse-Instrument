@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {groups,models} from './hand-bank.32144ef6fd06c4d92f58ae4ece80de493d89ec60.mjs';
-import {strikeShape,strikeMode} from './tone-dynamics.32144ef6fd06c4d92f58ae4ece80de493d89ec60.mjs';
+import {groups,models} from './hand-bank.2d803ff178512544d0764586cab01a26db745f60.mjs';
+import {strikeShape,strikeMode} from './tone-dynamics.2d803ff178512544d0764586cab01a26db745f60.mjs';
 
 // Keep the original three local waves and all saved instrument IDs.
 const frozen = value => {
