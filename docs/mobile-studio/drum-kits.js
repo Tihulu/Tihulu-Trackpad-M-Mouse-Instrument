@@ -55,6 +55,14 @@ export const DRUMS = Object.freeze([
   ['timbale', 'High timbale', 'İnce timbal', 'Hohe Timbale', 65, '#aed9d3'],
   ['taiko', 'Low taiko', 'Kalın taiko', 'Tiefe Taiko', 41, '#e8927a'],
   ['gong', 'Gong', 'Gong', 'Gong', 52, '#ecc97f'],
+  ['dairedum', 'Daire · dum', 'Daire · düm', 'Daire · Dum', 41, '#e1a36f'],
+  ['dairetek', 'Daire · tek', 'Daire · tek', 'Daire · Tek', 63, '#edc489'],
+  ['spoons', 'Wooden spoons', 'Tahta kaşık', 'Holzlöffel', 76, '#e7aa85'],
+  ['masa', 'Jingle tongs', 'Zilli maşa', 'Schellenzange', 54, '#e9dc76'],
+  ['bitsnare', 'Glitch snare', 'Kesik trampet', 'Glitch-Snare', 40, '#ec94b5'],
+  ['bitclick', 'Digital click', 'Dijital tık', 'Digitaler Klick', 76, '#92d8d0'],
+  ['zap', 'Laser zap', 'Lazer', 'Laser', 78, '#afa6ff'],
+  ['fmbell', 'FM bell', 'FM çanı', 'FM-Glocke', 67, '#81c4f5'],
 ].map(([id, name, tr, de, note, color]) => Object.freeze({id, name, tr, de, note, color})));
 
 export const DRUM_KIT_TONES = Object.freeze([
@@ -75,6 +83,8 @@ export const DRUM_KIT_TONES = Object.freeze([
   ['cajon', 'Cajón', 'Cajón', 'Cajón'],
   ['samba', 'Samba', 'Samba', 'Samba'],
   ['cinematic', 'Cinematic drums', 'Sinematik davullar', 'Filmtrommeln'],
+  ['kasik', 'Spoons & jingle tongs', 'Kaşık ve zilli maşa', 'Löffel & Schellenzange'],
+  ['glitch', 'Glitch & FM', 'Glitch ve FM', 'Glitch & FM'],
 ].map(([id, en, tr, de]) => Object.freeze({id, name:Object.freeze({en, tr, de})})));
 
 // The first 14 sounds map to the playable Xbox slots, skipping View and Menu.
@@ -126,6 +136,10 @@ export const DRUM_KIT_PRESETS = Object.freeze([
     ['surdo','pandeiro','timbale','agogo','shaker','tambourine','congalow','congaopen','bongolow','bongohigh','claves','cowbell','snare','triangle','clap','woodblock']],
   ['cinematic','Taiko & gong','Taiko ve gong','Taiko & Gong','cinematic',
     ['taiko','davuldum','davultak','gong','tomlow','crash','tommid','tomhigh','china','ridebell','splash','triangle','woodblock','fingerzils','kudumlow','kudumhigh']],
+  ['kasik','Spoons & jingle tongs','Kaşık ve zilli maşa','Löffel & Schellenzange','kasik',
+    ['dairedum','dairetek','spoons','masa','darbukadum','darbukatek','darbukaka','fingerzils','davuldum','davultak','kudumlow','kudumhigh','bendirdum','shaker','clap','claves']],
+  ['glitch','Glitch & FM','Glitch ve FM','Glitch & FM','glitch',
+    ['punchkick','bitsnare','closedhat','openhat','bitclick','zap','fmbell','clap','subkick','synthtom','rim','shaker','ridebell','splash','pedalhat','crash']],
 ].map(([id, en, tr, de, kit, layout]) => Object.freeze({
   id, name:Object.freeze({en, tr, de}), kit,
   voices:Object.freeze(layout.slice(0, DRUM_SLOTS.length)),

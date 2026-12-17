@@ -241,7 +241,7 @@ async function verifyPadPresets(browser,url) {
     assert.match(await page.innerText('#library-description'),/Nihavend/i);
     await page.click('#library-load');assert.equal(await page.inputValue('#scale'),'tr.nihavend-song53');
     assert.equal(await page.locator('#chord-sound optgroup').count(),16);
-    assert.equal(await page.locator('#chord-sound option').count(),110);
+    assert.equal(await page.locator('#chord-sound option').count(),142);
     assert.equal(await page.locator('#chord-sound option[value="bouzouki-warm"]').textContent(),'Sıcak buzuki');
     assert.equal(await page.locator('#chord-sound option[value="kalimba-bright"]').textContent(),'Parlak kalimba');
     assert.equal(await page.locator('#chord-sound option[value="felt-grand"]').textContent(),'Keçeli kuyruklu piyano');
@@ -295,7 +295,7 @@ async function verifyPadPresets(browser,url) {
     }
     await page.selectOption('#drum-tone','brushes');
     await page.click('#drum-edit');await page.selectOption('#drum-slot','15');
-    assert.ok(await page.locator('#drum-voice option').count()>=52);
+    assert.ok(await page.locator('#drum-voice option').count()>=60);
     await page.fill('#drum-name','Final hit');await page.selectOption('#drum-voice','rim');await page.fill('#drum-midi','113');
     await page.click('#drum-save');await page.click('#open-pad-library');await page.fill('#library-name','My 16');
     await page.click('#library-save');const kit=await page.inputValue('#library-item');

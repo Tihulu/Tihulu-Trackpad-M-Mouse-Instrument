@@ -34,6 +34,8 @@ const grooves = {
   cajon:{name:['Cajón & shaker','Kahon ve shaker'], voices:['cajonbass','cajonslap','shaker','claves'], beats:[[0,6,8,11],[4,12,15],eighths,[3,10,14]]},
   samba:{name:['Samba','Samba'], voices:['surdo','pandeiro','agogo','timbale'], beats:[[0,4,8,12],[0,1,3,4,6,7,8,9,11,12,14,15],[0,3,6,10,12],[7,13,15]]},
   cinematic:{name:['Cinematic drums','Sinematik davullar'], voices:['taiko','lowTom','gong','ridebell'], beats:[[0,3,8,10],[4,7,12,13,14],[0],[6,15]]},
+  kasik:{name:['Spoons & jingle tongs','Kaşık ve zilli maşa'], voices:['dairedum','dairetek','spoons','masa'], beats:[[0,6,8,14],[4,7,12,15],[0,2,3,6,8,10,11,14],[4,12]]},
+  glitch:{name:['Glitch & FM','Glitch ve FM'], voices:['punchkick','bitsnare','bitclick','fmbell'], beats:[[0,3,8,10,15],[4,12,14],[1,2,6,7,9,11,13,15],[5,10]]},
 };
 export const {
   normalizeDrumPattern,withMeter,chooseDrumStyle,drumStyleLabel,drumsAtStep,mountDrumPattern,normalizeParts,mountPartControls
