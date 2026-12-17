@@ -281,7 +281,7 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
     if(!routeHolder){routeHolder=document.createElement('div');routeHolder.id='accompanimentPartRoutes';fields.after(routeHolder);}
     routeEditor=mountPartRouting({element:routeHolder,routes,ports:getPartPorts?.()??[],
       voices:handTones.map(t=>[t.id,t.name[cameraLanguage]??t.name.en]),
-      drumVoices:drumBanks.map(d=>[d.id,d.name?.[cameraLanguage]??d.name?.en??d.id]),
+      drumVoices:drumBanks.map(d=>[d.id,d.name[cameraLanguage==='tr'?1:0]]),
       lang:cameraLanguage,defaults:{arp:'triangle',bass:'sine',drums:'studio'},
       onConnect:onConnectPartMidi,onChange(next){
         if(output||starting){release();void releaseIdle?.();}

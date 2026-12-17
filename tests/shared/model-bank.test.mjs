@@ -6,6 +6,8 @@ import {handTones,handToneGroups,isHandTone,createHandVoiceFactory} from '../../
 import {strikeShape,strikeMode} from '../../docs/camera/tone-dynamics.mjs';
 import {PAD_SOUNDS,padModel} from '../../docs/mobile-studio/pad-sounds.js';
 
+import {drumBanks,drumKit,drumVoices,resolveDrumHit} from '../../docs/camera/drums.mjs';
+
 const models=PIANO_PRESETS.filter(p=>p.kind!=='sample');
 test('the offline Hand catalog matches every playable model and preserves its own basic waves',()=>{
   assert.equal(handTones.length,130);
@@ -65,5 +67,19 @@ test('Hand plays fractional pitches using the correct wave, pairs and bell modes
     voice.stop(.55);voice.detach();
     assert.ok(voice.oscillators.every(o=>o.osc.stopped),p.id);
     assert.equal(linked,0,p.id);
+  }
+});
+
+test('every Hand kit maps each pad to a bounded local hit and a portable MIDI note',()=>{
+  assert.equal(drumBanks.length,22);
+  for(const bank of drumBanks){
+    for(const {id} of drumKit){
+      const hit=resolveDrumHit(bank.id,{id,note:drumVoices[id].note,velocity:85});
+      const voice=drumVoices[hit.id];
+      assert.ok(voice,hit.id);
+      assert.equal(hit.note,voice.note);
+      assert.equal(hit.velocity,85);
+      for(const layer of voice.layers)assert.ok(layer.duration>0 && layer.duration<=2 && layer.level>0,voice.id);
+    }
   }
 });
