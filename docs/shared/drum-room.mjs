@@ -84,9 +84,28 @@ function canDecode(ctx) {
   return typeof ctx?.decodeAudioData === 'function' && typeof ctx?.createBuffer === 'function';
 }
 
-async function unpack(context, pack) {
-  const bytes = await loadStudioAsset('drum-samples/' + pack + '.flac');
-  if (!studioEnabled() || !bytes?.byteLength) return;
+// Start the small transfers together, then bound the expensive part (PCM
+// decoding and splitting) to two workers, even when several hosts call us.
+// A completed decoder must never issue an XHR from a discarded document.
+const decodes=[];
+let busy=0;
+function pump(){
+  while(busy<2 && decodes.length){
+    const {context,pack,bytes,resolve,reject}=decodes.shift();
+    if(!pageActive || !studioEnabled()){resolve();continue;}
+    busy++;
+    unpack(context,pack,bytes).then(resolve,reject).finally(()=>{busy--;pump();});
+  }
+}
+function schedule(context,pack,bytes){
+  if(!bytes?.byteLength)return;
+  return new Promise((resolve,reject)=>{
+    decodes.push({context,pack,bytes,resolve,reject});
+    pump();
+  });
+}
+
+async function unpack(context, pack, bytes) {
   // Some pages share a second consumer of the encoded bytes. Web Audio takes
   // ownership of decodeAudioData's argument; never detach the cached copy.
   const data = await context.decodeAudioData(bytes.slice(0));
@@ -108,7 +127,8 @@ async function unpack(context, pack) {
 
 function load(context,pack) {
   if (pending.has(pack)) return pending.get(pack);
-  const work = unpack(context,pack).then(() => {
+  const work = loadStudioAsset('drum-samples/' + pack + '.flac')
+    .then(bytes=>schedule(context,pack,bytes)).then(() => {
     if (!buffers.has(Object.keys(library).find(id=>library[id][0]===pack))) pending.delete(pack);
   }).catch(() => {
     // Serve the original instrument on an offline cache miss. The next
@@ -119,15 +139,11 @@ function load(context,pack) {
   return work;
 }
 
-// Limit network and decoder concurrency on phones. The critical four sounds
-// are in the first 450 kB pack, which can decode before the audio unlock tap.
+// The critical four sounds are in the first 450 kB pack, which can decode
+// before the audio unlock tap. All twelve FLACs together occupy only 4 MB.
 export async function prepareDrumRoom(ctx) {
-  if (!studioEnabled() || !canDecode(ctx)) return;
-  const queue = [...order];
-  async function worker() {
-    while (pageActive && queue.length && studioEnabled()) await load(decoder || ctx, queue.shift());
-  }
-  await Promise.all([worker(),worker()]);
+  if (!pageActive || !studioEnabled() || !canDecode(ctx)) return;
+  await Promise.all(order.map(pack=>load(decoder || ctx,pack)));
 }
 function prime() {
   if (!studioEnabled() || !globalThis.OfflineAudioContext) return;

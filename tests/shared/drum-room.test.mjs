@@ -7,9 +7,11 @@ import {setStudioMode} from '../../docs/shared/studio-bank.mjs';
 
 test('Studio drums load only local FLACs, retain the classic path and vary velocity and repeated hits', async ()=>{
   const files=new Map();
+  let requests=0, decoding=0, peak=0;
   const previous=globalThis.tihuluReadStudioAsset;
   globalThis.tihuluReadStudioAsset=async relative=>{
     assert.match(relative,/^drum-samples\/[a-z]+\.flac$/);
+    requests++;
     const bytes=await readFile(new URL('../../docs/shared/'+relative,import.meta.url));
     assert.equal(bytes.toString('ascii',0,4),'fLaC');
     files.set(relative,(files.get(relative) || 0)+1);
@@ -19,6 +21,9 @@ test('Studio drums load only local FLACs, retain the classic path and vary veloc
   // test independent of a native decoder, while exercising every offset.
   const ctx={
     async decodeAudioData(data) {
+      decoding++;peak=Math.max(decoding,peak);
+      await new Promise(resolve=>setTimeout(resolve,4));
+      decoding--;
       const field = new DataView(data).getBigUint64(18);
       assert.equal(Number(field>>44n),44100);
       return this.createBuffer(1,Number(field&0xfffffffffn),44100);
@@ -35,8 +40,10 @@ test('Studio drums load only local FLACs, retain the classic path and vary veloc
     assert.equal(files.size,0);
     setStudioMode(true,false);
     const loading=prepareDrumRoom(ctx);
+    assert.equal(requests,12,'no requests left for callbacks after navigation');
     assert.equal(drumTake(ctx,'kick',1),null);
     await Promise.all([loading,prepareDrumRoom(ctx)]);
+    assert.equal(peak,2,'limit work to two parallel decoders');
     assert.equal(files.size,12);
     assert.ok([...files.values()].every(count=>count===1));
     for (const id of ['kick','snare','closedhat','openhat','clap','tomhigh','tomlow',
