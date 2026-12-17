@@ -29,7 +29,7 @@ def check_pad_sounds(page, url):
     page.goto(url)
     page.click('[data-select-player="3"]')
     note, chord = page.locator("#note-sound-3"), page.locator("#chord-sound-3")
-    expect(note).to_have_value("keys")
+    expect(note).to_have_value("grand-piano")
     expect(chord).to_have_value("")
     expect(note.locator("optgroup")).to_have_count(17)
     expect(chord.locator("optgroup option")).to_have_count(154)
@@ -77,7 +77,7 @@ def check_pad_sounds(page, url):
     page.locator('[data-pad="1"]').click()
     assert page.evaluate("window.tones.slice(-3)") == [[n, 3, "selpe-baglama"] for n in (62, 65, 69)]
     page.locator('[data-select-player="1"]').click()
-    expect(page.locator("#note-sound-1")).to_have_value("keys")
+    expect(page.locator("#note-sound-1")).to_have_value("grand-piano")
     assert not errors, errors
 
 
