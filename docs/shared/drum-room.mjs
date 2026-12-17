@@ -73,7 +73,12 @@ const electronic = new Set(['electronic','deep808','club909','synthwave','glitch
 const tunings = {studio:1, jazz:1.13, funk:1.1, rock:.95, metal:.90, lofi:.83, reggae:1.06, hiphop:.87, breakbeat:1.08};
 const buffers = new Map(), pending = new Map(), cycles = new WeakMap();
 const order = ['kit','hats','hand','istanbul','toms','crash','ride','latin','wood','frames','metal','gong'];
-let decoder;
+let decoder, pageActive=true;
+globalThis.addEventListener?.('pagehide',()=>{pageActive=false;});
+globalThis.addEventListener?.('pageshow',event=>{
+  pageActive=true;
+  if(event.persisted && decoder)void prepareDrumRoom(decoder);
+});
 
 function canDecode(ctx) {
   return typeof ctx?.decodeAudioData === 'function' && typeof ctx?.createBuffer === 'function';
@@ -120,7 +125,7 @@ export async function prepareDrumRoom(ctx) {
   if (!studioEnabled() || !canDecode(ctx)) return;
   const queue = [...order];
   async function worker() {
-    while (queue.length && studioEnabled()) await load(decoder || ctx, queue.shift());
+    while (pageActive && queue.length && studioEnabled()) await load(decoder || ctx, queue.shift());
   }
   await Promise.all([worker(),worker()]);
 }

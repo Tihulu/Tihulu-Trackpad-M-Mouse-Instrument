@@ -22,20 +22,34 @@ globalThis.addEventListener?.('storage',e=>{
 
 // The site, the packaged renderer and the native loopback player use the
 // same relative sample names. Never resolve a network fallback on desktop.
+const transfers=new Set();
+let pageActive=true;
+globalThis.addEventListener?.('pagehide',()=>{
+  pageActive=false;
+  for(const request of transfers)request.abort();
+  transfers.clear();
+});
+globalThis.addEventListener?.('pageshow',()=>{pageActive=true;});
 export async function loadStudioAsset(relative) {
+  if(!pageActive)throw Error('Studio page closed');
   if(!/^(?:samples-pro|drum-samples)\/[\w.-]+\.(?:bin|flac)$/i.test(relative))throw Error('Unknown studio resource');
   if(typeof globalThis.tihuluReadStudioAsset==='function')return globalThis.tihuluReadStudioAsset(relative);
   const url=new URL(relative,globalThis.tihuluStudioAssetRoot || new URL('../shared/',document.baseURI));
-  if(url.protocol==='file:')return new Promise((resolve,reject)=>{
+  // Explicit cancellation matters during iOS page reloads. A worker
+  // for the discarded document must never start new requests.
+  return new Promise((resolve,reject)=>{
     const req=new XMLHttpRequest();
-    req.open('GET',url.href);req.responseType='arraybuffer';req.timeout=12000;
-    req.onload=()=>req.response?.byteLength?resolve(req.response):reject(Error('Missing recording'));
-    req.onerror=req.ontimeout=()=>reject(Error('Cannot read local recording'));
-    req.send();
+    req.open('GET',url.href);req.responseType='arraybuffer';req.timeout=15000;
+    req.onload=()=>{
+      const ok=(req.status>=200 && req.status<300) || (url.protocol==='file:' && req.status===0);
+      if(ok && req.response?.byteLength)resolve(req.response);
+      else reject(Error('Missing recording'));
+    };
+    req.onloadend=()=>transfers.delete(req);
+    req.onerror=req.ontimeout=req.onabort=()=>reject(Error('Cannot read recording'));
+    transfers.add(req);
+    try {req.send();}catch(e){transfers.delete(req);reject(e);}
   });
-  const result=await fetch(url, {signal:globalThis.AbortSignal?.timeout?.(15000)});
-  if(!result.ok)throw Error('Recording unavailable');
-  return result.arrayBuffer();
 }
 
 // Each packet contains adjacent independently decodable FLACs. Limit *decoded*
