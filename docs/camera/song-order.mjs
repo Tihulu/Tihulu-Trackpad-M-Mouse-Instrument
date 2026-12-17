@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A preset is a palette, not a list of pad assignments. Keep pitch and spelling
 // together and only reference the palette by index in the editable arrangement.
-import {chordVoicing, normalizeChordSymbol, tuneVoicing} from './song-import-core.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
-import {studioScales} from './scale-catalog.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
-import {songKeySource, adaptSongChord} from './song-key.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
+import {chordVoicing, normalizeChordSymbol, tuneVoicing} from './song-import-core.32144ef6fd06c4d92f58ae4ece80de493d89ec60.mjs';
+import {studioScales} from './scale-catalog.32144ef6fd06c4d92f58ae4ece80de493d89ec60.mjs';
+import {songKeySource, adaptSongChord} from './song-key.32144ef6fd06c4d92f58ae4ece80de493d89ec60.mjs';
 
-import {popEvents} from './pop-events.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
-import {standardEvents} from './standard-events.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
-import {makamEvents} from './makam-events.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
-import {jazzStudyEvents} from './jazz-study-events.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
-import {easternEvents} from './eastern-events.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
-import {hymnEvents} from './hymn-events.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
-import {worldEvents} from './world-events.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
+import {popEvents} from './pop-events.32144ef6fd06c4d92f58ae4ece80de493d89ec60.mjs';
+import {standardEvents} from './standard-events.32144ef6fd06c4d92f58ae4ece80de493d89ec60.mjs';
+import {makamEvents} from './makam-events.32144ef6fd06c4d92f58ae4ece80de493d89ec60.mjs';
+import {jazzStudyEvents} from './jazz-study-events.32144ef6fd06c4d92f58ae4ece80de493d89ec60.mjs';
+import {easternEvents} from './eastern-events.32144ef6fd06c4d92f58ae4ece80de493d89ec60.mjs';
+import {hymnEvents} from './hymn-events.32144ef6fd06c4d92f58ae4ece80de493d89ec60.mjs';
+import {worldEvents} from './world-events.32144ef6fd06c4d92f58ae4ece80de493d89ec60.mjs';
 
 const reviewed = {
   ...popEvents,...standardEvents,...makamEvents,...jazzStudyEvents,...easternEvents,...hymnEvents,...worldEvents,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Work from the catalogue arrangement on every change. Neither a transposed
 // preview nor a saved key is allowed to rewrite the shared source pitches.
-import {studioScales, scaleAliases} from './scale-catalog.62fc72172387dbb7e4605adecc8d4b38724975c0.mjs';
+import {studioScales, scaleAliases} from './scale-catalog.32144ef6fd06c4d92f58ae4ece80de493d89ec60.mjs';
 
 const sourceSymbol=Symbol.for('tihulu.songKey.source');
 const chordSourceSymbol=Symbol.for('tihulu.songKey.chordSource');
