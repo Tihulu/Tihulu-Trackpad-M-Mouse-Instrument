@@ -593,7 +593,7 @@ def check(page, base):
     check_ayriliq_piano(page, base)
     check_ayriliq_other_hosts(page, base)
     page.goto(base + "/camera/drums.html")
-    expect(page.locator("#penKitSound option")).to_have_count(20)
+    expect(page.locator("#penKitSound option")).to_have_count(22)
     page.select_option("#penKitSound", "darbuka")
     expect(page.locator("#pads button").first).to_have_attribute("data-sound", "darbukaDum")
     page.reload()
