@@ -5883,7 +5883,7 @@
         0.22
       ],
       "cutoff": 2110,
-      "pair": 3.2,
+      "pair": 0,
       "noise": 0,
       "air": 0.023,
       "naturalDecay": 0,

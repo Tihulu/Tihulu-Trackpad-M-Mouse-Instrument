@@ -224,10 +224,44 @@ def check_pocket(page, base, shared_song):
     expect(page.locator("#tempo")).to_have_value("83")
 
 
+def check_new_kit_audio(page):
+    # Use the actual Web Audio graphs, including the shared pad compressor.
+    results = page.evaluate("""async () => {
+      const {SoundEngine} = await import('/gamepad-studio/audio.js');
+      const {createDrumSynth, drumBanks} = await import('/camera/drums.mjs');
+      const rate = 24000, levels = [];
+      const kits = drumBanks.filter(k=>['kasik','glitch'].includes(k.id));
+      for (const [host, ids] of [
+        ['pads',['dairedum','dairetek','spoons','masa','bitsnare','bitclick','zap','fmbell']],
+        ['hand',[...new Set(kits.flatMap(k=>Object.values(k.sounds)))]]
+      ]) for (const id of ids) {
+        const ctx = new OfflineAudioContext(1,rate,rate);
+        Object.defineProperty(ctx,'state',{get:()=>'running'});
+        if (host==='hand') createDrumSynth(()=>ctx).hit(id,.8);
+        else {
+          const engine=new SoundEngine({playerCount:1, AudioContext:class {constructor(){return ctx;}}});
+          if(!await engine.start() || !engine.playDrum(id,103,0)) throw Error('Cannot start '+id);
+        }
+        const data=(await ctx.startRendering()).getChannelData(0);
+        const first=data.findIndex(x=>Math.abs(x)>.00001);
+        const peak=data.reduce((m,x)=>Math.max(m,Math.abs(x)),0);
+        levels.push([host,id,first/rate,peak]);
+      }
+      return levels;
+    }""")
+    assert len(results) >= 24
+    for host, sound, onset, peak in results:
+        assert 0 <= onset < .025 and .001 < peak < 1, (host, sound, onset, peak)
+    print("New kit audio verified", len(results), "hits, maximum onset in ms", max(r[2] for r in results)*1000)
+
+
 def check_hand(page, base, shared_song):
     page.goto(base + "/camera/")
-    expect(page.locator("#tone option")).to_have_count(52)
-    expect(page.locator("#tone optgroup")).to_have_count(11)
+    expect(page.locator("#tone option")).to_have_count(130)
+    expect(page.locator("#tone optgroup")).to_have_count(15)
+    page.fill("#toneSearch", "selpe")
+    page.click('#toneMatches button[data-tone="selpe-baglama"]')
+    expect(page.locator("#tone")).to_have_value("selpe-baglama")
     page.fill("#toneSearch", "baglama")
     page.click('#toneMatches button[data-tone="baglama"]')
     expect(page.locator("#tone")).to_have_value("baglama")
@@ -237,7 +271,10 @@ def check_hand(page, base, shared_song):
     page.click('#toneMatches button[data-tone="kanun"]')
     page.click("#cameraLanguage")
     page.locator("#cameraAccompaniment").evaluate("el=>el.open=true")
-    expect(page.locator("#accompanimentKit option")).to_have_count(20)
+    expect(page.locator("#accompanimentKit option")).to_have_count(22)
+    for kit, first in (("kasik", "Daire · dum"), ("glitch", "Punch kick")):
+        page.select_option("#accompanimentKit", kit)
+        expect(page.locator("#accompanimentFields .drum-lane-tools select").first.locator("option:checked")).to_have_text(first)
     page.select_option("#accompanimentKit", "darbuka")
     expect(page.locator("#accompanimentFields .drum-lane-tools select").first.locator("option:checked")).to_have_text("Darbuka düm")
     page.click("#openPresets")
@@ -552,6 +589,7 @@ def check(page, base):
     check_gamepad(page, base, shared)
     check_pocket(page, base, shared)
     check_hand(page, base, shared)
+    check_new_kit_audio(page)
     check_ayriliq_piano(page, base)
     check_ayriliq_other_hosts(page, base)
     page.goto(base + "/camera/drums.html")
