@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {barSteps,denominators,maxNumerator,meterKey,normalizeMeter,validGroups,validSignature} from './meter.8927a64f01dcac09262c43e1e027385c0baafc23.mjs';
+import {barSteps,denominators,maxNumerator,meterKey,normalizeMeter,validGroups,validSignature} from './meter.c058611285ea96603ebe72e82848943062c80216.mjs';
 
 const banks=[
   [['Simple & compound','Basit ve bileşik','Einfach und zusammengesetzt'],

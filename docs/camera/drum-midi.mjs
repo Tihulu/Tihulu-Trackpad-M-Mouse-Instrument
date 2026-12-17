@@ -1,7 +1,7 @@
-import {performanceTimers} from './performance-timers.33741e00779f7290767c12852936c378bb28a33d.mjs';
-import {cameraLanguage} from "./camera-language.33741e00779f7290767c12852936c378bb28a33d.mjs";
+import {performanceTimers} from './performance-timers.c058611285ea96603ebe72e82848943062c80216.mjs';
+import {cameraLanguage} from "./camera-language.c058611285ea96603ebe72e82848943062c80216.mjs";
 
-import {drumVoices} from "./drums.33741e00779f7290767c12852936c378bb28a33d.mjs";
+import {drumVoices} from "./drums.c058611285ea96603ebe72e82848943062c80216.mjs";
 const preference = "tihulu.handStudio.drumOutput.v1";
 
 // All percussion uses GM channel 10. Release just the notes this page owns.

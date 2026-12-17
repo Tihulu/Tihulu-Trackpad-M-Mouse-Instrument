@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {performanceTimers} from './performance-timers.8927a64f01dcac09262c43e1e027385c0baafc23.mjs';
-import {safeSourceURL} from './song-import-core.8927a64f01dcac09262c43e1e027385c0baafc23.mjs';
-import {readOrder,pageChords,padSteps,stepLimit,arrangement} from './song-order.8927a64f01dcac09262c43e1e027385c0baafc23.mjs';
-export {songPage, readOrder, legacyArrangement} from './song-order.8927a64f01dcac09262c43e1e027385c0baafc23.mjs';
+import {performanceTimers} from './performance-timers.c058611285ea96603ebe72e82848943062c80216.mjs';
+import {safeSourceURL} from './song-import-core.c058611285ea96603ebe72e82848943062c80216.mjs';
+import {readOrder,pageChords,padSteps,stepLimit,arrangement} from './song-order.c058611285ea96603ebe72e82848943062c80216.mjs';
+export {songPage, readOrder, legacyArrangement} from './song-order.c058611285ea96603ebe72e82848943062c80216.mjs';
 
 // The host owns all sound, note-off and MIDI routing. This component owns only
 // the ordered turns of the score and a single cancellable playback deadline.

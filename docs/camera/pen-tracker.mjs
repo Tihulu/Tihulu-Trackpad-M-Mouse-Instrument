@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {createShaftVision, createMarkedTipDetail, validShaftReference} from "./pen-shaft-vision.33741e00779f7290767c12852936c378bb28a33d.mjs";
+import {createShaftVision, createMarkedTipDetail, validShaftReference} from "./pen-shaft-vision.c058611285ea96603ebe72e82848943062c80216.mjs";
 
 // Coordinates refer to the camera image before any CSS mirror. y increases downwards.
 // A slower camera can still confirm a saved tip on successive decoded frames.

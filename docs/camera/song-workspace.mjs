@@ -1,13 +1,13 @@
-import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.8927a64f01dcac09262c43e1e027385c0baafc23.mjs";
-import {SONG_REPERTOIRE,songTempoLabel} from "./song-repertoire.8927a64f01dcac09262c43e1e027385c0baafc23.mjs";
-import {studioScales} from "./scale-catalog.8927a64f01dcac09262c43e1e027385c0baafc23.mjs";
-import {createSongTransport} from "./song-player.8927a64f01dcac09262c43e1e027385c0baafc23.mjs";
-import {songRhythm} from "./song-rhythm.8927a64f01dcac09262c43e1e027385c0baafc23.mjs";
-import {drumStyleLabel} from "./drum-pattern.8927a64f01dcac09262c43e1e027385c0baafc23.mjs";
-import {initialFingerBank,fingerSteps,mountFingerSets} from "./camera-presets.8927a64f01dcac09262c43e1e027385c0baafc23.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.8927a64f01dcac09262c43e1e027385c0baafc23.mjs";
+import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.c058611285ea96603ebe72e82848943062c80216.mjs";
+import {SONG_REPERTOIRE,songTempoLabel} from "./song-repertoire.c058611285ea96603ebe72e82848943062c80216.mjs";
+import {studioScales} from "./scale-catalog.c058611285ea96603ebe72e82848943062c80216.mjs";
+import {createSongTransport} from "./song-player.c058611285ea96603ebe72e82848943062c80216.mjs";
+import {songRhythm} from "./song-rhythm.c058611285ea96603ebe72e82848943062c80216.mjs";
+import {drumStyleLabel} from "./drum-pattern.c058611285ea96603ebe72e82848943062c80216.mjs";
+import {initialFingerBank,fingerSteps,mountFingerSets} from "./camera-presets.c058611285ea96603ebe72e82848943062c80216.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.c058611285ea96603ebe72e82848943062c80216.mjs";
 import {createSongDraft,normalizeSongDraft,compileSong,compileRepertoireBank,songID,songStyles,songTunings,songMeters,songNotes,
-  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.8927a64f01dcac09262c43e1e027385c0baafc23.mjs";
+  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.c058611285ea96603ebe72e82848943062c80216.mjs";
 
 const pitchNames = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
 const rounded = value => Number(value.toFixed(2));
