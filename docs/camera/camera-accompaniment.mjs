@@ -1,13 +1,13 @@
-import {cameraLanguage} from './camera-language.140ffb0b616d2f1ca8baefa5931373cd1bf7abb2.mjs';
-import {Sequencer,SEQUENCE_PATTERNS,transitionSettings} from './accompaniment-clock.140ffb0b616d2f1ca8baefa5931373cd1bf7abb2.mjs';
-import {mountMeter} from './meter-editor.140ffb0b616d2f1ca8baefa5931373cd1bf7abb2.mjs';
-import {normalizeMeter,isCommonTime,groupSteps,validSignature,validGroups} from './meter.140ffb0b616d2f1ca8baefa5931373cd1bf7abb2.mjs';
-import {syncLinkedScore} from './linked-score.140ffb0b616d2f1ca8baefa5931373cd1bf7abb2.mjs';
-import {drumsAtStep,normalizeParts,mountPartControls,withMeter,chooseDrumStyle} from './drum-pattern.140ffb0b616d2f1ca8baefa5931373cd1bf7abb2.mjs';
-import {drumBanks,drumVoices,resolveDrumHit,populateDrumBanks} from './drums.140ffb0b616d2f1ca8baefa5931373cd1bf7abb2.mjs';
-import {performanceTimers} from './performance-timers.140ffb0b616d2f1ca8baefa5931373cd1bf7abb2.mjs';
+import {cameraLanguage} from './camera-language.2f58e03c2de360fd69010d7c845f6ea7c6aa555d.mjs';
+import {Sequencer,SEQUENCE_PATTERNS,transitionSettings} from './accompaniment-clock.2f58e03c2de360fd69010d7c845f6ea7c6aa555d.mjs';
+import {mountMeter} from './meter-editor.2f58e03c2de360fd69010d7c845f6ea7c6aa555d.mjs';
+import {normalizeMeter,isCommonTime,groupSteps,validSignature,validGroups} from './meter.2f58e03c2de360fd69010d7c845f6ea7c6aa555d.mjs';
+import {syncLinkedScore} from './linked-score.2f58e03c2de360fd69010d7c845f6ea7c6aa555d.mjs';
+import {drumsAtStep,normalizeParts,mountPartControls,withMeter,chooseDrumStyle} from './drum-pattern.2f58e03c2de360fd69010d7c845f6ea7c6aa555d.mjs';
+import {drumBanks,drumVoices,resolveDrumHit,populateDrumBanks} from './drums.2f58e03c2de360fd69010d7c845f6ea7c6aa555d.mjs';
+import {performanceTimers} from './performance-timers.2f58e03c2de360fd69010d7c845f6ea7c6aa555d.mjs';
 import {ACCOMPANIMENT_PARTS,normalizePartRoutes,mountPartRouting} from '../shared/accompaniment-part-routes.mjs';
-import {handTones} from './hand-voices.140ffb0b616d2f1ca8baefa5931373cd1bf7abb2.mjs';
+import {handTones} from './hand-voices.2f58e03c2de360fd69010d7c845f6ea7c6aa555d.mjs';
 
 const preference='tihulu.handStudio.accompaniment.v1';
 const names=['accompaniment:arp','accompaniment:bass'];
