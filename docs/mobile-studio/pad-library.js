@@ -52,7 +52,9 @@ const kitExtensions = {
   tabla:['kudumlow','kudumhigh','davuldum','davultak', 'cajonbass','cajonslap','agogo','claves','timbale'],
   cajon:['timbale','surdo','cowbell','agogo', 'bendirdum','bendirtek','kudumlow','kudumhigh','fingerzils'],
   samba:['kick','rim','closedhat','openhat', 'tomlow','tommid','tomhigh','crash','ride'],
-  cinematic:['kick','snare','clap','gatesnare', 'bendirdum','bendirtek','tablabayan','tabladayan','timbale']
+  cinematic:['kick','snare','clap','gatesnare', 'bendirdum','bendirtek','tablabayan','tabladayan','timbale'],
+  kasik:['timbale','agogo','gong','bongolow', 'ridebell','cajonslap','splash','cowbell','crash'],
+  glitch:['tomlow','tommid','cowbell','china', 'snare','ride','triangle','timbale','tambourine']
 };
 
 function kitPreset({id,name,kit,voices,extras}) {
@@ -131,7 +133,9 @@ const fingerRows = {
   tabla:             'tablabayan tabladayan fingerzils clap   bendirdum bendirtek shaker tambourine   congalow congaopen bongolow bongohigh   snap woodblock triangle gong',
   cajon:             'cajonbass cajonslap shaker clap   snap rim woodblock tambourine   congalow congaopen bongolow bongohigh   brushtap brushsweep claves pandeiro',
   samba:             'surdo pandeiro timbale agogo   snare clap shaker tambourine   congalow congaopen bongolow bongohigh   claves cowbell woodblock triangle',
-  cinematic:         'taiko davuldum davultak gong   tomlow tommid tomhigh crash   kudumlow kudumhigh fingerzils triangle   woodblock ridebell splash china'
+  cinematic:         'taiko davuldum davultak gong   tomlow tommid tomhigh crash   kudumlow kudumhigh fingerzils triangle   woodblock ridebell splash china',
+  kasik:             'dairedum dairetek spoons masa   darbukadum darbukatek darbukaka fingerzils   davuldum davultak kudumlow kudumhigh   bendirdum shaker clap claves',
+  glitch:            'punchkick bitsnare closedhat openhat   bitclick zap fmbell clap   subkick synthtom rim shaker   ridebell splash pedalhat crash'
 };
 
 export const DRUM_KITS=oldKits.map(row=>{

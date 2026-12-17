@@ -109,7 +109,7 @@ async function check(url){
       assert.ok(record.quiet<record.held*.008,JSON.stringify(record));
       for(const [i,f] of record.notes.entries())assert.ok(Math.abs(1200*Math.log2(f/record.expected[i]))<12,JSON.stringify(record));
     }
-    assert.equal(result.timbres.length,95);
+    assert.equal(result.timbres.length,127);
     const signatures=new Map();
     for(const patch of result.timbres){
       assert.ok(patch.amplitude>.001,patch.id+' RMS '+patch.amplitude);

@@ -220,22 +220,30 @@ test('reroute cleans the former destination; missed releases on disconnected por
   assert.ok(firstAttack>0);
   assert.ok(messages.slice(0,firstAttack).some(([s,cc])=>s===0xb1&&cc===120));
 });
-test('new sounds append after the original 50 stable IDs in host program order',()=>{
+test('new sounds append after the original 96 stable IDs in host program order',()=>{
   const legacy=['grand-piano','electric-piano','drawbar-organ','baglama','oud','kanun-sampled','kanun','ney',
     'tanbur','kemence','mey','analog-lead','warm-pad','pulse-keys','sub-bass','bright-piano','upright-piano',
     'reed-electric-piano','clavinet','harpsichord','church-organ','reed-organ','accordion','nylon-guitar',
     'steel-guitar','muted-guitar','harp','mandolin','violin','viola','cello','string-ensemble','flute',
     'clarinet','oboe','bassoon','trumpet','french-horn','trombone','marimba','vibraphone','glockenspiel',
     'tubular-bell','celesta','finger-bass','picked-bass','acoustic-bass','glass-pad','soft-lead','saw-pad'];
-  assert.deepEqual(PIANO_PRESETS.slice(0,50).map(p=>p.id),legacy);
-  assert.equal(PIANO_PRESETS.length,96);
-  assert.equal(new Set(PIANO_PRESETS.map(p=>p.id)).size,96);
+  legacy.push(
+    'cura','divan-sazi','cumbus','kabak-kemane','yayli-tanbur','kaval','zurna',
+    'tulum','sitar','sarod','bouzouki-warm','charango','koto','shamisen',
+    'balalaika','santur','clean-electric','jazz-guitar','funk-guitar','chorus-guitar','overdrive-guitar',
+    'fuzz-guitar','choir-ah','choir-oo','chamber-choir','vocal-air','vocoder','kalimba-bright',
+    'handpan','steel-pan','music-box','wood-block','crystal-bowl','felt-grand','tack-piano',
+    'fm-keys','harmonica','bandoneon','pizzicato','double-bass','piccolo','alto-sax',
+    'tenor-sax','bass-clarinet','muted-trumpet','tuba');
+  assert.deepEqual(PIANO_PRESETS.slice(0,legacy.length).map(p=>p.id),legacy);
+  assert.equal(PIANO_PRESETS.length,128);
+  assert.equal(new Set(PIANO_PRESETS.map(p=>p.id)).size,128);
   assert.equal(PIANO_GROUPS.length,14);
   assert.deepEqual(new Set(PIANO_PRESETS.map(p=>p.group)),new Set(PIANO_GROUPS.map(g=>g.id)));
   for(const lang of ['en','tr']){
     const labels=PIANO_PRESETS.map(p=>p.name[lang].trim());
     assert.ok(labels.every(Boolean));
-    assert.equal(new Set(labels).size,96,lang+' sound names must be distinct');
+    assert.equal(new Set(labels).size,128,lang+' sound names must be distinct');
   }
 });
 
@@ -244,8 +252,12 @@ test('Turkish instruments keep their EN and TR labels attached to the correct so
     baglama:'Bağlama',oud:'Ud','kanun-sampled':'Kanun · kayıt',kanun:'Kanun · model',ney:'Ney',
     tanbur:'Tanbur',kemence:'Kemençe',mey:'Mey',cura:'Cura','divan-sazi':'Divan sazı',cumbus:'Cümbüş',
     'kabak-kemane':'Kabak kemane','yayli-tanbur':'Yaylı tanbur',kaval:'Kaval',zurna:'Zurna',tulum:'Tulum',
+    'selpe-baglama':'Şelpe bağlama','lavta':'Lavta','elektro-saz':'Elektro saz','cogur':'Çöğür',
+    'g-clarinet':'Sol klarnet','bas-kaval':'Bas kaval','sipsi':'Sipsi','rebap':'Rebap',
   };
-  const english={...expected,oud:'Oud','kanun-sampled':'Kanun · recorded',kanun:'Kanun · modeled'};
+  const english={...expected,oud:'Oud','kanun-sampled':'Kanun · recorded',kanun:'Kanun · modeled',
+    'selpe-baglama':'Bağlama · şelpe','lavta':'Lavta','elektro-saz':'Electric saz','cogur':'Çöğür',
+    'g-clarinet':'G clarinet','bas-kaval':'Bass kaval','sipsi':'Sipsi','rebap':'Rebap'};
   const turkish=PIANO_PRESETS.filter(p=>p.group==='turkish');
   assert.deepEqual(Object.fromEntries(turkish.map(p=>[p.id,p.name.tr])),expected);
   assert.deepEqual(Object.fromEntries(turkish.map(p=>[p.id,p.name.en])),english);

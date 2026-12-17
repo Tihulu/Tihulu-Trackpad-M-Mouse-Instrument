@@ -15,7 +15,7 @@ test('factory layouts match every existing drum groove and hold valid, named int
   const voices = new Map(DRUMS.map(d => [d.id,d]));
   assert.equal(voices.size,DRUMS.length);
   assert.equal(tones.size,DRUM_KIT_TONES.length);
-  assert.ok(voices.size>=52 && tones.size>=24 && DRUM_KIT_PRESETS.length>=22);
+  assert.ok(voices.size>=60 && tones.size>=26 && DRUM_KIT_PRESETS.length>=24);
   assert.equal(new Set(DRUM_KIT_PRESETS.map(k => k.voices.join())).size,DRUM_KIT_PRESETS.length);
   assert.deepEqual(new Set(DRUM_KIT_PRESETS.flatMap(p=>p.voices)),new Set(voices.keys()));
   for (const preset of DRUM_KIT_PRESETS) {

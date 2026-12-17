@@ -2,6 +2,7 @@
 import {panelControls,controlCC,customAction,canonicalPanelAction} from '../mobile-studio/panel-controls.js';
 import {normalizeNoteRange,noteInRange} from '../mobile-studio/note-range.js';
 import {PIANO_PRESETS,PIANO_GROUPS} from './sound-bank.js';
+import {strikeShape,strikeMode} from '../camera/tone-dynamics.mjs';
 import {CHORD_PATCHES} from '../mobile-studio/pad-sounds.js';
 export {PIANO_PRESETS,PIANO_GROUPS};
 export const CHORD_PRESETS=Object.freeze([...CHORD_PATCHES,...PIANO_PRESETS]);
@@ -137,7 +138,7 @@ class Synth {
     const amp=ctx.createGain(), filter=ctx.createBiquadFilter();
     filter.type='lowpass'; filter.Q.value=.6;
     const strength=velocity/127, nyquist=ctx.sampleRate*.46;
-    const baseCutoff=Math.max(2*freq,sound.cutoff*(.55+.45*strength));
+    const {cutoff:baseCutoff,bloom,noise:attackNoise}=strikeShape(sound,freq,strength);
     filter.connect(amp); amp.connect(this.volume);
     const factor=id=>2**(6*((this.values?.[id] ?? 64)-64)/127);
     const [a,d,sustain,r]=sound.adsr,attack=a*factor('attack'),decay=d*factor('decay'),release=r;
@@ -172,6 +173,7 @@ class Synth {
       else osc.type='sine';
       osc.frequency.value=freq*ratio;
       osc.detune.value=wheel*100+detune; blend.gain.value=volume*normalization;
+      if(ratio>1)strikeMode(blend.gain,volume*normalization,ratio,sound,strength,t);
       osc.connect(blend);blend.connect(filter);this.depth.connect(osc.detune);
       sources.push(osc);oscillators.push([osc,detune]);nodes.push(osc,blend);osc.start(t);
     };
@@ -188,16 +190,16 @@ class Synth {
       const noise=ctx.createBufferSource(), color=ctx.createBiquadFilter(), gain=ctx.createGain();
       noise.buffer=this.noise;noise.loop=true;
       color.type='bandpass';color.frequency.value=Math.min(nyquist,Math.max(1000,freq*4));color.Q.value=.8;
-      gain.gain.setValueAtTime((sound.noise||0)+(sound.air||0)+.00001,t);
+      gain.gain.setValueAtTime(attackNoise+sound.air+.00001,t);
       gain.gain.exponentialRampToValueAtTime((sound.air||0)+.00001,t+.045);
-      noise.connect(color);color.connect(gain);gain.connect(filter);noise.start(t);
+      noise.connect(color);color.connect(gain);gain.connect(filter);noise.start(t,Math.random()*this.noise.duration);
       sources.push(noise);nodes.push(noise,color,gain);
     }
     const voice={
       shape:values=>{
         const now=ctx.currentTime,age=Math.max(0,now-t);
         const bodyCutoff=baseCutoff*2**(5*(values.brightness-104)/127);
-        const transient=sound.brightnessDecay ? 1+1.5*Math.exp(-age/sound.brightnessDecay) : 1;
+        const transient=sound.brightnessDecay ? 1+bloom*Math.exp(-age/sound.brightnessDecay) : 1;
         filter.frequency.cancelScheduledValues(now);
         if(age<.001)filter.frequency.setValueAtTime(Math.min(nyquist,bodyCutoff*transient),now);
         else filter.frequency.linearRampToValueAtTime(Math.min(nyquist,bodyCutoff*transient),now+.013);

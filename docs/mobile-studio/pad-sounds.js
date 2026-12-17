@@ -71,7 +71,7 @@ const german = {
   'double-bass':'Gestrichener Kontrabass',piccolo:'Piccoloflöte','alto-sax':'Altsaxofon',
   'tenor-sax':'Tenorsaxofon','bass-clarinet':'Bassklarinette','muted-trumpet':'Gedämpfte Trompete',
 };
-const label = ({id,name:n}) => name(n.en,n.tr,german[id]??n.en);
+const label = ({id,name:n}) => name(n.en,n.tr,n.de??german[id]??n.en);
 export const PAD_SOUND_GROUPS = Object.freeze([
   Object.freeze({id:'classic',name:name('Classic','Klasik','Klassisch')}),
   Object.freeze({id:'chord-colors',name:name('Chord textures','Akor tınıları','Akkordklänge')}),

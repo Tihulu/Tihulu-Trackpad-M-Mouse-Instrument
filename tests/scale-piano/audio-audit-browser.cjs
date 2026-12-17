@@ -68,6 +68,8 @@ async function renderCatalog(){
       kalimba:ratio('kalimba-bright',5.94),handpan:ratio('handpan',4.69),'steel-pan':ratio('steel-pan',5.46),
       'music-box':ratio('music-box',5.37),'wood-block':ratio('wood-block',2.63,.04,.18),
       'crystal-bowl':ratio('crystal-bowl',2.746),
+      'tongue-drum':ratio('tongue-drum',3.016),bonang:ratio('bonang',1.52),
+      crotales:ratio('crotales',2.32),xylophone:ratio('xylophone',6.23,.04,.14),
     },
     padAttack:rms(buffers.get('glass-pad'),.02,.08),padBody:rms(buffers.get('glass-pad'),.5,.8),
   };
@@ -306,7 +308,7 @@ async function check(url){
     const read=expression=>page.evaluate(expression);
     const catalog=await read('('+renderCatalog.toString()+')()');
     if(process.env.SCALE_SOUND_REPORT)fs.writeFileSync(process.env.SCALE_SOUND_REPORT,JSON.stringify({catalog},null,2)+'\n');
-    assert.equal(catalog.records.length,96);assert.equal(catalog.ranges.length,96);
+    assert.equal(catalog.records.length,128);assert.equal(catalog.ranges.length,128);
     assert.equal(new Set(catalog.records.map(sound=>sound.group)).size,14);
     assert.deepEqual(catalog.records.filter(sound=>sound.kind==='sample').map(sound=>sound.id),['kanun-sampled']);
     for(const sound of catalog.records){
@@ -315,14 +317,15 @@ async function check(url){
       assert.ok(Math.abs(sound.cents)<12,sound.id+' tuning error '+sound.cents+' cents');
     }
     const byId=new Map(catalog.records.map(record=>[record.id,record]));
-    assert.equal(byId.size,96);
+    assert.equal(byId.size,128);
     // Classify by the expected playing technique, never by the envelope under test.
     const plucked=new Set(['grand-piano','electric-piano','baglama','oud','kanun','tanbur','bright-piano','upright-piano','reed-electric-piano',
       'clavinet','harpsichord','nylon-guitar','steel-guitar','muted-guitar','harp','mandolin','pulse-keys',
       'marimba','vibraphone','glockenspiel','tubular-bell','celesta','finger-bass','picked-bass','acoustic-bass',
       'cura','divan-sazi','cumbus','felt-grand','tack-piano','fm-keys','pizzicato',
+      'selpe-baglama','lavta','elektro-saz','cogur','fretless-bass','slap-bass','suitcase-ep','toy-piano','crotales','xylophone',
       ...catalog.records.filter(sound=>['world-strings','electric-guitars','percussion'].includes(sound.group)).map(sound=>sound.id)]);
-    assert.equal(plucked.size,52);
+    assert.equal(plucked.size,68);
     for(const id of plucked)assert.ok(byId.has(id),id+' missing');
     for(const sound of catalog.records){
       if(sound.kind==='sample')assert.equal(sound.late,0,'Recorded pluck must finish');
@@ -348,7 +351,7 @@ async function check(url){
       assert.ok(context.cacheCurrent&&context.taskCurrent,JSON.stringify(context));
       assert.equal(context.oldLive,0);assert.equal(context.newLive,1);assert.equal(context.oldAudio,0);assert.ok(context.newAudio>1);
     }
-    assert.deepEqual(lifecycle.messages,{programs:[],banks:[],ons:96,offs:96});
+    assert.deepEqual(lifecycle.messages,{programs:[],banks:[],ons:128,offs:128});
     assert.deepEqual(lifecycle.midiOnlyPreview,{started:false,audioRequests:0,traffic:0});
     assert.deepEqual(lifecycle.fullPreview,{lastSlot:true,ends:1,afterKey:64,started:false,held:64,afterAttempt:64,live:64});
     const {preview:p,recordedPreview:r}=lifecycle;
@@ -359,9 +362,9 @@ async function check(url){
     assert.ok(r.started&&r.energy>.01&&r.preset==='grand-piano'&&r.owners===0,JSON.stringify(r));
     const turkish=await read('('+renderTurkish.toString()+')()');
     if(process.env.SCALE_SOUND_REPORT)fs.writeFileSync(process.env.SCALE_SOUND_REPORT,JSON.stringify({catalog,lifecycle,turkish},null,2)+'\n');
-    assert.equal(turkish.instruments.length,16);assert.equal(turkish.anchors.length,36);
+    assert.equal(turkish.instruments.length,24);assert.equal(turkish.anchors.length,36);
     const turkishById=new Map(turkish.instruments.map(instrument=>[instrument.id,instrument.notes[1]]));
-    const sustained=['ney','mey','kemence','kabak-kemane','yayli-tanbur','kaval','zurna','tulum'];
+    const sustained=['ney','mey','kemence','kabak-kemane','yayli-tanbur','kaval','zurna','tulum','g-clarinet','bas-kaval','sipsi','rebap'];
     for(const id of sustained)assert.ok(turkishById.has(id),id+' missing from Turkish instruments');
     for(const instrument of turkish.instruments)for(const note of instrument.notes){
       assert.ok(note.peak>.01&&note.peak<.2,instrument.id+' unusable level: '+JSON.stringify(note));

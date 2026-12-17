@@ -32,7 +32,9 @@ const KITS = {
   tabla: kit(1.06,1.08,.52,1.24,{beater:.69, rimRing:.32, hatLength:.81}),
   cajon: kit(.96,.78,1.08,.88,{beater:.79, snareCutoff:6800, hatLength:.78}),
   samba: kit(1.13,1.03,1.15,1.13,{beater:.66, snareRing:.24, rimRing:.34}),
-  cinematic: kit(.82,1.47,.80,1.07,{kickTail:1.45, beater:1.31, snareRing:.23, hatLength:1.21})
+  cinematic: kit(.82,1.47,.80,1.07,{kickTail:1.45, beater:1.31, snareRing:.23, hatLength:1.21}),
+  kasik: kit(1.03,.96,.89,1.08,{beater:.86, rimRing:.15, hatLength:.78}),
+  glitch: kit(.99,.74,.98,1.13,{beater:1.61, kickTail:.83, hatLength:.56, clapSpacing:.01})
 };
 
 // The frequencies describe drumhead modes, not MIDI pitches. All sources are
@@ -51,6 +53,8 @@ const SKINS = {
   bendirtek: {hz:269, decay:.28, bend:1.20, partial:2.16, edge:.36, slap:.50, buzz:.46},
   kudumlow:  {hz:146, decay:.62, bend:1.06, partial:1.50, edge:.34, slap:.09, stick:833},
   kudumhigh: {hz:219, decay:.47, bend:1.09, partial:1.49, edge:.40, slap:.14, stick:1160},
+  dairedum:  {hz:129, decay:.57, bend:1.17, partial:1.54, edge:.25, slap:.13, jingles:.21},
+  dairetek:  {hz:312, decay:.29, bend:1.09, partial:2.05, edge:.39, slap:.48, jingles:.53},
   cajonbass: {hz:88,  decay:.43, bend:1.20, partial:2.39, edge:.31, slap:.26, buzz:.23},
   cajonslap: {hz:246, decay:.18, bend:1.03, partial:1.79, edge:.32, slap:.45, buzz:.92},
   surdo:     {hz:69,  decay:.89, bend:1.11, partial:1.48, edge:.24, slap:.11, stick:283},
@@ -205,6 +209,29 @@ export class DrumEngine {
       if (skin.stick) this._osc(voice, 'triangle', skin.stick * kit.pitch,
         fade(.53 * impact * kit.beater, .053), now + .054);
       if (skin.buzz) this._noise(voice, out, now + decay, 550, 3900 + 3650 * v, skin.buzz * kit.noise);
+      if (skin.jingles) {
+        // The frame moves after the skin strike. Hard hits excite more discs.
+        const discs = this._gain(voice, out, .0001);
+        discs.gain.setValueAtTime(.0001, now);
+        discs.gain.linearRampToValueAtTime(skin.jingles * impact, now + .008);
+        discs.gain.exponentialRampToValueAtTime(.0001, now + decay);
+        this._noise(voice, discs, now + decay, 3200, 10500, kit.noise);
+        for (const hz of [2560, 2730]) this._osc(voice, 'sine', hz * kit.pitch, discs, now + decay, .31);
+      }
+    } else if (instrument === 'spoons' || instrument === 'masa') {
+      // The rebound is a second contact within the same hit, with no timer
+      // or repeated MIDI note. Wood closes faster than the loose metal discs.
+      const wood = instrument === 'spoons', env = out.gain;
+      const rebound = wood ? .012 : .026;
+      decay = (wood ? .10 : .38) * kit.decay;
+      env.setValueAtTime(.0001, now);
+      env.linearRampToValueAtTime(v * (wood ? .64 : .43), now + .001);
+      env.exponentialRampToValueAtTime(.022 * v, now + rebound);
+      env.linearRampToValueAtTime(v * (wood ? .26 : .37), now + rebound + .0015);
+      env.exponentialRampToValueAtTime(.0001, now + decay);
+      for (const [hz,level] of wood ? [[1010,.54],[1570,.24],[2730,.16]] : [[2210,.22],[2307,.23],[3620,.18],[4850,.13]])
+        this._osc(voice, 'sine', hz * kit.pitch, out, now + decay, level);
+      this._noise(voice, out, now + decay, wood ? 850 : 3100, wood ? 6200 : 11000, (wood ? .24 : .93) * kit.noise);
     } else if (instrument === 'shaker') {
       decay = (.093 + .035 * v) * kit.decay;
       this._envelope(voice, v * .59, decay, .010 + .009 * (1 - v));
@@ -264,6 +291,42 @@ export class DrumEngine {
         osc.frequency.exponentialRampToValueAtTime(86 * ratio * kit.pitch, now + decay * .57);
       }
       this._noise(voice, fade(.37, .046), now + .047, 1810, 5400);
+    } else if (instrument === 'bitsnare') {
+      // Three gated bursts over one short descending drum body.
+      decay = .21 * kit.decay;
+      this._envelope(voice, .78 * v, decay, .001);
+      const body = this._osc(voice, 'triangle', 328 * kit.pitch, out, now + decay, .57);
+      body.frequency.exponentialRampToValueAtTime(165 * kit.pitch, now + .025);
+      const gate = this._gain(voice, out, .0001);
+      for (const offset of [0,.16,.32]) {
+        const at = now + offset * decay;
+        gate.gain.setValueAtTime(.0001, at);
+        gate.gain.linearRampToValueAtTime(kit.noise, at + .001);
+        gate.gain.setValueAtTime(kit.noise, at + .10 * decay);
+        gate.gain.linearRampToValueAtTime(.0001, at + .12 * decay);
+      }
+      this._noise(voice, gate, now + decay * .5, 930, 4200 + 4100 * v);
+    } else if (instrument === 'bitclick' || instrument === 'zap') {
+      const click = instrument === 'bitclick';
+      decay = (click ? .061 : .39) * kit.decay;
+      this._envelope(voice, v * (click ? .26 : .53), decay, .001);
+      const osc = this._osc(voice, click ? 'square' : 'sine', (click ? 2520 : 1560) * kit.pitch, out, now + decay);
+      if (click) {
+        osc.frequency.setValueAtTime(1260 * kit.pitch, now + .003);
+        osc.frequency.setValueAtTime(630 * kit.pitch, now + .007);
+      } else {
+        osc.frequency.exponentialRampToValueAtTime(164 * kit.pitch, now + decay * .22);
+        osc.frequency.exponentialRampToValueAtTime(67 * kit.pitch, now + decay);
+      }
+    } else if (instrument === 'fmbell') {
+      decay = .79 * kit.decay;
+      this._envelope(voice, v * .39, decay, .001);
+      const hz = 572 * kit.pitch;
+      const carrier = this._osc(voice, 'sine', hz, out, now + decay);
+      const depth = this._gain(voice, carrier.frequency, 0);
+      depth.gain.setValueAtTime(hz * (1.3 + 3.2 * v), now);
+      depth.gain.exponentialRampToValueAtTime(1, now + decay * .56);
+      this._osc(voice, 'sine', hz * 1.414, depth, now + decay);
     } else if (instrument === 'brushtap' || instrument === 'brushsweep') {
       const sweep = instrument === 'brushsweep';
       decay = (sweep ? .59 : .21) * kit.decay;

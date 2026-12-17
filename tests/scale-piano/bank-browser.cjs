@@ -45,7 +45,7 @@ async function run(url,stageURL) {
       if(!response.ok)throw Error('Sound catalogue HTTP '+response.status);
       return response.json();
     });
-    assert.equal(catalog.presets.length,96);assert.equal(catalog.groups.length,14);
+    assert.equal(catalog.presets.length,128);assert.equal(catalog.groups.length,14);
     assert.deepEqual(catalog.presets.slice(0,50).map(p=>p.id),legacy,'existing sound IDs and order remain stable');
     assert.equal(await page.locator('#soundBank option').count(),15);
     assert.equal(await page.inputValue('#preset'),'grand-piano');
@@ -77,9 +77,9 @@ async function run(url,stageURL) {
     assert.equal(await page.locator('html').getAttribute('lang'),'tr');
     // Search works across banks and languages, even with an ASCII keyboard.
     await page.click('#openSoundFinder');
-    assert.equal(await page.locator('[data-sound]').count(),96);
+    assert.equal(await page.locator('[data-sound]').count(),128);
     assert.equal(await page.locator('#soundSearch').evaluate(n=>n===document.activeElement),true);
-    for(const [query,count] of [['turk',16],['Turkish',16],['KAYIT',1],['zzzxxx',0],['yayli tanbur',1],['CUMBUS',1]]){
+    for(const [query,count] of [['turk',24],['Turkish',24],['selpe',1],['cogur',1],['sol klarnet',1],['tongue drum',1],['KAYIT',1],['zzzxxx',0],['yayli tanbur',1],['CUMBUS',1]]){
       await page.fill('#soundSearch',query);
       assert.equal(await page.locator('[data-sound]').count(),count,query);
     }
@@ -171,7 +171,7 @@ async function run(url,stageURL) {
       assert.equal(await reloaded.inputValue('#preset'),selected,'Stage restores the stable selected sound');
     }
     assert.deepEqual(errors,[],'no application exceptions');
-    console.log('Scale sound banks passed: 96 named sounds, 14 filters, auditions, favorites and search, recorded/model behavior, saved IDs, TR/EN, MIDI-only routing and 320–1280 px'+(stageURL?', embedded Stage and reload.':'.'));
+    console.log('Scale sound banks passed: 128 named sounds, 14 filters, auditions, favorites and search, recorded/model behavior, saved IDs, TR/EN, MIDI-only routing and 320–1280 px'+(stageURL?', embedded Stage and reload.':'.'));
     await context.close();
   } finally {await browser.close();}
 }
