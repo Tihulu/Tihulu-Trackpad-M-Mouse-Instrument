@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import {studioSample,startSampleNode,sampleCutoff} from '../shared/studio-bank.mjs';
 import {groups,models} from './hand-bank.8927a64f01dcac09262c43e1e027385c0baafc23.mjs';
 import {strikeShape,strikeMode} from './tone-dynamics.8927a64f01dcac09262c43e1e027385c0baafc23.mjs';
+import {studioLayers} from './studio-synth.mjs';
+
+export {warmInstrument,installStudioSwitch} from '../shared/studio-bank.mjs';
 
 // Keep the original three local waves and all saved instrument IDs.
 const frozen = value => {
@@ -26,7 +30,7 @@ export const handTones = frozen([
 const tones = new Map(handTones.map(tone=>[tone.id,tone]));
 export const isHandTone = id => tones.has(id);
 
-// One cache per audio context. No sample fetch, per-frame synthesis or shared
+// One cache per audio context. No blocking fetch, per-frame synthesis or shared
 // state between players. A played pitch is always one owner in output.mjs,
 // including when that pitch is a unison pair, a struck bar or a bell.
 export function createHandVoiceFactory(context,depth) {
@@ -50,21 +54,47 @@ export function createHandVoiceFactory(context,depth) {
     return noise;
   }
 
-  return function createVoice(id,pitch,bend) {
+  return function createVoice(id,pitch,bend,velocity=90) {
+    const zone=studioSample(context,id,pitch,velocity);
+    if(zone){
+      const source=startSampleNode(context,zone,pitch);
+      const filter=context.createBiquadFilter(),amp=context.createGain();
+      amp.gain.value=0;
+      filter.type='lowpass';filter.Q.value=.45;
+      source.connect(filter);filter.connect(amp);
+      source.detune.value=bend;
+      const ratio=1/(440*2**((zone.midi-69)/12));
+      const pitchPart={osc:{frequency:source.playbackRate,detune:source.detune},ratio,offset:0};
+      const model={...tones.get(id),adsr:[.0015,.08,1,zone.release],naturalDecay:0};
+      return {
+        id,model,amp,osc:source,oscillators:[pitchPart],recorded:true,
+        strike(at,attack,v){filter.frequency.setValueAtTime(sampleCutoff(context,zone,v),at);},
+        begin(at,destination){
+          depth.connect(source.detune);amp.connect(destination);source.start(at);
+        },
+        stop(at){source.stop(at);},
+        detach(){
+          try{depth.disconnect(source.detune);}catch{}
+          source.disconnect();amp.disconnect();filter.disconnect();
+        }
+      };
+    }
     const sound=tones.get(id);
     const model=sound.kind==="wave" ? null : sound;
     const frequency=440*2**((pitch-69)/12);
     const amp=context.createGain(), oscillators=[], sources=[], nodes=[amp], modes=[];
     amp.gain.value=0;
-    let filter, energy, hiss, color;
-    function oscillator(ratio,offset,volume) {
+    let filter, energy, hiss, color, studio;
+    function oscillator(ratio,offset,volume,table,layer) {
       const osc=context.createOscillator();
-      if (!model) osc.type=id;
+      if (table) osc.setPeriodicWave(table);
+      else if (!model) osc.type=id;
       else if (model.kind==="harmonic") osc.setPeriodicWave(harmonicWave(model));
       else osc.type="sine";
       osc.frequency.value=frequency*ratio;
       osc.detune.value=bend+offset;
-      if (model) {
+      if (layer) osc.connect(layer);
+      else if (model) {
         const blend=context.createGain();blend.gain.value=volume;
         if (ratio>1) modes.push({gain:blend.gain,volume,ratio});
         osc.connect(blend);blend.connect(filter);nodes.push(blend);
@@ -79,7 +109,9 @@ export function createHandVoiceFactory(context,depth) {
       // Absolute partial normalization keeps a dense chord bounded even at
       // the instant its attacks line up. Pair offsets have zero weighted mean.
       const norm=model.gain/model.partials.reduce((sum,n)=>sum+Math.abs(n),0);
-      if (model.kind==="inharmonic") {
+      if (model.studio) {
+        studio=studioLayers(context,model,filter,nodes,(wave,offset,layer)=>oscillator(1,offset,1,wave,layer));
+      } else if (model.kind==="inharmonic") {
         model.ratios.forEach((ratio,i)=>{
           if (i===0 || frequency*ratio<ceiling) oscillator(ratio,0,model.partials[i]*norm);
         });
@@ -102,6 +134,7 @@ export function createHandVoiceFactory(context,depth) {
       energy.gain.cancelScheduledValues(at);
       energy.gain.setValueAtTime(1,at);
       if (model.naturalDecay) energy.gain.setTargetAtTime(0,at+attack,model.naturalDecay);
+      studio?.(at,attack,velocity/127);
       const shape=strikeShape(model,hz,velocity/127);
       const cutoff=Math.min(ceiling,shape.cutoff);
       for (const {gain,volume,ratio} of modes) strikeMode(gain,volume,ratio,model,velocity/127,at);

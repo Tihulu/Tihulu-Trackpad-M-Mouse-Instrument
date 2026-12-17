@@ -97,8 +97,8 @@ export function createPlayer(index = 0) {
   const id = integer(index, 0, 3);
   const role = roles[id];
   return {
-    id, name: `Player ${id + 1}`, role, kit: id === 1 ? 'electronic' : 'studio',
-    noteSound: 'keys', chordSound: '',
+    id, name: `Player ${id + 1}`, role, kit: 'studio',
+    noteSound: 'grand-piano', chordSound: '',
     transition:transitionSettings(),
     output: 'both', midiOutput: '', channel: channels[id], volume: 0.8,
     deadzone: 0.12, velocity: 100, helperTarget: id, transpose: 0,

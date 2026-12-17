@@ -1,5 +1,7 @@
+import {warmRange} from '../shared/studio-bank.mjs';
 import {panelControls,assignableCCs,canonicalPanelAction} from './panel-controls.8927a64f01dcac09262c43e1e027385c0baafc23.js';
 import {normalizeNoteRange,noteInRange} from './note-range.8927a64f01dcac09262c43e1e027385c0baafc23.js';
+import {prepareDrumRoom} from '../shared/drum-room.mjs';
 import {createDrumSynth} from './drums.8927a64f01dcac09262c43e1e027385c0baafc23.mjs';
 import {createHandVoiceFactory,isHandTone} from './hand-voices.8927a64f01dcac09262c43e1e027385c0baafc23.mjs';
 export {handTones,handToneGroups,isHandTone} from './hand-voices.8927a64f01dcac09262c43e1e027385c0baafc23.mjs';
@@ -442,6 +444,7 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings, m
   if (!isHandTone(tone)) throw Error("Choose a synth tone.");
   let settings=normalizeSynthSettings(initialSettings);
   const context=audioFactory();
+  warmRange(context,tone);prepareDrumRoom(context);
   let drumSynth=null;
   function requireEffects(next) {
     if (next.delayMix>0 && typeof context.createDelay!=="function")
@@ -589,7 +592,7 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings, m
     else voice.amp.gain.setTargetAtTime(0,now,duration/7);
     voice.osc.onended=()=>detach(voice);
     voice.stop(now+(interrupted ? 0 : duration));
-    if (interrupted || duration===0) detach(voice);
+    if (voice.sampleEnded || interrupted || duration===0) detach(voice);
     while (fading.size>capacity) detach(fading.values().next().value,true);
   }
   function releaseAll(duration) {
@@ -606,13 +609,15 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings, m
   }
   function start(pitch) {
     const now=context.currentTime;
-    const voice=createVoice(tone,pitch,wheelCents(levels.get("pitch") ?? 8192));
     const arpStrengths=settings.arpMode!=="off" ? arpVelocities.get(pitch) : null;
-    voice.velocity=arpStrengths?.size ? Math.max(...arpStrengths.values()) : velocities.get(pitch) ?? 90;
+    const velocity=arpStrengths?.size ? Math.max(...arpStrengths.values()) : velocities.get(pitch) ?? 90;
+    const voice=createVoice(tone,pitch,wheelCents(levels.get("pitch") ?? 8192),velocity);
+    voice.velocity=velocity;
     voice.held=true;
     voice.sources=new Set(arpOwners.get(pitch) ?? sourceOwners.get(pitch) ?? ["camera"]);
     envelope(voice,now,pitch);
     voice.begin(now,filter);
+    if(voice.recorded)voice.osc.onended=()=>{voice.sampleEnded=true;};
     voices.set(pitch,voice);
   }
   function control(id,level) {
@@ -873,7 +878,7 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings, m
     setTone(id) {
       if (!isHandTone(id)) throw Error("Choose a synth tone.");
       // Only future attacks change. No MIDI, pedal, delay or camera restart.
-      tone=id;return tone;
+      tone=id;warmRange(context,id);return tone;
     },
     drumHit({id,velocity}){drumSynth ??= createDrumSynth(()=>context);drumSynth.hit(id,velocity/127);},
     releaseDrums(){drumSynth?.silence();},

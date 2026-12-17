@@ -8,6 +8,8 @@ async function check(url){
     const page=await browser.newPage();
     await page.goto(url);
     const result=await page.evaluate(async()=>{
+      // The legacy spectral contracts below exercise the original model engine.
+      (await import('../shared/studio-bank.mjs')).setStudioMode(false,false);
       const {PianoEngine,PIANO_PRESETS}=await import('./engine.js');
       const {loadKanun}=await import('./samples.js');
       const sr=32000;
@@ -109,7 +111,7 @@ async function check(url){
       assert.ok(record.quiet<record.held*.008,JSON.stringify(record));
       for(const [i,f] of record.notes.entries())assert.ok(Math.abs(1200*Math.log2(f/record.expected[i]))<12,JSON.stringify(record));
     }
-    assert.equal(result.timbres.length,127);
+    assert.equal(result.timbres.length,139);
     const signatures=new Map();
     for(const patch of result.timbres){
       assert.ok(patch.amplitude>.001,patch.id+' RMS '+patch.amplitude);

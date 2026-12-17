@@ -9,7 +9,7 @@ const metadata=JSON.parse(await read('source.json'));
 const revision=metadata.sourceRevision;
 const shared=['instrument-profiles.js','midi-panel.css','midi-panel.js','note-range.js','panel-controls.js','panel-presets.js','panel-template.js'];
 
-test('Hand publishes a coherent immutable graph and retains the independent Air Drums generation',async()=>{
+test('Hand and Air Drums share the current web sound engine and retain separate Swift provenance',async()=>{
   assert.match(revision,/^[a-f0-9]{40}$/);
   assert.match(metadata.nativeSourceRevision,/^[a-f0-9]{40}$/,'Native packaging keeps its canonical resource revision separate from the web graph');
   assert.match(metadata.sourceURL,new RegExp('/'+revision+'/docs/camera$'));
@@ -17,7 +17,11 @@ test('Hand publishes a coherent immutable graph and retains the independent Air 
   const hand=(await read('index.html')).toString(),drums=(await read('drums.html')).toString();
   assert.ok(hand.includes('./player.'+revision+'.mjs'));
   assert.ok(hand.includes('./midi-panel.'+revision+'.css'));
-  const drumRevision=metadata.airDrumsSourceRevision ?? metadata.upstreamSourceRevision;
+  const drumRevision=metadata.airDrumsWebRevision;
+  assert.equal(drumRevision,revision);
+  assert.match(metadata.airDrumsSourceRevision,/^[a-f0-9]{40}$/);
+  assert.ok((await read('drum-player.mjs')).toString().includes('./drums.'+revision+'.mjs'));
+  assert.ok((await read('drums.mjs')).toString().includes('../shared/drum-room.mjs'));
   assert.match(drumRevision,/^[a-f0-9]{40}$/);
   assert.equal(metadata.versionedAssets['drum-player.mjs'],'drum-player.'+drumRevision+'.mjs');
   assert.ok(drums.includes('./drum-player.'+drumRevision+'.mjs'));

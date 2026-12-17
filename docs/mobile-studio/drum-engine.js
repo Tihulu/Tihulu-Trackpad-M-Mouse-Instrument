@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Shared drum renderer. The host supplies the player graph, bounded voice pool
 // and source lifecycle shared by pitched notes, drums and sequencer playback.
+import {prepareDrumRoom, drumTake} from '../shared/drum-room.mjs';
 import {DRUMS} from './drum-kits.js';
 const clamp = (value, min, max) => Math.min(max, Math.max(min, Number(value) || 0));
 const drumIds = new Set(DRUMS.map(drum => drum.id));
@@ -73,6 +74,7 @@ const RESONATORS = {
 };
 
 export class DrumEngine {
+  prepareDrums() { return prepareDrumRoom(this.context); }
   setKit(index, kit) {
     const player=this._players[index];
     if (!player || typeof kit !== 'string' || !Object.hasOwn(KITS,kit)) return;
@@ -83,7 +85,8 @@ export class DrumEngine {
     if (!this.ready || !player || !drumIds.has(instrument) || !Number.isFinite(Number(velocity)) || Number(velocity) <= 0) return false;
     // A loop or a second pad bank may share the same mixer bus. Never change
     // its default kit or cutoff to render an individual hit.
-    const kit = KITS[typeof kitOverride === 'string' && Object.hasOwn(KITS,kitOverride) ? kitOverride : player.kit];
+    const kitID = typeof kitOverride === 'string' && Object.hasOwn(KITS,kitOverride) ? kitOverride : player.kit;
+    const kit = KITS[kitID];
     const v = Math.pow(clamp(velocity, 0, 127) / 127, 1.2);
     const now = this.context.currentTime;
     const hiHat = instrument === 'closedhat' || instrument === 'openhat' || instrument === 'pedalhat';
@@ -99,6 +102,13 @@ export class DrumEngine {
       player.hats.add(voice);
     }
     const out = voice.gain;
+    const take = drumTake(this.context,instrument,clamp(velocity,0,127)/127,kitID);
+    if (take) {
+      // Use the ordinary live/backing gain, choke envelope and voice budget.
+      out.gain.setValueAtTime(take.gain,now);
+      this._source(voice,take.source,out);
+      return true;
+    }
     let decay = .3;
     // Envelope a layer before its source ends. This avoids abrupt edges on
     // strong stick and snare transients, while sharing the main choke envelope.

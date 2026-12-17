@@ -1,3 +1,4 @@
+import {installStudioSwitch,warmRange} from '../shared/studio-bank.mjs';
 import {mountPerformanceLoop} from './performance-loop.mjs';
 import {releaseOnStudioBlur} from '../shared/performance-embed.js';
 import {performanceTimers} from './performance-timers.mjs';
@@ -237,6 +238,12 @@ function setKitTone(value) {
   save();
 }
 $('#drum-tone').onchange=e=>setKitTone(e.target.value);
+installStudioSwitch($('#part-mix-title'),{id:()=>editProfile().sound || 'grand-piano'});
+installStudioSwitch($('#trackpad-sound'),{muted:()=>$('#trackpad-sound').closest('label').hidden});
+const refreshPocketBank=installStudioSwitch($('#chord-sound'),{host:$('#chord-sound-row'),muted:()=>$('#chord-sound-row').hidden,id:()=>editProfile().sound || 'grand-piano'});
+document.addEventListener('change',e=>{
+  if(e.target.matches('select'))warmRange(null,e.target.value);
+});
 // Legacy banks follow the live drum kit until a separate sequencer kit is chosen.
 function syncRhythmTone() {
   const pads=editProfile();
@@ -1178,10 +1185,13 @@ function renderInstrument(languageOnly=false) {
   $('#voicing-row').hidden=$('#pad-edit').hidden=$('#chord-direct').hidden=!chordSettings;
   $('#drum-edit').hidden=mode!=='drums'&&!ensemble;paintDirect();
   $('#chord-sound-row').hidden=$('#chord-level-row').hidden=!chordSettings;
+  const bankSwitch=$('#chord-sound-row').nextElementSibling;
+  if(bankSwitch?.classList.contains('studio-bank-switch'))bankSwitch.hidden=!chordSettings;
   $('#drum-tone-row').hidden=mode!=='drums'&&!ensemble;
   $('#open-pad-library').textContent=t(mode==='drums'?'trackpadKits':'padPresets');
   if(chordSettings) {
     bindPartSound($('#chord-sound'),'chords');
+    refreshPocketBank?.();
     bindPartLevel($('#chord-level-row'),'chords');
   }
   if(mode==='drums'||ensemble)fillTones($('#drum-tone'),pads.drumTone);

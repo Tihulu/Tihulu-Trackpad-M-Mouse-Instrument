@@ -98,6 +98,14 @@
         "en": "Tuned percussion",
         "tr": "Akortlu vurmalılar"
       }
+    },
+    {
+      "id": "studio-synth",
+      "name": {
+        "en": "Studio synths",
+        "tr": "Stüdyo synth’leri",
+        "de": "Studio-Synthesizer"
+      }
     }
   ],
   "sampleBanks": {
@@ -5944,6 +5952,854 @@
       "brightnessDecay": 0.32,
       "gain": 1,
       "sampleBank": null
+    },
+    {
+      "id": "studio-velvet",
+      "group": "studio-synth",
+      "name": {
+        "en": "Velvet · FM keys",
+        "tr": "Velvet · FM tuşlular",
+        "de": "Velvet · FM-Tasten"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.23,
+        0.077,
+        0.144,
+        0.012,
+        0.059,
+        0.006
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "adsr": [
+        0.006,
+        0.84,
+        0.59,
+        0.48
+      ],
+      "cutoff": 3240,
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 3.8,
+      "brightnessDecay": 0.24,
+      "gain": 1,
+      "sampleBank": null,
+      "studio": {
+        "edge": [
+          "fm",
+          1,
+          5,
+          1.56
+        ],
+        "colour": [
+          "fm",
+          2,
+          3,
+          0.84
+        ],
+        "spread": 3.1,
+        "width": 0.79,
+        "body": 0.64,
+        "bite": 0.31,
+        "fade": 0.23,
+        "side": 0.125,
+        "rise": 0.061
+      }
+    },
+    {
+      "id": "studio-prism",
+      "group": "studio-synth",
+      "name": {
+        "en": "Prism · glass pluck",
+        "tr": "Prism · cam tınılı pluck",
+        "de": "Prism · Glasklang"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.108,
+        0.41,
+        0.026,
+        0.13,
+        0.064,
+        0.03,
+        0.095
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "adsr": [
+        0.003,
+        0.39,
+        0.39,
+        0.235
+      ],
+      "cutoff": 1470,
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 1.18,
+      "brightnessDecay": 0.098,
+      "gain": 1,
+      "sampleBank": null,
+      "studio": {
+        "edge": [
+          "fm",
+          3,
+          7,
+          1.77
+        ],
+        "colour": [
+          "pulse",
+          0.305,
+          1.2
+        ],
+        "spread": 5.3,
+        "width": 0.88,
+        "body": 0.57,
+        "bite": 0.45,
+        "fade": 0.12,
+        "side": 0.17,
+        "rise": 0.017
+      }
+    },
+    {
+      "id": "studio-drift",
+      "group": "studio-synth",
+      "name": {
+        "en": "Drift · analog pad",
+        "tr": "Drift · analog pad",
+        "de": "Drift · Analog-Pad"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.49,
+        0.33,
+        0.23,
+        0.19,
+        0.15,
+        0.13,
+        0.11,
+        0.08,
+        0.063,
+        0.056,
+        0.046,
+        0.039,
+        0.037,
+        0.026,
+        0.019
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ],
+      "adsr": [
+        0.24,
+        0.68,
+        0.94,
+        0.92
+      ],
+      "cutoff": 2490,
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.49,
+      "gain": 1,
+      "sampleBank": null,
+      "studio": {
+        "edge": [
+          "saw",
+          1,
+          0.84
+        ],
+        "colour": [
+          "saw",
+          1,
+          1.09
+        ],
+        "spread": 6.1,
+        "width": 0.95,
+        "body": 0.48,
+        "bite": 0.12,
+        "fade": 0.49,
+        "side": 0.297,
+        "rise": 0.41
+      }
+    },
+    {
+      "id": "studio-orbit",
+      "group": "studio-synth",
+      "name": {
+        "en": "Orbit · pulse lead",
+        "tr": "Orbit · darbe dalgalı solo",
+        "de": "Orbit · Puls-Lead"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.52,
+        0.085,
+        0.24,
+        0.21,
+        0.062,
+        0.165,
+        0.118,
+        0.043,
+        0.115,
+        0.079,
+        0.023
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "adsr": [
+        0.014,
+        0.29,
+        0.8,
+        0.165
+      ],
+      "cutoff": 3540,
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.135,
+      "gain": 1,
+      "sampleBank": null,
+      "studio": {
+        "edge": [
+          "pulse",
+          0.168,
+          0.84
+        ],
+        "colour": [
+          "pulse",
+          0.324,
+          1.16
+        ],
+        "spread": 3.9,
+        "width": 0.55,
+        "body": 0.53,
+        "bite": 0.26,
+        "fade": 0.084,
+        "side": 0.173,
+        "rise": 0.05
+      }
+    },
+    {
+      "id": "studio-current",
+      "group": "studio-synth",
+      "name": {
+        "en": "Current · analog bass",
+        "tr": "Current · analog bas",
+        "de": "Current · Analogbass"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.36,
+        0.45,
+        0.072,
+        0.163,
+        0.06,
+        0.098,
+        0.032,
+        0.069,
+        0.018,
+        0.036,
+        0.01
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "adsr": [
+        0.004,
+        0.27,
+        0.68,
+        0.133
+      ],
+      "cutoff": 742,
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.087,
+      "gain": 1,
+      "sampleBank": null,
+      "studio": {
+        "edge": [
+          "saw",
+          0.79,
+          0.92
+        ],
+        "colour": [
+          "pulse",
+          0.431,
+          1.23
+        ],
+        "spread": 2.65,
+        "width": 0.38,
+        "body": 0.77,
+        "bite": 0.27,
+        "fade": 0.067,
+        "side": 0.117,
+        "rise": 0.037
+      }
+    },
+    {
+      "id": "studio-tide",
+      "group": "studio-synth",
+      "name": {
+        "en": "Tide · FM bass",
+        "tr": "Tide · FM bas",
+        "de": "Tide · FM-Bass"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.13,
+        0.109,
+        0.276,
+        0.038,
+        0.024,
+        0.115,
+        0.034,
+        0.01,
+        0.04
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "adsr": [
+        0.003,
+        0.145,
+        0.55,
+        0.098
+      ],
+      "cutoff": 1100,
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.052,
+      "gain": 1,
+      "sampleBank": null,
+      "studio": {
+        "edge": [
+          "fm",
+          1,
+          3,
+          2.88
+        ],
+        "colour": [
+          "fm",
+          2,
+          5,
+          1.05
+        ],
+        "spread": 4.6,
+        "width": 0.47,
+        "body": 0.77,
+        "bite": 0.415,
+        "fade": 0.058,
+        "side": 0.109,
+        "rise": 0.046
+      }
+    },
+    {
+      "id": "studio-coast",
+      "group": "studio-synth",
+      "name": {
+        "en": "Coast · chorus keys",
+        "tr": "Coast · koro efektli tuşlular",
+        "de": "Coast · Chorus-Tasten"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.1,
+        0.357,
+        0.066,
+        0.19,
+        0.049,
+        0.12,
+        0.03,
+        0.079,
+        0.021,
+        0.047
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "adsr": [
+        0.012,
+        0.62,
+        0.7,
+        0.335
+      ],
+      "cutoff": 2220,
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.32,
+      "gain": 1,
+      "sampleBank": null,
+      "studio": {
+        "edge": [
+          "pulse",
+          0.253,
+          1.22
+        ],
+        "colour": [
+          "pulse",
+          0.466,
+          1.07
+        ],
+        "spread": 7.8,
+        "width": 0.89,
+        "body": 0.54,
+        "bite": 0.217,
+        "fade": 0.34,
+        "side": 0.264,
+        "rise": 0.098
+      }
+    },
+    {
+      "id": "studio-ember",
+      "group": "studio-synth",
+      "name": {
+        "en": "Ember · poly brass",
+        "tr": "Ember · synth bakır üflemeliler",
+        "de": "Ember · Synth-Bläser"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.73,
+        0.49,
+        0.37,
+        0.31,
+        0.225,
+        0.21,
+        0.139,
+        0.11,
+        0.083,
+        0.05
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "adsr": [
+        0.069,
+        0.26,
+        0.82,
+        0.343
+      ],
+      "cutoff": 1690,
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.26,
+      "gain": 1,
+      "sampleBank": null,
+      "studio": {
+        "edge": [
+          "saw",
+          1,
+          0.77
+        ],
+        "colour": [
+          "vowel",
+          3.3,
+          7.1,
+          1.46
+        ],
+        "spread": 3.6,
+        "width": 0.74,
+        "body": 0.535,
+        "bite": 0.26,
+        "fade": 0.15,
+        "side": 0.197,
+        "rise": 0.069
+      }
+    },
+    {
+      "id": "studio-mirage",
+      "group": "studio-synth",
+      "name": {
+        "en": "Mirage · air choir",
+        "tr": "Mirage · nefesli koro",
+        "de": "Mirage · Luftiger Chor"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.145,
+        0.087,
+        0.19,
+        0.27,
+        0.198,
+        0.111,
+        0.013,
+        0.019,
+        0.082,
+        0.048,
+        0.03
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "adsr": [
+        0.18,
+        0.605,
+        0.83,
+        0.88
+      ],
+      "cutoff": 3970,
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1,
+      "sampleBank": null,
+      "studio": {
+        "edge": [
+          "vowel",
+          2.4,
+          6.6,
+          0.91
+        ],
+        "colour": [
+          "vowel",
+          5.7,
+          10.9,
+          1.15
+        ],
+        "spread": 4.9,
+        "width": 0.91,
+        "body": 0.46,
+        "bite": 0.18,
+        "fade": 0.56,
+        "side": 0.248,
+        "rise": 0.42
+      }
+    },
+    {
+      "id": "studio-bloom",
+      "group": "studio-synth",
+      "name": {
+        "en": "Bloom · crystalline pad",
+        "tr": "Bloom · kristal pad",
+        "de": "Bloom · Kristall-Pad"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.056,
+        0.04,
+        0.166,
+        0.013,
+        0.026,
+        0.092,
+        0.032,
+        0.007,
+        0.063
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "adsr": [
+        0.098,
+        0.81,
+        0.82,
+        0.94
+      ],
+      "cutoff": 5300,
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.6,
+      "gain": 1,
+      "sampleBank": null,
+      "studio": {
+        "edge": [
+          "fm",
+          4,
+          3,
+          1.6
+        ],
+        "colour": [
+          "fm",
+          7,
+          6,
+          0.86
+        ],
+        "spread": 2.1,
+        "width": 0.96,
+        "body": 0.46,
+        "bite": 0.238,
+        "fade": 0.47,
+        "side": 0.217,
+        "rise": 0.94
+      }
+    },
+    {
+      "id": "studio-neon",
+      "group": "studio-synth",
+      "name": {
+        "en": "Neon · saw lead",
+        "tr": "Neon · testere dalgalı solo",
+        "de": "Neon · Sägezahn-Lead"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.531,
+        0.382,
+        0.286,
+        0.232,
+        0.193,
+        0.166,
+        0.148,
+        0.127,
+        0.106,
+        0.091,
+        0.087,
+        0.077,
+        0.071,
+        0.061,
+        0.05
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ],
+      "adsr": [
+        0.008,
+        0.29,
+        0.77,
+        0.205
+      ],
+      "cutoff": 4650,
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.2,
+      "gain": 1,
+      "sampleBank": null,
+      "studio": {
+        "edge": [
+          "fm",
+          1,
+          2,
+          2.36
+        ],
+        "colour": [
+          "saw",
+          0.94,
+          0.99
+        ],
+        "spread": 8.3,
+        "width": 0.81,
+        "body": 0.496,
+        "bite": 0.186,
+        "fade": 0.12,
+        "side": 0.242,
+        "rise": 0.062
+      }
+    },
+    {
+      "id": "studio-pulse",
+      "group": "studio-synth",
+      "name": {
+        "en": "Relay · muted sequencer",
+        "tr": "Relay · kısa sekans",
+        "de": "Relay · Kurze Sequenz"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.021,
+        0.665,
+        0.08,
+        0.212,
+        0.013,
+        0.146,
+        0.069,
+        0.194,
+        0.008,
+        0.059
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "adsr": [
+        0.002,
+        0.164,
+        0.415,
+        0.078
+      ],
+      "cutoff": 1130,
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 0.521,
+      "brightnessDecay": 0.063,
+      "gain": 1,
+      "sampleBank": null,
+      "studio": {
+        "edge": [
+          "pulse",
+          0.117,
+          0.81
+        ],
+        "colour": [
+          "fm",
+          3,
+          4,
+          1.8
+        ],
+        "spread": 6.86,
+        "width": 0.8,
+        "body": 0.61,
+        "bite": 0.311,
+        "fade": 0.071,
+        "side": 0.18,
+        "rise": 0.031
+      }
     }
   ]
 }

@@ -257,8 +257,8 @@ def check_new_kit_audio(page):
 
 def check_hand(page, base, shared_song):
     page.goto(base + "/camera/")
-    expect(page.locator("#tone option")).to_have_count(130)
-    expect(page.locator("#tone optgroup")).to_have_count(15)
+    expect(page.locator("#tone option")).to_have_count(142)
+    expect(page.locator("#tone optgroup")).to_have_count(16)
     page.fill("#toneSearch", "selpe")
     page.click('#toneMatches button[data-tone="selpe-baglama"]')
     expect(page.locator("#tone")).to_have_value("selpe-baglama")
