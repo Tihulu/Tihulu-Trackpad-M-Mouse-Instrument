@@ -27,7 +27,7 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
   let saved;
   try {saved=JSON.parse(localStorage.getItem(preference));} catch {}
   let settings=normalizeParts(saved,SEQUENCE_PATTERNS), bpm=tempo(saved?.bpm);
-  let routes=normalizePartRoutes(saved?.routes,{arp:'triangle',bass:'sine',drums:'studio'});
+  let routes=normalizePartRoutes(saved?.routes,{arp:'studio-prism',bass:'studio-current',drums:'studio'});
   let partOutputs={},routeEditor=null;
   let meter=normalizeMeter(saved?.meter??settings.drums.meter);
   settings.drums=withMeter(settings.drums,meter);
@@ -282,7 +282,7 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
     routeEditor=mountPartRouting({element:routeHolder,routes,ports:getPartPorts?.()??[],
       voices:handTones.map(t=>[t.id,t.name[cameraLanguage]??t.name.en]),
       drumVoices:drumBanks.map(d=>[d.id,d.name[cameraLanguage==='tr'?1:0]]),
-      lang:cameraLanguage,defaults:{arp:'triangle',bass:'sine',drums:'studio'},
+      lang:cameraLanguage,defaults:{arp:'studio-prism',bass:'studio-current',drums:'studio'},
       onConnect:onConnectPartMidi,onChange(next){
         if(output||starting){release();void releaseIdle?.();}
         routes=next;save();status();
@@ -342,7 +342,7 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
       kit=validatedKit(raw.kit);
       grooveMetronome=raw.grooveMetronome===true;
       if(output||starting)release();
-      routes=normalizePartRoutes(raw.routes,{arp:'triangle',bass:'sine',drums:'studio'});
+      routes=normalizePartRoutes(raw.routes,{arp:'studio-prism',bass:'studio-current',drums:'studio'});
       save();configure();render();
     },
   };

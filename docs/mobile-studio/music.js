@@ -19,7 +19,7 @@ export const DRUM_NOTES = Object.freeze(Object.fromEntries(DRUMS.map(({id,note})
 const DRUM_IDS = new Map(Object.entries(DRUM_NOTES).reverse().map(([name, pitch]) => [pitch, name]));
 const toneIds = new Set(DRUM_KIT_TONES.map(({id})=>id));
 export const drumTone = id => toneIds.has(id)?id:'studio';
-const defaults = {chords:'keys',arp:'synth',bass:'bass',trackpad:'keys'};
+const defaults = {chords:'grand-piano',arp:'studio-prism',bass:'studio-current',trackpad:'grand-piano'};
 export const partSound = (part,id) => isPadSound(id)?id:defaults[part];
 export const BUS = Object.freeze({chords: 0, arp: 1, bass: 2, drums: 3, air: 4, helper: 0, trackpad: 5});
 export const MIX_PARTS = Object.freeze(['chords', 'arp', 'bass', 'rhythm']);

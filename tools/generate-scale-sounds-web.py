@@ -13,6 +13,28 @@ SOURCE = next((ROOT / relative for relative in ("Resources/scale-piano/sound-ban
 TARGET = SOURCE.with_suffix(".js")
 
 
+def validate_studio(sound):
+    """Bound the four-layer spectral renderer, including carrier and FM index."""
+    patch = sound["studio"]
+    numbers = lambda values: all(isinstance(v, (int, float)) and math.isfinite(v) for v in values)
+    def valid(shape, *args):
+        if not numbers(args):
+            return False
+        if shape == "fm" and len(args) == 3:
+            return all(int(x) == x and 1 <= x <= 8 for x in args[:2]) and .01 <= args[2] <= 4
+        if shape == "vowel" and len(args) == 3:
+            return 1 < args[0] < args[1] <= 32 and .1 <= args[2] <= 5
+        if shape in ("pulse", "saw") and len(args) == 2:
+            return .01 <= args[0] <= (1 if shape == "saw" else .99) and .5 <= args[1] <= 2
+        return False
+
+    bounds = {"spread": 12, "width": 1, "body": 1, "bite": .6, "fade": 3, "side": .4, "rise": 3}
+    if (sound["kind"] != "harmonic" or sound["pair"] or
+            not all(valid(*patch[k]) for k in ("edge", "colour")) or
+            not all(numbers([patch[k]]) and 0 < patch[k] <= limit for k, limit in bounds.items())):
+        raise ValueError("Invalid Studio synth recipe: " + sound["id"])
+
+
 def validate(bank):
     if bank.get("schema") != 1:
         raise ValueError("Unsupported Scale Piano sound catalog schema")
@@ -50,6 +72,8 @@ def validate(bank):
             raise ValueError("Sound gain, detune or noise is unbounded: " + key)
         if sound["naturalDecay"] > 15 or sound["brightnessDecay"] > 5:
             raise ValueError("Unbounded sound decay: " + key)
+        if sound["group"] == "studio-synth" or "studio" in sound:
+            validate_studio(sound)
         if sound["kind"] == "sample":
             if sound["sampleBank"] not in samples or sound["partials"] or sound["ratios"] or sound["adsr"] != [0, 0, 0, 0]:
                 raise ValueError("Recorded sounds must select an actual sample bank: " + key)

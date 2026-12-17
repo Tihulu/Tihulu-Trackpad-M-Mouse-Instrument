@@ -10,7 +10,7 @@ import {drumBanks,drumKit,drumVoices,resolveDrumHit} from '../../docs/camera/dru
 
 const models=PIANO_PRESETS.filter(p=>p.kind!=='sample');
 test('the offline Hand catalog matches every playable model and preserves its own basic waves',()=>{
-  assert.equal(handTones.length,130);
+  assert.equal(handTones.length,142);
   assert.deepEqual(handTones.slice(0,3).map(p=>p.id),['triangle','sine','sawtooth']);
   assert.deepEqual(handToneGroups.slice(1),PIANO_GROUPS);
   assert.deepEqual(handTones.slice(3),models);
@@ -58,11 +58,19 @@ test('Hand plays fractional pitches using the correct wave, pairs and bell modes
   for(const p of handTones){
     const voice=factory(p.id,pitch,17);
     voice.strike(0,.01,42,hz);voice.begin(0,node());voice.strike(.16,.01,115,hz);
-    const ratios=p.kind==='inharmonic'?p.ratios:p.pair?[1,1]:[1];
+    const ratios=p.studio?[1,1,1,1]:p.kind==='inharmonic'?p.ratios:p.pair?[1,1]:[1];
     assert.deepEqual(voice.oscillators.map(o=>o.ratio),ratios,p.id);
     for(const {osc,ratio,offset} of voice.oscillators){
       assert.ok(osc.started&&osc.frequency.value===hz*ratio&&osc.detune.value===17+offset,p.id);
-      if(p.kind==='harmonic')assert.deepEqual(osc.wave,Float32Array.from([0,...p.partials]),p.id);
+      if(p.studio)assert.ok(osc.wave.some(x=>x!==0),p.id);
+      else if(p.kind==='harmonic')assert.deepEqual(osc.wave,Float32Array.from([0,...p.partials]),p.id);
+    }
+    if(p.studio){
+      const parts=voice.oscillators;
+      assert.deepEqual(parts.map(o=>o.offset),[0,0,-p.studio.spread,p.studio.spread]);
+      assert.ok(parts[0].osc.wave[1]>0);
+      assert.ok(parts.slice(1).every(o=>o.osc.wave[1]===0),'detuned layers cannot shift the root');
+      assert.notDeepEqual(parts[0].osc.wave,parts[1].osc.wave);
     }
     voice.stop(.55);voice.detach();
     assert.ok(voice.oscillators.every(o=>o.osc.stopped),p.id);

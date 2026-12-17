@@ -4,8 +4,8 @@
 export const ACCOMPANIMENT_PARTS=Object.freeze(['arp','bass','drums']);
 const modes=new Set(['follow','internal','midi','both']);
 const base=Object.freeze({
-  arp:Object.freeze({mode:'follow',port:'',channel:3,voice:'synth'}),
-  bass:Object.freeze({mode:'follow',port:'',channel:4,voice:'bass'}),
+  arp:Object.freeze({mode:'follow',port:'',channel:3,voice:'studio-prism'}),
+  bass:Object.freeze({mode:'follow',port:'',channel:4,voice:'studio-current'}),
   drums:Object.freeze({mode:'follow',port:'',channel:10,voice:'studio'})
 });
 const isChannel=n=>Number.isInteger(Number(n))&&Number(n)>=1&&Number(n)<=16;

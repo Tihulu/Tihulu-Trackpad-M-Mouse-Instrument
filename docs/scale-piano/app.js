@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {studioEnabled,installStudioSwitch,hasRecording,warmRange} from '../shared/studio-bank.mjs';
 import {createMidiPanel,mountMidiPanel} from '../mobile-studio/midi-panel.js';
 import {normalizeNoteRange,noteInRange} from '../mobile-studio/note-range.js';
 import {ProgramProfiles,profilesFromHost,selectInstrumentProfile} from '../mobile-studio/instrument-profiles.js';
@@ -246,7 +247,12 @@ function paintRoute(){
   }
   $('routeHint').textContent=text.trim();pitchCheck.refresh();
 }
+let refreshStudio;
+function recordedPatch(sound){
+  return sound.kind==='sample' || (studioEnabled() && sound.id!=='kanun' && hasRecording(sound.id));
+}
 function paintSound(){
+  refreshStudio?.();
   const sound=PIANO_PRESETS.find(p=>p.id===state.preset);
   const local=state.mode!=='midi';
   $('chordInstrument').disabled=!local;
@@ -255,7 +261,7 @@ function paintSound(){
   $('preset').disabled=!local;$('soundBank').disabled=!local;$('openSoundFinder').disabled=!local;
   if(!local && soundFinder.open)soundFinder.close();
   if(!local){$('soundInfo').textContent=t('midiSound');return;}
-  const kind=t(sound.kind==='sample'?'recorded':'modeled');
+  const kind=t(recordedPatch(sound)?'recorded':'modeled');
   const behavior=t(sound.kind==='sample' || sound.naturalDecay>0 ? 'decaying':'continuous');
   $('soundInfo').textContent=kind+' · '+behavior+(state.mode==='both'?' '+t('receiverSound'):'');
 }
@@ -318,7 +324,7 @@ function renderSounds(){
     const group=soundGroups.get(sound.group);
     const index=foldSound([texts(sound.name),sound.id,texts(group.name),visible.get(sound.id),
       ...[sound.name.en,group.name.en].map(name=>window.tihuluScaleSoundLabel?.(name)),
-      sound.kind==='sample'?'recorded kayıt':'model modeled'].join(' '));
+      recordedPatch(sound)?'recorded kayıt':'model modeled'].join(' '));
     return (!query || words.length>0) && words.every(word=>index.includes(word));
   });
   $('favoriteFilter').setAttribute('aria-pressed',String(favoriteFilter));
@@ -365,7 +371,8 @@ soundResults.onclick=async event=>{
     const request=++previewTicket;previewButton=button;previewState(button,true);
     // Keep the selected tonic's pitch class in a useful listening register.
     const patch=PIANO_PRESETS.find(p=>p.id===preview);
-    const tonic=(patch.group==='bass'?36:60)+state.tonic%12;
+    const bass=patch.group==='bass'||['studio-current','studio-tide'].includes(patch.id);
+    const tonic=(bass?36:60)+state.tonic%12;
     const ok=await engine.previewSound(preview,tonic,()=>{
       previewState(button,false);
       if(previewButton===button)previewButton=null;
@@ -794,6 +801,9 @@ function centerPitch(){engine.releaseControl('screen:pitch');}
 for(const event of ['pointerup','pointercancel','keyup','blur'])$('pitch').addEventListener(event,centerPitch);
 $('sustain').onchange=e=>{pitchCheck.stop();engine.control('sustain',e.target.checked?127:0);};
 $('preset').onchange=e=>chooseSound(e.target.value);
+refreshStudio=installStudioSwitch($('preset'),{id:()=>state.preset==='kanun'?'kanun-model':state.preset,
+  muted:()=>state.mode==='midi',onMode:paintSound});
+$('chordInstrument').addEventListener('change',e=>warmRange(null,e.target.value));
 $('chordInstrument').onchange=e=>{
   songSets?.stop();customSets?.stop();releaseSongPads();
   state.chordInstrument=e.target.value;save();

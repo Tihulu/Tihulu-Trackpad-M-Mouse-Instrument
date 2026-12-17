@@ -1,0 +1,172 @@
+voice	layer	take	library	path
+kick	1	1	v	Samples/kickmic/kick/kickmic_kick_snoff_vl1_rr1.flac
+kick	1	1	v	Samples/mid/kick/mid_kick_snoff_vl1_rr1.flac
+kick	1	2	v	Samples/kickmic/kick/kickmic_kick_snoff_vl1_rr2.flac
+kick	1	2	v	Samples/mid/kick/mid_kick_snoff_vl1_rr2.flac
+kick	3	1	v	Samples/kickmic/kick/kickmic_kick_snoff_vl3_rr1.flac
+kick	3	1	v	Samples/mid/kick/mid_kick_snoff_vl3_rr1.flac
+kick	3	2	v	Samples/kickmic/kick/kickmic_kick_snoff_vl3_rr2.flac
+kick	3	2	v	Samples/mid/kick/mid_kick_snoff_vl3_rr2.flac
+kick	4	1	v	Samples/kickmic/kick/kickmic_kick_snoff_vl4_rr1.flac
+kick	4	1	v	Samples/mid/kick/mid_kick_snoff_vl4_rr1.flac
+kick	4	2	v	Samples/kickmic/kick/kickmic_kick_snoff_vl4_rr2.flac
+kick	4	2	v	Samples/mid/kick/mid_kick_snoff_vl4_rr2.flac
+snare	6	0	v	Samples/snaremic/snare/snaremic_snare_center_vl6.flac
+snare	6	0	v	Samples/mid/snare/mid_snare_center_vl6.flac
+snare	8	0	v	Samples/snaremic/snare/snaremic_snare_center_vl8.flac
+snare	8	0	v	Samples/mid/snare/mid_snare_center_vl8.flac
+snare	18	0	v	Samples/snaremic/snare/snaremic_snare_center_vl18.flac
+snare	18	0	v	Samples/mid/snare/mid_snare_center_vl18.flac
+snare	20	0	v	Samples/snaremic/snare/snaremic_snare_center_vl20.flac
+snare	20	0	v	Samples/mid/snare/mid_snare_center_vl20.flac
+snare	26	0	v	Samples/snaremic/snare/snaremic_snare_center_vl26.flac
+snare	26	0	v	Samples/mid/snare/mid_snare_center_vl26.flac
+snare	28	0	v	Samples/snaremic/snare/snaremic_snare_center_vl28.flac
+snare	28	0	v	Samples/mid/snare/mid_snare_center_vl28.flac
+snare	33	0	v	Samples/snaremic/snare/snaremic_snare_center_vl33.flac
+snare	33	0	v	Samples/mid/snare/mid_snare_center_vl33.flac
+snare	35	0	v	Samples/snaremic/snare/snaremic_snare_center_vl35.flac
+snare	35	0	v	Samples/mid/snare/mid_snare_center_vl35.flac
+closedhat	1	1	v	Samples/mid/hh/mid_hh_closed_vl1_rr1.flac
+closedhat	1	2	v	Samples/mid/hh/mid_hh_closed_vl1_rr2.flac
+closedhat	3	1	v	Samples/mid/hh/mid_hh_closed_vl3_rr1.flac
+closedhat	3	2	v	Samples/mid/hh/mid_hh_closed_vl3_rr2.flac
+closedhat	4	1	v	Samples/mid/hh/mid_hh_closed_vl4_rr1.flac
+closedhat	4	2	v	Samples/mid/hh/mid_hh_closed_vl4_rr2.flac
+clap	1	1	c	Idiophones/Struck Idiophones/Claps/Clap_rr1.wav
+clap	1	2	c	Idiophones/Struck Idiophones/Claps/Clap_rr2.wav
+openhat	1	1	v	Samples/mid/hh/mid_hh_open_vl1_rr1.flac
+openhat	1	2	v	Samples/mid/hh/mid_hh_open_vl1_rr2.flac
+openhat	3	1	v	Samples/mid/hh/mid_hh_open_vl3_rr1.flac
+openhat	3	2	v	Samples/mid/hh/mid_hh_open_vl3_rr2.flac
+pedalhat	1	1	v	Samples/mid/hh/mid_hh_pedal_vl1_rr1.flac
+pedalhat	1	2	v	Samples/mid/hh/mid_hh_pedal_vl1_rr2.flac
+pedalhat	3	1	v	Samples/mid/hh/mid_hh_pedal_vl3_rr1.flac
+pedalhat	3	2	v	Samples/mid/hh/mid_hh_pedal_vl3_rr2.flac
+rim	4	0	v	Samples/mid/snare/mid_snare_crossstick_vl4.flac
+rim	6	0	v	Samples/mid/snare/mid_snare_crossstick_vl6.flac
+rim	12	0	v	Samples/mid/snare/mid_snare_crossstick_vl12.flac
+rim	14	0	v	Samples/mid/snare/mid_snare_crossstick_vl14.flac
+tomlow	5	0	v	Samples/mid/ltom/mid_ltom_center_vl5.flac
+tomlow	7	0	v	Samples/mid/ltom/mid_ltom_center_vl7.flac
+tomlow	12	0	v	Samples/mid/ltom/mid_ltom_center_vl12.flac
+tomlow	14	0	v	Samples/mid/ltom/mid_ltom_center_vl14.flac
+tomhigh	5	0	v	Samples/mid/htom/mid_htom_center_vl5.flac
+tomhigh	7	0	v	Samples/mid/htom/mid_htom_center_vl7.flac
+tomhigh	12	0	v	Samples/mid/htom/mid_htom_center_vl12.flac
+tomhigh	14	0	v	Samples/mid/htom/mid_htom_center_vl14.flac
+crash	1	1	v	Samples/mid/crash/mid_crash_crash_vl1_rr1.flac
+crash	1	2	v	Samples/mid/crash/mid_crash_crash_vl1_rr2.flac
+crash	3	1	v	Samples/mid/crash/mid_crash_crash_vl3_rr1.flac
+crash	3	2	v	Samples/mid/crash/mid_crash_crash_vl3_rr2.flac
+ride	1	1	v	Samples/mid/ride/mid_ride_ride_vl1_rr1.flac
+ride	1	2	v	Samples/mid/ride/mid_ride_ride_vl1_rr2.flac
+ride	3	1	v	Samples/mid/ride/mid_ride_ride_vl3_rr1.flac
+ride	3	2	v	Samples/mid/ride/mid_ride_ride_vl3_rr2.flac
+ridebell	2	1	v	Samples/mid/ride/mid_ride_bell_vl2_rr1.flac
+ridebell	2	2	v	Samples/mid/ride/mid_ride_bell_vl2_rr2.flac
+darbukadum	1	1	c	Membranophones/Struck Membranophones/Darbuka/Darbuka_1_hit_vl1_rr1.wav
+darbukadum	1	2	c	Membranophones/Struck Membranophones/Darbuka/Darbuka_1_hit_vl1_rr2.wav
+darbukadum	2	1	c	Membranophones/Struck Membranophones/Darbuka/Darbuka_1_hit_vl2_rr1.wav
+darbukadum	2	2	c	Membranophones/Struck Membranophones/Darbuka/Darbuka_1_hit_vl2_rr2.wav
+darbukatek	1	1	c	Membranophones/Struck Membranophones/Darbuka/Darbuka_2_hit_vl1_rr1.wav
+darbukatek	1	2	c	Membranophones/Struck Membranophones/Darbuka/Darbuka_2_hit_vl1_rr2.wav
+darbukatek	2	1	c	Membranophones/Struck Membranophones/Darbuka/Darbuka_2_hit_vl2_rr1.wav
+darbukatek	2	2	c	Membranophones/Struck Membranophones/Darbuka/Darbuka_2_hit_vl2_rr2.wav
+darbukaka	1	1	c	Membranophones/Struck Membranophones/Darbuka/Darbuka_3_hit_vl1_rr1.wav
+darbukaka	1	2	c	Membranophones/Struck Membranophones/Darbuka/Darbuka_3_hit_vl1_rr2.wav
+darbukaka	2	1	c	Membranophones/Struck Membranophones/Darbuka/Darbuka_3_hit_vl2_rr1.wav
+darbukaka	2	2	c	Membranophones/Struck Membranophones/Darbuka/Darbuka_3_hit_vl2_rr2.wav
+darbukaslap	1	1	c	Membranophones/Struck Membranophones/Darbuka/Darbuka_4_hit_vl1_rr1.wav
+darbukaslap	1	2	c	Membranophones/Struck Membranophones/Darbuka/Darbuka_4_hit_vl1_rr2.wav
+darbukaslap	2	1	c	Membranophones/Struck Membranophones/Darbuka/Darbuka_4_hit_vl2_rr1.wav
+darbukaslap	2	2	c	Membranophones/Struck Membranophones/Darbuka/Darbuka_4_hit_vl2_rr2.wav
+cajonbass	mp	1	c	Idiophones/Struck Idiophones/Cajon/Cajon_hit2_mp_rr1.wav
+cajonbass	mp	2	c	Idiophones/Struck Idiophones/Cajon/Cajon_hit2_mp_rr2.wav
+cajonbass	f	1	c	Idiophones/Struck Idiophones/Cajon/Cajon_hit2_f_rr1.wav
+cajonbass	f	2	c	Idiophones/Struck Idiophones/Cajon/Cajon_hit2_f_rr2.wav
+cajonslap	mp	1	c	Idiophones/Struck Idiophones/Cajon/Cajon_hit1_mp_rr1.wav
+cajonslap	mp	2	c	Idiophones/Struck Idiophones/Cajon/Cajon_hit1_mp_rr2.wav
+cajonslap	f	1	c	Idiophones/Struck Idiophones/Cajon/Cajon_hit1_f_rr1.wav
+cajonslap	f	2	c	Idiophones/Struck Idiophones/Cajon/Cajon_hit1_f_rr2.wav
+frame	2	1	c	Membranophones/Struck Membranophones/Frame Drum/HDrumL_Hit_v2_rr1_Sum.wav
+frame	2	2	c	Membranophones/Struck Membranophones/Frame Drum/HDrumL_Hit_v2_rr2_Sum.wav
+frame	3	1	c	Membranophones/Struck Membranophones/Frame Drum/HDrumL_Hit_v3_rr1_Sum.wav
+frame	3	2	c	Membranophones/Struck Membranophones/Frame Drum/HDrumL_Hit_v3_rr2_Sum.wav
+framemute	2	1	c	Membranophones/Struck Membranophones/Frame Drum/HDrumL_HitMuted_v2_rr1_Sum.wav
+framemute	2	2	c	Membranophones/Struck Membranophones/Frame Drum/HDrumL_HitMuted_v2_rr2_Sum.wav
+framemute	3	1	c	Membranophones/Struck Membranophones/Frame Drum/HDrumL_HitMuted_v3_rr1_Sum.wav
+framemute	3	2	c	Membranophones/Struck Membranophones/Frame Drum/HDrumL_HitMuted_v3_rr2_Sum.wav
+bassdrum	3	1	c	Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v3_rr1_Sum.wav
+bassdrum	3	2	c	Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v3_rr2_Sum.wav
+bassdrum	7	1	c	Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v7_rr1_Sum.wav
+bassdrum	7	2	c	Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v7_rr2_Sum.wav
+bongohigh	1	1	v	Samples/perc/close/bongoh/BongoH_Hit1_v1_rr1_Close.wav
+bongohigh	1	2	v	Samples/perc/close/bongoh/BongoH_Hit1_v1_rr2_Close.wav
+bongohigh	3	1	v	Samples/perc/close/bongoh/BongoH_Hit1_v3_rr1_Close.wav
+bongohigh	3	2	v	Samples/perc/close/bongoh/BongoH_Hit1_v3_rr2_Close.wav
+bongolow	1	1	v	Samples/perc/close/bongol/BongoL_Hit1_v1_rr1_Close.wav
+bongolow	1	2	v	Samples/perc/close/bongol/BongoL_Hit1_v1_rr2_Close.wav
+bongolow	3	1	v	Samples/perc/close/bongol/BongoL_Hit1_v3_rr1_Close.wav
+bongolow	3	2	v	Samples/perc/close/bongol/BongoL_Hit1_v3_rr2_Close.wav
+congaopen	1_50	1	v	Samples/perc/close/conga/Conga_22_HitN_1_50_rr1_Close.wav
+congaopen	1_50	2	v	Samples/perc/close/conga/Conga_22_HitN_1_50_rr2_Close.wav
+congaopen	101_127	1	v	Samples/perc/close/conga/Conga_22_HitN_101_127_rr1_Close.wav
+congaopen	101_127	2	v	Samples/perc/close/conga/Conga_22_HitN_101_127_rr2_Close.wav
+congalow	1_40	1	v	Samples/perc/close/tumba/Tumba_24_HitN_1_40_rr1_Close.wav
+congalow	1_40	2	v	Samples/perc/close/tumba/Tumba_24_HitN_1_40_rr2_Close.wav
+congalow	101_127	1	v	Samples/perc/close/tumba/Tumba_24_HitN_101_127_rr1_Close.wav
+congalow	101_127	2	v	Samples/perc/close/tumba/Tumba_24_HitN_101_127_rr2_Close.wav
+congamute	1_70	1	v	Samples/perc/close/conga/Conga_17_HitHM1_1_70_rr1_Close.wav
+congamute	1_70	2	v	Samples/perc/close/conga/Conga_17_HitHM1_1_70_rr2_Close.wav
+congamute	71_127	1	v	Samples/perc/close/conga/Conga_17_HitHM1_71_127_rr1_Close.wav
+congamute	71_127	2	v	Samples/perc/close/conga/Conga_17_HitHM1_71_127_rr2_Close.wav
+timbale	2	1	v	Samples/perc/oh/timbales/timb13_vl2_rr1.wav
+timbale	2	2	v	Samples/perc/oh/timbales/timb13_vl2_rr2.wav
+timbale	4	1	v	Samples/perc/oh/timbales/timb13_vl4_rr1.wav
+timbale	4	2	v	Samples/perc/oh/timbales/timb13_vl4_rr2.wav
+claves	1	1	v	Samples/perc/close/claves/Claves1_Hit_v1_rr1_Close.wav
+claves	1	2	v	Samples/perc/close/claves/Claves1_Hit_v1_rr2_Close.wav
+claves	3	1	v	Samples/perc/close/claves/Claves1_Hit_v3_rr1_Close.wav
+claves	3	2	v	Samples/perc/close/claves/Claves1_Hit_v3_rr2_Close.wav
+woodblock	2	1	v	Samples/perc/oh/woodblock/woodblock_hi_vl2_rr1.wav
+woodblock	2	2	v	Samples/perc/oh/woodblock/woodblock_hi_vl2_rr2.wav
+woodblock	5	1	v	Samples/perc/oh/woodblock/woodblock_hi_vl5_rr1.wav
+woodblock	5	2	v	Samples/perc/oh/woodblock/woodblock_hi_vl5_rr2.wav
+cowbell	1	1	v	Samples/perc/close/cowbell/Cowbell1_Normal_v1_rr1_Close.wav
+cowbell	1	2	v	Samples/perc/close/cowbell/Cowbell1_Normal_v1_rr2_Close.wav
+cowbell	3	1	v	Samples/perc/close/cowbell/Cowbell1_Normal_v3_rr1_Close.wav
+cowbell	3	2	v	Samples/perc/close/cowbell/Cowbell1_Normal_v3_rr2_Close.wav
+guiro	1	1	v	Samples/perc/close/guiro/Guiro_Fast_rr1_Close.wav
+guiro	1	2	v	Samples/perc/close/guiro/Guiro_Fast_rr2_Close.wav
+agogo	1	1	v	Samples/perc/close/agogo/Agogo_High_v1_rr1_Close.wav
+agogo	1	2	v	Samples/perc/close/agogo/Agogo_High_v1_rr2_Close.wav
+agogo	2	1	v	Samples/perc/close/agogo/Agogo_High_v2_rr1_Close.wav
+agogo	2	2	v	Samples/perc/close/agogo/Agogo_High_v2_rr2_Close.wav
+agogolow	1	1	v	Samples/perc/close/agogo/Agogo_Low_v1_rr1_Close.wav
+agogolow	1	2	v	Samples/perc/close/agogo/Agogo_Low_v1_rr2_Close.wav
+agogolow	2	1	v	Samples/perc/close/agogo/Agogo_Low_v2_rr1_Close.wav
+agogolow	2	2	v	Samples/perc/close/agogo/Agogo_Low_v2_rr2_Close.wav
+shaker	1	D	v	Samples/perc/close/shaker/LShaker_Shake1D_rr1_Close.wav
+shaker	1	U	v	Samples/perc/close/shaker/LShaker_Shake1U_rr1_Close.wav
+tambourine	1	1	c	Idiophones/Struck Idiophones/Tambourine 1/Tamb1_Hit_v1_rr1_Mid.wav
+tambourine	2	1	c	Idiophones/Struck Idiophones/Tambourine 1/Tamb1_Hit_v2_rr1_Mid.wav
+tambshake	1	1	v	Samples/perc/close/tambourine/Tamb1_Shake_rr1_Close.wav
+tambshake	1	2	v	Samples/perc/close/tambourine/Tamb1_Shake_rr2_Close.wav
+triangle	1	1	v	Samples/perc/close/triangle/Triangle1_Hit_v1_rr1_Close.wav
+triangle	2	1	v	Samples/perc/close/triangle/Triangle1_Hit_v2_rr1_Close.wav
+fingerzils	1	1	c	Idiophones/Struck Idiophones/Finger Cymbals/Fing_Cymb.wav
+gong	light2	1	c	Idiophones/Struck Idiophones/Gong 2/hit_light2.mp3
+gong	full1	1	c	Idiophones/Struck Idiophones/Gong 2/hit_full1.mp3
+bendirdum	soft	1	t	bendir-dum-soft.wav
+bendirdum	alt	1	t	bendir-dum-alt.wav
+bendirdum	loud	1	t	bendir-dum-loud.wav
+bendirtek	soft	1	t	bendir-tek-soft.wav
+bendirtek	alt	1	t	bendir-tek-alt.wav
+bendirtek	loud	1	t	bendir-tek-loud.wav
+kudumlow	soft	1	t	kudum-low-soft.wav
+kudumlow	alt	1	t	kudum-low-alt.wav
+kudumlow	loud	1	t	kudum-low-loud.wav
+kudumhigh	soft	1	t	kudum-high-soft.wav
+kudumhigh	alt	1	t	kudum-high-alt.wav
+kudumhigh	loud	1	t	kudum-high-loud.wav

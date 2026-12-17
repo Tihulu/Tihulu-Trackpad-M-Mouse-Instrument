@@ -1,3 +1,4 @@
+import {installStudioSwitch,warmRange} from '../shared/studio-bank.mjs';
 import {createMidiPanel,mountMidiPanel} from './midi-panel.2d803ff178512544d0764586cab01a26db745f60.js';
 import {normalizeNoteRange,noteInRange} from './note-range.2d803ff178512544d0764586cab01a26db745f60.js';
 import {profilesFromHost,selectInstrumentProfile} from './instrument-profiles.2d803ff178512544d0764586cab01a26db745f60.js';
@@ -721,7 +722,7 @@ let instrumentOutput=ui.output.value;
 const midiTuningKey="tihulu.handStudio.midiTuning.v1";
 try { if (localStorage.getItem(midiTuningKey)==="melody") ui.midiTuning.value="melody"; } catch {}
 const toneKey="tihulu.handStudio.tone.v1";
-let currentTone="triangle";
+let currentTone="grand-piano";
 try {
   const saved=localStorage.getItem(toneKey);
   if (isHandTone(saved)) currentTone=saved;
@@ -771,6 +772,7 @@ function renderTones() {
     ui.tone.append(section);
   }
   ui.tone.value=currentTone;
+  installStudioSwitch(ui.tone);
   const label=cameraLanguage==="tr"?"Enstrüman ara":"Search instruments";
   ui.toneSearch.placeholder=label;
   ui.toneSearch.setAttribute("aria-label",label);
@@ -782,7 +784,7 @@ function chooseTone(id) {
   // retain their own envelopes and fractional pitches until their owner lets go.
   const output=(session || songRun)?.output;
   if(output && ui.output.value==="synth")output.setTone(id);
-  currentTone=id;ui.tone.value=id;ui.toneSearch.value="";
+  currentTone=id;ui.tone.value=id;ui.toneSearch.value="";ui.tone.dispatchEvent(new Event("tihulu-tone"));warmRange(null,id);
   putCameraText(ui.tonePreviewNotes,"");
   renderToneSearch();
   try {localStorage.setItem(toneKey,id);} catch { /* Session only. */ }
@@ -1599,7 +1601,7 @@ async function createAccompanimentPartOutput(part,route) {
       const port=mode==='midi'?midi?.outputs.get(route.port):null;
       if(mode==='midi'&&(!port||port.state!=='connected'))
         throw Error('The '+part+' MIDI destination is not connected. Connect MIDI first.');
-      const tone=isHandTone(route.voice)?route.voice:(part==='bass'?'sine':'triangle');
+      const tone=isHandTone(route.voice)?route.voice:(part==='bass'?'studio-current':'studio-prism');
       const sink=await createGestureOutput({mode,port,channel:part==='drums'?10:route.channel,
         microtonal:mode==='midi'&&microtonal(),midiTuning:'poly',tone,controllers:[]});
       opened.push(sink);

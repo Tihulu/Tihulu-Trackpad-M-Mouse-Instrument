@@ -46,10 +46,10 @@ test('independent pad voices survive tuned chords, dry mute and live loop replay
   perf.inputNote(1,64,100,'keyboard');perf.inputNote(1,64,0,'keyboard');
   assert.equal(played.at(-1)[1],'ney');
   perf.sequenceNoteOn(1,36,90,'low','bass');perf.sequenceNoteOff(1,36,'low');
-  assert.equal(played.at(-1)[1],'bass');
+  assert.equal(played.at(-1)[1],'studio-current');
   assert.deepEqual(released,played.map(row=>row[2]));
   const invalid=sanitizePlayer({...p,noteSound:'unknown',chordSound:'__proto__',buttons:{0:{type:'note',note:60,sound:'bogus'}}},1);
-  assert.equal(invalid.noteSound,'keys');assert.equal(invalid.chordSound,'');assert.equal(invalid.buttons[0].sound,undefined);
+  assert.equal(invalid.noteSound,'grand-piano');assert.equal(invalid.chordSound,'');assert.equal(invalid.buttons[0].sound,undefined);
 });
 
 test('editable sixteen-step groove keeps silent tracks, skips late beats and never doubles a step on restart',()=>{
