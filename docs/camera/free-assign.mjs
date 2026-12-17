@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {parseFreePitches} from "./free-pitches.2f58e03c2de360fd69010d7c845f6ea7c6aa555d.mjs";
+import {parseFreePitches} from "./free-pitches.8927a64f01dcac09262c43e1e027385c0baafc23.mjs";
 
 // The editable draft never replaces a sounding assignment until Apply.
 export function createFreeAssignments({after,language,noteName,onAssign}) {
