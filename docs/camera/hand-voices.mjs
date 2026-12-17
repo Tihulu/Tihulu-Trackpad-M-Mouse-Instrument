@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {studioSample,startSampleNode,sampleCutoff} from '../shared/studio-bank.mjs';
-import {groups,models} from './hand-bank.2d803ff178512544d0764586cab01a26db745f60.mjs';
-import {strikeShape,strikeMode} from './tone-dynamics.2d803ff178512544d0764586cab01a26db745f60.mjs';
-import {studioLayers} from './studio-synth.mjs';
+import {groups,models} from './hand-bank.f3e42c6be5cf9b9dc845ad3d452733abef29f200.mjs';
+import {strikeShape,strikeMode} from './tone-dynamics.f3e42c6be5cf9b9dc845ad3d452733abef29f200.mjs';
+import {studioLayers} from './studio-synth.f3e42c6be5cf9b9dc845ad3d452733abef29f200.mjs';
 
 export {warmInstrument,installStudioSwitch} from '../shared/studio-bank.mjs';
 
