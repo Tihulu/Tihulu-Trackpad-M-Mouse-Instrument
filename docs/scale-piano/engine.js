@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {studioSample,startSampleNode,sampleCutoff,warmInstrument,warmRange} from '../shared/studio-bank.mjs';
 import {panelControls,controlCC,customAction,canonicalPanelAction} from '../mobile-studio/panel-controls.js';
 import {normalizeNoteRange,noteInRange} from '../mobile-studio/note-range.js';
 import {PIANO_PRESETS,PIANO_GROUPS} from './sound-bank.js';
+import {studioLayers} from '../camera/studio-synth.mjs';
 import {strikeShape,strikeMode} from '../camera/tone-dynamics.mjs';
 import {CHORD_PATCHES} from '../mobile-studio/pad-sounds.js';
 export {PIANO_PRESETS,PIANO_GROUPS};
@@ -95,32 +97,45 @@ class Synth {
     if(this.pan)later(this.pan.pan,(values.pan-64)/(values.pan<64?64:63),t);
     for(const voice of this.live)voice.shape?.(values);
   }
-  playSample(bank,pitch,velocity,wheel) {
+  playSample(bank,pitch,velocity,wheel,zone=null) {
     const ctx=this.ctx, t=ctx.currentTime;
-    const closest=bank.reduce((best,item)=>Math.abs(pitch-item.midi)<Math.abs(pitch-best.midi)?item:best);
-    const source=ctx.createBufferSource(),amp=ctx.createGain();
-    source.buffer=closest.buffer;source.playbackRate.value=2**((pitch-closest.midi)/12);
+    const closest=zone || bank.reduce((best,item)=>Math.abs(pitch-item.midi)<Math.abs(pitch-best.midi)?item:best);
+    const source=startSampleNode(ctx,closest,pitch),amp=ctx.createGain();
+    const filter=zone?ctx.createBiquadFilter():null;
+    const factor=id=>2**(6*((this.values?.[id] ?? 64)-64)/127);
     source.detune.value=wheel*100;this.depth.connect(source.detune);
-    const level=.82*(velocity/127)**.72;
-    amp.gain.setValueAtTime(.00001,t);amp.gain.linearRampToValueAtTime(level,t+.004);
-    source.connect(amp);amp.connect(this.volume);
+    const level=(zone?.gain??1)*(zone ? (zone.buffer.numberOfChannels===2 ? .73 : .68) : .82)*(velocity/127)**(zone ? .9 : .72);
+    const attack=zone?.release ? .0015*factor('attack') : .004;
+    amp.gain.setValueAtTime(.00001,t);amp.gain.linearRampToValueAtTime(level,t+attack);
+    if(filter){
+      filter.type='lowpass';filter.Q.value=.4;
+      filter.frequency.value=sampleCutoff(ctx,zone,velocity);
+      source.connect(filter);filter.connect(amp);
+    }else source.connect(amp);
+    amp.connect(this.volume);
     let finished=false, releaseStage=null;
     const voice={
+      recorded:true,
+      shape:values=>{
+        if(!filter)return;
+        later(filter.frequency,Math.min(ctx.sampleRate*.46,sampleCutoff(ctx,zone,velocity)*2**(5*(values.brightness-104)/127)),ctx.currentTime,.009);
+        later(filter.Q,.4+8*values.resonance/127,ctx.currentTime);
+      },
       glide:pitchRamp(ctx,pitch,[[source.playbackRate,source.playbackRate.value]]),
       bend:semitones=>{if(!finished)later(source.detune,semitones*100,ctx.currentTime,.007);},
       stop:(immediate=false)=>{
         if (finished || (releaseStage && !immediate)) return;
-        const now=ctx.currentTime, end=now+(immediate ? .006 : .19);
-        releaseStage=envelopeRelease(amp.gain,now,end,level*Math.min(1,(now-t)/.004),releaseStage);
+        const now=ctx.currentTime, end=now+(immediate ? .006 : zone?zone.release*factor('release'):.19);
+        releaseStage=envelopeRelease(amp.gain,now,end,level*Math.min(1,(now-t)/attack),releaseStage);
         source.stop(end+.004);
       },
     };
     source.onended=()=>{
       finished=true;this.live.delete(voice);
       try {this.depth.disconnect(source.detune);} catch {}
-      source.disconnect();amp.disconnect();
+      source.disconnect();filter?.disconnect();amp.disconnect();
     };
-    source.start(t);this.register(voice);return voice;
+    voice.shape(this.values??normal);source.start(t);this.register(voice);return voice;
   }
   get atCapacity(){return this.live.size>=64;}
   register(voice) {
@@ -134,6 +149,9 @@ class Synth {
     this.live.add(voice);
   }
   play(sound,pitch,velocity,wheel) {
+    // Scale Piano has a separate explicit recorded kanun program.
+    const zone=sound.id!=='kanun' && studioSample(this.ctx,sound.id,pitch,velocity);
+    if(zone)return this.playSample(null,pitch,velocity,wheel,zone);
     const ctx=this.ctx,t=ctx.currentTime,freq=440*2**((pitch-69)/12);
     const amp=ctx.createGain(), filter=ctx.createBiquadFilter();
     filter.type='lowpass'; filter.Q.value=.6;
@@ -153,7 +171,7 @@ class Synth {
     const naturalEnd=sound.naturalDecay ? t+attack+decay+sound.naturalDecay*Math.max(.001,Math.log(body/.00001)) : null;
     if(naturalEnd)level.exponentialRampToValueAtTime(.00001,naturalEnd);
     const normalization=1/sound.partials.reduce((sum,n)=>sum+Math.abs(n),0);
-    if (sound.kind==='harmonic' && !this.waves.has(sound.id)) {
+    if (!sound.studio && sound.kind==='harmonic' && !this.waves.has(sound.id)) {
       const imaginary=Float32Array.from([0,...sound.partials]);
       // Use the same explicit partial normalization as the native renderers.
       this.waves.set(sound.id,ctx.createPeriodicWave(new Float32Array(imaginary.length),imaginary,{disableNormalization:true}));
@@ -167,17 +185,25 @@ class Synth {
       for (const [osc] of oscillators) { try {this.depth.disconnect(osc.detune);} catch {} }
       for (const node of nodes) node.disconnect();
     };
-    const oscillator=(detune,volume,ratio=1)=>{
-      const osc=ctx.createOscillator(), blend=ctx.createGain();
-      if(sound.kind==='harmonic')osc.setPeriodicWave(this.waves.get(sound.id));
+    const tone=(wave,detune,destination,ratio=1)=>{
+      const osc=ctx.createOscillator();
+      if(wave)osc.setPeriodicWave(wave);
       else osc.type='sine';
       osc.frequency.value=freq*ratio;
-      osc.detune.value=wheel*100+detune; blend.gain.value=volume*normalization;
-      if(ratio>1)strikeMode(blend.gain,volume*normalization,ratio,sound,strength,t);
-      osc.connect(blend);blend.connect(filter);this.depth.connect(osc.detune);
-      sources.push(osc);oscillators.push([osc,detune]);nodes.push(osc,blend);osc.start(t);
+      osc.detune.value=wheel*100+detune;
+      osc.connect(destination);this.depth.connect(osc.detune);
+      sources.push(osc);oscillators.push([osc,detune]);nodes.push(osc);osc.start(t);
     };
-    if(sound.kind==='inharmonic'){
+    const oscillator=(detune,volume,ratio=1)=>{
+      const blend=ctx.createGain();blend.gain.value=volume*normalization;
+      if(ratio>1)strikeMode(blend.gain,volume*normalization,ratio,sound,strength,t);
+      blend.connect(filter);nodes.push(blend);
+      tone(this.waves.get(sound.id),detune,blend,ratio);
+    };
+    if(sound.studio){
+      const strike=studioLayers(ctx,sound,filter,nodes,tone);
+      strike(t,attack,strength);
+    }else if(sound.kind==='inharmonic'){
       // Bells and struck bars need their own noninteger modes. The catalog
       // bounds this to eight sine sources, and modes above Nyquist are omitted.
       for(let i=0;i<sound.ratios.length;i++)if(freq*sound.ratios[i]<nyquist && sound.partials[i])
@@ -269,6 +295,7 @@ export class PianoEngine {
     this.bendRange=range;
     if (this.receiverRange!==previousRange) this.initialized.clear();
     if (wheelChanged)this.updateBends();
+    if(this.mode!=='midi' && this.synth && preset!=='kanun')warmRange(this.synth.ctx,preset);
     if (preset==='kanun-sampled' && this.synth && this.mode!=='midi') void this.preloadSamples();
     this.onChange();
   }
@@ -279,6 +306,7 @@ export class PianoEngine {
       if (!this.synth || this.synth.ctx.state==='closed') {
         this.synth=new Synth(this.createContext());this.synth.controls(this.controls);
         this.sampleTask=null;this.sampleBank=null;this.audioGeneration++;
+        if(this.preset!=='kanun')warmRange(this.synth.ctx,this.preset);
       }
       if(this.preset==='kanun-sampled') void this.preloadSamples();
       if (this.synth.ctx.state==='running') return Promise.resolve(true);
@@ -308,6 +336,7 @@ export class PianoEngine {
     if(!ready){this.stopPreview();return false;}
     const synth=this.synth;
     const bank=sound.kind==='sample'?await this.preloadSamples():null;
+    if(id!=='kanun')await warmInstrument(synth.ctx,id,pitch,100);
     if(this.preview!==pending)return false;
     if(synth!==this.synth || synth.atCapacity || synth.ctx.state!=='running' || (sound.kind==='sample'&&!bank)){
       this.stopPreview();return false;

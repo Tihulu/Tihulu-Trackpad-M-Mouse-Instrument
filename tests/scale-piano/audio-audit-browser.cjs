@@ -6,7 +6,9 @@ const fs=require('node:fs');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 async function renderCatalog(){
-  const {PianoEngine,PIANO_PRESETS}=await import('./engine.js');
+  // The legacy spectral contracts below exercise the original model engine.
+      (await import('../shared/studio-bank.mjs')).setStudioMode(false,false);
+      const {PianoEngine,PIANO_PRESETS}=await import('./engine.js');
   const rate=32000,pitch=60.25,fundamental=440*2**((pitch-69)/12);
   const offline=(seconds,sampleRate=rate)=>{
     const context=new OfflineAudioContext(1,Math.ceil(seconds*sampleRate),sampleRate);
@@ -89,6 +91,34 @@ async function renderCatalog(){
   top.configure({preset:'celesta'});top.noteOn('above-nyquist',127,127);
   const inaudible=await lowRate.startRendering();
   return {records,spectra,ranges,lowRate:{finite:[...inaudible.getChannelData(0)].every(Number.isFinite),live:top.synth.live.size}};
+}
+
+// Check both stereo channels. A mono-only audition would miss a collapsed
+// image or a panner left sounding after a stop during an active slide.
+async function renderStudioLayers(){
+  const {PianoEngine,PIANO_PRESETS}=await import('./engine.js');
+  const rate=48000, rows=[];
+  const rms=(arr,s,e)=>Math.sqrt(arr.slice(rate*s,rate*e).reduce((sum,v)=>sum+v*v,0)/((e-s)*rate));
+  for (const patch of PIANO_PRESETS.filter(p=>p.studio)) {
+    const ctx=new OfflineAudioContext(2,rate*3,rate);
+    Object.defineProperty(ctx,'state',{get:()=>'running'});
+    const engine=new PianoEngine({createContext:()=>ctx});
+    engine.configure({preset:patch.id});
+    await engine.startAudio();
+    engine.noteOn('test',60.25,52);
+    const [reset,strong,slide,kill]=[.59,1.04,1.62,1.81].map(t=>ctx.suspend(t));
+    const render=ctx.startRendering();
+    await reset;engine.panic();await ctx.resume();
+    await strong;engine.noteOn('test',60.25,109);await ctx.resume();
+    await slide;engine.glide('test',63.12,310);await ctx.resume();
+    await kill;engine.panic();await ctx.resume();
+    const b=await render,left=b.getChannelData(0),right=b.getChannelData(1);
+    const ref=rms(left,1.14,1.52);
+    rows.push({id:patch.id,velocity:ref/rms(left,.1,.48),
+      width:rms(left.map((x,i)=>x-right[i]),1.14,1.52)/ref,
+      tail:Math.max(rms(left,2.5,2.99),rms(right,2.5,2.99))});
+  }
+  return rows;
 }
 
 async function renderLifecycle(){
@@ -308,8 +338,8 @@ async function check(url){
     const read=expression=>page.evaluate(expression);
     const catalog=await read('('+renderCatalog.toString()+')()');
     if(process.env.SCALE_SOUND_REPORT)fs.writeFileSync(process.env.SCALE_SOUND_REPORT,JSON.stringify({catalog},null,2)+'\n');
-    assert.equal(catalog.records.length,128);assert.equal(catalog.ranges.length,128);
-    assert.equal(new Set(catalog.records.map(sound=>sound.group)).size,14);
+    assert.equal(catalog.records.length,140);assert.equal(catalog.ranges.length,140);
+    assert.equal(new Set(catalog.records.map(sound=>sound.group)).size,15);
     assert.deepEqual(catalog.records.filter(sound=>sound.kind==='sample').map(sound=>sound.id),['kanun-sampled']);
     for(const sound of catalog.records){
       assert.deepEqual(sound.status,[],sound.id);assert.ok(sound.finite,sound.id+' nonfinite waveform');
@@ -317,15 +347,16 @@ async function check(url){
       assert.ok(Math.abs(sound.cents)<12,sound.id+' tuning error '+sound.cents+' cents');
     }
     const byId=new Map(catalog.records.map(record=>[record.id,record]));
-    assert.equal(byId.size,128);
+    assert.equal(byId.size,140);
     // Classify by the expected playing technique, never by the envelope under test.
     const plucked=new Set(['grand-piano','electric-piano','baglama','oud','kanun','tanbur','bright-piano','upright-piano','reed-electric-piano',
       'clavinet','harpsichord','nylon-guitar','steel-guitar','muted-guitar','harp','mandolin','pulse-keys',
       'marimba','vibraphone','glockenspiel','tubular-bell','celesta','finger-bass','picked-bass','acoustic-bass',
       'cura','divan-sazi','cumbus','felt-grand','tack-piano','fm-keys','pizzicato',
       'selpe-baglama','lavta','elektro-saz','cogur','fretless-bass','slap-bass','suitcase-ep','toy-piano','crotales','xylophone',
+      'studio-velvet','studio-prism','studio-pulse',
       ...catalog.records.filter(sound=>['world-strings','electric-guitars','percussion'].includes(sound.group)).map(sound=>sound.id)]);
-    assert.equal(plucked.size,68);
+    assert.equal(plucked.size,71);
     for(const id of plucked)assert.ok(byId.has(id),id+' missing');
     for(const sound of catalog.records){
       if(sound.kind==='sample')assert.equal(sound.late,0,'Recorded pluck must finish');
@@ -343,6 +374,13 @@ async function check(url){
     assert.ok(s.padBody>s.padAttack*2.5,'Pad lost its gradual attack');
     for(const sound of catalog.ranges)assert.ok(sound.finite&&sound.peak<1&&sound.energy>.001,'Keyboard span / dense chord: '+JSON.stringify(sound));
     assert.deepEqual(catalog.lowRate,{finite:true,live:0});
+    const studio=await read('('+renderStudioLayers.toString()+')()');
+    assert.equal(studio.length,12);
+    for(const result of studio){
+      assert.ok(result.velocity>1.3 && result.velocity<3,JSON.stringify(result));
+      assert.ok(result.width>.03 && result.width<1.6,JSON.stringify(result));
+      assert.ok(result.tail<.00001,JSON.stringify(result));
+    }
     const lifecycle=await read('('+renderLifecycle.toString()+')()');
     assert.deepEqual(lifecycle.selected,{active:0,live:0,audio:0});
     assert.equal(lifecycle.canceledAudio,0);assert.equal(lifecycle.panicTail,0);
@@ -351,7 +389,7 @@ async function check(url){
       assert.ok(context.cacheCurrent&&context.taskCurrent,JSON.stringify(context));
       assert.equal(context.oldLive,0);assert.equal(context.newLive,1);assert.equal(context.oldAudio,0);assert.ok(context.newAudio>1);
     }
-    assert.deepEqual(lifecycle.messages,{programs:[],banks:[],ons:128,offs:128});
+    assert.deepEqual(lifecycle.messages,{programs:[],banks:[],ons:140,offs:140});
     assert.deepEqual(lifecycle.midiOnlyPreview,{started:false,audioRequests:0,traffic:0});
     assert.deepEqual(lifecycle.fullPreview,{lastSlot:true,ends:1,afterKey:64,started:false,held:64,afterAttempt:64,live:64});
     const {preview:p,recordedPreview:r}=lifecycle;

@@ -1,15 +1,15 @@
-import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.2d803ff178512544d0764586cab01a26db745f60.mjs";
-import {SONG_REPERTOIRE,songTempoLabel} from "./song-repertoire.2d803ff178512544d0764586cab01a26db745f60.mjs";
-import {studioScales} from "./scale-catalog.2d803ff178512544d0764586cab01a26db745f60.mjs";
-import {adaptSongKey,normalizeSongKey,adaptSongPitch} from './song-key.2d803ff178512544d0764586cab01a26db745f60.mjs';
-import {songKeyCaption} from './song-key-control.2d803ff178512544d0764586cab01a26db745f60.mjs';
-import {createSongTransport} from "./song-player.2d803ff178512544d0764586cab01a26db745f60.mjs";
-import {songRhythm} from "./song-rhythm.2d803ff178512544d0764586cab01a26db745f60.mjs";
-import {drumStyleLabel} from "./drum-pattern.2d803ff178512544d0764586cab01a26db745f60.mjs";
-import {initialFingerBank,fingerSteps,mountFingerSets} from "./camera-presets.2d803ff178512544d0764586cab01a26db745f60.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.2d803ff178512544d0764586cab01a26db745f60.mjs";
+import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.f3e42c6be5cf9b9dc845ad3d452733abef29f200.mjs";
+import {SONG_REPERTOIRE,songTempoLabel} from "./song-repertoire.f3e42c6be5cf9b9dc845ad3d452733abef29f200.mjs";
+import {studioScales} from "./scale-catalog.f3e42c6be5cf9b9dc845ad3d452733abef29f200.mjs";
+import {adaptSongKey,normalizeSongKey,adaptSongPitch} from './song-key.f3e42c6be5cf9b9dc845ad3d452733abef29f200.mjs';
+import {songKeyCaption} from './song-key-control.f3e42c6be5cf9b9dc845ad3d452733abef29f200.mjs';
+import {createSongTransport} from "./song-player.f3e42c6be5cf9b9dc845ad3d452733abef29f200.mjs";
+import {songRhythm} from "./song-rhythm.f3e42c6be5cf9b9dc845ad3d452733abef29f200.mjs";
+import {drumStyleLabel} from "./drum-pattern.f3e42c6be5cf9b9dc845ad3d452733abef29f200.mjs";
+import {initialFingerBank,fingerSteps,mountFingerSets} from "./camera-presets.f3e42c6be5cf9b9dc845ad3d452733abef29f200.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.f3e42c6be5cf9b9dc845ad3d452733abef29f200.mjs";
 import {createSongDraft,normalizeSongDraft,compileSong,compileRepertoireBank,songID,songStyles,songTunings,songMeters,songNotes,
-  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.2d803ff178512544d0764586cab01a26db745f60.mjs";
+  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.f3e42c6be5cf9b9dc845ad3d452733abef29f200.mjs";
 
 const pitchNames = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
 const rounded = value => Number(value.toFixed(2));

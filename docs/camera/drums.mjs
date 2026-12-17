@@ -1,3 +1,10 @@
+import {prepareDrumRoom, drumTake} from '../shared/drum-room.mjs';
+import {installStudioSwitch} from '../shared/studio-bank.mjs';
+
+// This same module is bundled in the native pen-player archive.
+const kitSelect = globalThis.document?.getElementById?.('penKitSound');
+if (kitSelect) installStudioSwitch(kitSelect,{host:document.getElementById('kitScope'),drums:true});
+
 export const drumKit = Object.freeze([
   {id:"kick", name:"Kick", key:"a"},
   {id:"snare", name:"Snare", key:"s"},
@@ -392,6 +399,7 @@ export class AirDrumGesture {
 /** Bounded local percussion. Every voice ends independently of input delivery. */
 export function createDrumSynth(audioFactory = () => new (globalThis.AudioContext || globalThis.webkitAudioContext)()) {
   const context = audioFactory();
+  void prepareDrumRoom(context);
   const master = context.createGain();
   master.gain.value = .32;
   master.connect(context.destination);
@@ -450,6 +458,18 @@ export function createDrumSynth(audioFactory = () => new (globalThis.AudioContex
       for (const voice of voices) if (drumVoices[voice.id].family==="openHat") release(voice);
     }
     const at=context.currentTime;
+    const take = drumTake(context,id,velocity);
+    if (take) {
+      while (voices.size >= 24) release(voices.values().next().value);
+      const source = take.source, gain = context.createGain();
+      gain.gain.setValueAtTime(take.gain,at);
+      source.connect(gain); gain.connect(master);
+      const voice = {id, source, gain};
+      voices.add(voice);
+      source.onended = () => release(voice);
+      source.start(at);
+      return;
+    }
     for (const layer of layers) sound(id,velocity,layer,at);
   }
 

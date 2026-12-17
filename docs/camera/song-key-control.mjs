@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {studioScales} from './scale-catalog.2d803ff178512544d0764586cab01a26db745f60.mjs';
-import {adaptSongKey, normalizeSongKey, songKeySource} from './song-key.2d803ff178512544d0764586cab01a26db745f60.mjs';
+import {studioScales} from './scale-catalog.f3e42c6be5cf9b9dc845ad3d452733abef29f200.mjs';
+import {adaptSongKey, normalizeSongKey, songKeySource} from './song-key.f3e42c6be5cf9b9dc845ad3d452733abef29f200.mjs';
 
 const pitchNames=['C','C♯ / D♭','D','E♭ / D♯','E','F','F♯ / G♭','G','A♭ / G♯','A','B♭ / A♯','B'];
 const shortNames=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];

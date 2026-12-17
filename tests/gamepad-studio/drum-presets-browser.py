@@ -29,10 +29,10 @@ def check_pad_sounds(page, url):
     page.goto(url)
     page.click('[data-select-player="3"]')
     note, chord = page.locator("#note-sound-3"), page.locator("#chord-sound-3")
-    expect(note).to_have_value("keys")
+    expect(note).to_have_value("grand-piano")
     expect(chord).to_have_value("")
-    expect(note.locator("optgroup")).to_have_count(16)
-    expect(chord.locator("optgroup option")).to_have_count(142)
+    expect(note.locator("optgroup")).to_have_count(17)
+    expect(chord.locator("optgroup option")).to_have_count(154)
     note.select_option("baglama")
     chord.select_option("cinema-strings")
     page.locator('.pad-card [data-edit-button="0"]').click()
@@ -77,7 +77,7 @@ def check_pad_sounds(page, url):
     page.locator('[data-pad="1"]').click()
     assert page.evaluate("window.tones.slice(-3)") == [[n, 3, "selpe-baglama"] for n in (62, 65, 69)]
     page.locator('[data-select-player="1"]').click()
-    expect(page.locator("#note-sound-1")).to_have_value("keys")
+    expect(page.locator("#note-sound-1")).to_have_value("grand-piano")
     assert not errors, errors
 
 
@@ -170,7 +170,10 @@ def check(page, url, desktop_language=None):
     page.locator('[data-select-player="1"]').click()
     page.select_option("#role-select", "drums")
     expect(kit.locator(f'option[value="{saved_id}"]')).to_have_count(0)
-    expect(kit).to_have_value("house")
+    # Fresh players now share the sampled Studio kit. This built-in
+    # layout has the stable id "classic", independent of the Classic engine.
+    expect(kit).to_have_value("classic")
+    assert stored()[1]["kit"] == "studio"
     expect(follow).to_be_checked()
     page.locator('[data-select-player="0"]').click()
     expect(kit).to_have_value(saved_id)

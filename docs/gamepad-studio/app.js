@@ -1,3 +1,4 @@
+import {installStudioSwitch,warmRange} from '../shared/studio-bank.mjs';
 import {createMidiPanel,mountMidiPanel} from '../mobile-studio/midi-panel.js';
 import {profilesFromHost,selectInstrumentProfile,ProgramProfiles} from '../mobile-studio/instrument-profiles.js';
 import {attachRumble,findRumblePad} from './rumble.mjs?v=rumble-max-2';
@@ -562,6 +563,9 @@ function render(){
     refreshSourceLatches();
   }
   if(view==='play'){bindMapHighlights($('.controller-map'));updateSequenceStatus(selected);}
+  for(const node of document.querySelectorAll('select[data-field="noteSound"]'))installStudioSwitch(node,{host:node.parentElement});
+  const kitSelect=document.querySelector('select[data-field="kit"]');
+  if(kitSelect && !document.querySelector('.studio-mode'))installStudioSwitch(kitSelect,{drums:true});
   renderTransport();updateMonitor();
   restoreHeldButtons();
   if(view==='play') {
@@ -1981,5 +1985,8 @@ midiPanel=mountMidiPanel(panelRoot,{
 });
 window.addEventListener('tihulu-host-context',()=>midiPanel.refresh());
 new MutationObserver(()=>midiPanel.refresh()).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+document.addEventListener('change',e=>{
+  if(e.target.matches('select[data-field="chordSound"]'))warmRange(null,e.target.value);
+});
 render();gamepadPolling.start();
 if(!navigator.getGamepads)toast(tr('Bu tarayıcı kol girişini sunmuyor. Ekrandaki pad’ler ve klavye çalışır.','This browser does not expose gamepads. On-screen pads and keyboard remain available.'));

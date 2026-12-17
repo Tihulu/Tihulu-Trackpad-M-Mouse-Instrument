@@ -7,18 +7,18 @@ import {PIANO_PRESETS} from '../../docs/scale-piano/sound-bank.js';
 
 test('Pocket and Gamepad keep all original chord sounds distinct from the expanded piano models',()=>{
   const models=PIANO_PRESETS.filter(p=>p.kind!=='sample');
-  assert.equal(models.length,127);
+  assert.equal(models.length,139);
   assert.equal(CHORD_PATCHES.length,11);
-  assert.equal(PAD_SOUNDS.length,142);
-  assert.equal(new Set(PAD_SOUNDS.map(p=>p.id)).size,142);
-  assert.equal(PAD_SOUND_GROUPS.length,16);
+  assert.equal(PAD_SOUNDS.length,154);
+  assert.equal(new Set(PAD_SOUNDS.map(p=>p.id)).size,154);
+  assert.equal(PAD_SOUND_GROUPS.length,17);
   assert.equal(PAD_SOUNDS.filter(p=>p.group==='turkish').length,23);
   for(const group of PAD_SOUND_GROUPS)assert.ok(PAD_SOUNDS.some(p=>p.group===group.id),group.id);
   for(const language of ['en','tr','de']){
     const names=PAD_SOUNDS.map(p=>soundName(p.id,language));
     assert.ok(names.every(Boolean));
     assert.equal(new Set(names).size,names.length,language+' duplicate sound label');
-    assert.equal(new Set(PAD_SOUND_GROUPS.map(g=>g.name[language])).size,16);
+    assert.equal(new Set(PAD_SOUND_GROUPS.map(g=>g.name[language])).size,17);
   }
   for(const patch of [...CHORD_PATCHES,...models]){
     assert.equal(padModel(patch.id),patch,patch.id+' resolved to another recipe');

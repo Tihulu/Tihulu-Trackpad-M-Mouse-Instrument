@@ -1,5 +1,7 @@
 /* TIHULU SoundEngine. Web Audio pad instruments and percussion. */
+import {studioSample,startSampleNode,sampleCutoff,warmRange} from '../shared/studio-bank.mjs';
 import {DrumEngine} from './drum-engine.js';
+import {studioLayers} from '../camera/studio-synth.mjs';
 import {strikeShape,strikeMode} from '../camera/tone-dynamics.mjs';
 import {padModel} from './pad-sounds.js';
 import {panelControls} from './panel-controls.js';
@@ -91,6 +93,8 @@ export class SoundEngine extends DrumEngine {
           if (!Context) throw new Error('Web Audio is not available in this browser.');
           this.context = new Context({ latencyHint: 'interactive' });
           this._buildGraph();
+          this.prepareDrums?.();
+          warmRange(this.context,'grand-piano');
         }
         if (this.context.state !== 'running') await this.context.resume();
         this.lastError = this.ready ? '' : 'Audio is suspended. Press Start audio to try again.';
@@ -553,7 +557,7 @@ export class SoundEngine extends DrumEngine {
     if (player?.keys.get(voice.key) === voice) player.keys.delete(voice.key);
   }
 
-  _playModel(voice, model, velocity) {
+  _playModel(voice, model, velocity, attack) {
     const ctx = this.context, now = voice.started, frequency = voice.hz;
     const nyquist = ctx.sampleRate * .46;
     const filter = ctx.createBiquadFilter();
@@ -568,7 +572,11 @@ export class SoundEngine extends DrumEngine {
     voice.toneInput = filter;
     // Limit both RMS and summed peak across dense, microtonal chords.
     const norm = Math.min(1 / Math.hypot(...model.partials),1.9 / model.partials.reduce((a,b)=>a+b,0));
-    if (model.kind === 'harmonic' && ctx.createPeriodicWave) {
+    if (model.studio && ctx.createPeriodicWave) {
+      const strike = studioLayers(ctx,model,filter,voice.nodes,
+        (wave,cents,dest)=>this._noteOsc(voice,wave,1,1,dest,cents));
+      strike(now,attack,velocity);
+    } else if (model.kind === 'harmonic' && ctx.createPeriodicWave) {
       let wave = this._waves.get(model.id);
       if (!wave) {
         const imag = Float32Array.from([0,...model.partials]);
@@ -610,8 +618,10 @@ export class SoundEngine extends DrumEngine {
     if (!voice) return false;
     player.keys.set(key, voice);
     const now = this.context.currentTime;
+    const zone = studioSample(this.context,timbre,note,velocity);
     const model = padModel(timbre);
-    const sound = model ? {attack:model.adsr[0],decay:model.adsr[0]+model.adsr[1],
+    const sound = zone ? {attack:.0015,decay:.013,sustain:1,release:zone.release,level:.56*zone.gain,id:timbre}
+      : model ? {attack:model.adsr[0],decay:model.adsr[0]+model.adsr[1],
       sustain:model.adsr[2],release:model.adsr[3],level:.255*model.gain,id:model.id}
       : Object.hasOwn(NOTE_VOICES,timbre) ? NOTE_VOICES[timbre] : NOTE_VOICES.keys;
     const controls = player.controls;
@@ -619,14 +629,14 @@ export class SoundEngine extends DrumEngine {
     const decayEnd = attack + (sound.decay - sound.attack) * 2 ** (6 * (controls.decay - 64/127));
     voice.releaseTime = sound.release * 2 ** (6 * (controls.release - 64/127));
     voice.sound = sound;
-    const level = Math.pow(clamp(velocity, 0, 127) / 127, 1.25) * sound.level;
+    const level = Math.pow(clamp(velocity, 0, 127) / 127, zone ? .9 : 1.25) * sound.level;
     const frequency = 440 * Math.pow(2, (note - 69) / 12);
     voice.hz = frequency;
     voice.started = now;
     voice.layers = new Map();
     voice.gain.gain.setValueAtTime(.0001, now);
     voice.gain.gain.linearRampToValueAtTime(level, now + attack);
-    const natural = model?.naturalDecay;
+    const natural = !zone && model?.naturalDecay;
     const body = Math.max(.0001, level * sound.sustain * (natural ? Math.exp(-(decayEnd-attack)/natural) : 1));
     voice.gain.gain.exponentialRampToValueAtTime(body, now + decayEnd);
     if (natural) {
@@ -641,8 +651,24 @@ export class SoundEngine extends DrumEngine {
       filter.frequency.exponentialRampToValueAtTime(clamp(frequency * envelope.close, envelope.min, envelope.max), now + decayEnd);
       filter.connect(voice.gain); voice.nodes.push(filter); destination = filter;
     }
-    if (model) {
-      this._playModel(voice,model,clamp(velocity,0,127)/127);
+    if (zone) {
+      const source=startSampleNode(this.context,zone,note);
+      const filter=this.context.createBiquadFilter();
+      filter.type='lowpass';filter.Q.value=.4;
+      filter.frequency.value=sampleCutoff(this.context,zone,velocity);
+      filter.connect(destination);voice.nodes.push(filter);
+      source.detune.value=player.controls.pitch*200;
+      player.vibrato.connect(source.detune);
+      voice.modulationTargets.push(source.detune);
+      // The glide path works in Hz. Convert its target to a source-rate
+      // multiplier so fractional pitches, wheel and vibrato remain independent.
+      voice.pitched.push({osc:{frequency:source.playbackRate,detune:source.detune},
+        multiple:1/(440*2**((zone.midi-69)/12)),cents:0});
+      voice.recorded=true;
+      this._source(voice,source,filter);
+      destination=voice.toneInput=filter;
+    } else if (model) {
+      this._playModel(voice,model,clamp(velocity,0,127)/127,attack);
       if (voice.disposed) return false;
       destination = voice.toneInput;
     } else {

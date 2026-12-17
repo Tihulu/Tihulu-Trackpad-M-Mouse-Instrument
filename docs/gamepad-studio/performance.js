@@ -250,7 +250,7 @@ export class Performance {
     const custom=route.mode!=='follow';
     const record={key,slot,note,output:custom?route.port:player.midiOutput,
       channel:custom?route.channel:midiMainChannel(player),internal:route.internal,midi:route.midi,
-      voice:custom&&isPadSound(route.voice)?route.voice:tone};
+      voice:custom&&isPadSound(route.voice)?route.voice:(tone==='bass'?'studio-current':'studio-prism')};
     this.sequenceNotes.set(key,record);
     if (tone === 'bass') this.onRhythm('bass',note,velocity,slot);
     if (record.midi) {

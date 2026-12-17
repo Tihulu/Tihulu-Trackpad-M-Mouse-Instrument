@@ -220,7 +220,7 @@ test('reroute cleans the former destination; missed releases on disconnected por
   assert.ok(firstAttack>0);
   assert.ok(messages.slice(0,firstAttack).some(([s,cc])=>s===0xb1&&cc===120));
 });
-test('new sounds append after the original 96 stable IDs in host program order',()=>{
+test('new sounds append after the original 128 stable IDs in host program order',()=>{
   const legacy=['grand-piano','electric-piano','drawbar-organ','baglama','oud','kanun-sampled','kanun','ney',
     'tanbur','kemence','mey','analog-lead','warm-pad','pulse-keys','sub-bass','bright-piano','upright-piano',
     'reed-electric-piano','clavinet','harpsichord','church-organ','reed-organ','accordion','nylon-guitar',
@@ -234,16 +234,20 @@ test('new sounds append after the original 96 stable IDs in host program order',
     'fuzz-guitar','choir-ah','choir-oo','chamber-choir','vocal-air','vocoder','kalimba-bright',
     'handpan','steel-pan','music-box','wood-block','crystal-bowl','felt-grand','tack-piano',
     'fm-keys','harmonica','bandoneon','pizzicato','double-bass','piccolo','alto-sax',
-    'tenor-sax','bass-clarinet','muted-trumpet','tuba');
+    'tenor-sax','bass-clarinet','muted-trumpet','tuba',
+    'selpe-baglama','lavta','elektro-saz','cogur','g-clarinet','bas-kaval','sipsi','rebap',
+    'tar','setar','dombra','kora','fretless-bass','slap-bass','reese-bass','rubber-bass',
+    'suitcase-ep','toy-piano','harmonium','combo-organ','duduk','shakuhachi','tape-strings','sul-tasto',
+    'tongue-drum','bonang','crotales','xylophone','celeste-pad','sync-lead','ribbon-lead','dark-poly');
   assert.deepEqual(PIANO_PRESETS.slice(0,legacy.length).map(p=>p.id),legacy);
-  assert.equal(PIANO_PRESETS.length,128);
-  assert.equal(new Set(PIANO_PRESETS.map(p=>p.id)).size,128);
-  assert.equal(PIANO_GROUPS.length,14);
+  assert.equal(PIANO_PRESETS.length,140);
+  assert.equal(new Set(PIANO_PRESETS.map(p=>p.id)).size,140);
+  assert.equal(PIANO_GROUPS.length,15);
   assert.deepEqual(new Set(PIANO_PRESETS.map(p=>p.group)),new Set(PIANO_GROUPS.map(g=>g.id)));
   for(const lang of ['en','tr']){
     const labels=PIANO_PRESETS.map(p=>p.name[lang].trim());
     assert.ok(labels.every(Boolean));
-    assert.equal(new Set(labels).size,128,lang+' sound names must be distinct');
+    assert.equal(new Set(labels).size,140,lang+' sound names must be distinct');
   }
 });
 
