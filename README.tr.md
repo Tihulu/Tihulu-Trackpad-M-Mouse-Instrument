@@ -1,6 +1,6 @@
 # Tihulu Instrument
 
-**[Desktop Studio 0.1.24][desktop]** · macOS (Apple Silicon & Intel) · Windows x64 · Linux x64
+**[Desktop Studio 0.1.25][desktop]** · macOS (Apple Silicon & Intel) · Windows x64 · Linux x64
 
 [English](README.md#guide-english) | **Türkçe**
 
@@ -47,7 +47,9 @@ Pad’leri telefondan çalarsın, aynı Wi-Fi ağına bağlı bilgisayar da nota
 
 ## Mac uygulaması
 
-**[Desktop Studio][desktop]** Mac için ana uygulamadır. **Mac çalgıları → Mini Map** üzerinden trackpad, Magic Mouse, kapak pedalı ve Touch Bar’ı birlikte kullanabilirsin. [Windows ve Linux paketleri][desktop] de mevcut. Mac paketi yerel imzalıdır ve Apple noter onayı yoktur. Aşağıdaki komut işlemciyi seçer, SHA-256 değerini kontrol eder ve uygulamayı açar.
+**[Desktop Studio][desktop]** Mac için ana uygulamadır. **Mac çalgıları → Mini Map** üzerinden trackpad, Magic Mouse, kapak pedalı ve Touch Bar’ı birlikte kullanabilirsin. [Windows ve Linux paketleri][desktop] de mevcut. Mac paketi yerel imzalıdır ve Apple noter onayı yoktur. **Mac çalgıları → Arka plan → Çalgılar + MIDI** varsayılan seçimdir. **Donanımı başlat** düğmesine bastıktan sonra Logic Pro’ya geçsen de trackpad (Multitouch), Magic Mouse ve kapak pedalı çalışır. Touch Bar ve AppKit için Mac çalgıları penceresi önde olmalıdır. Durdurmak için bu pencereye dönüp **Esc** tuşuna bas.
+
+Güncellemeden önce Desktop Studio’dan **⌘Q** ile çık. Aşağıdaki komut işlemciyi seçer, SHA-256 değerini kontrol eder ve uygulamayı açar.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/main/install-studio.sh | sh
@@ -281,7 +283,7 @@ Homebrew yüklü bir Mac’te `brew install librsvg` komutu, birlikte verilen **
 [drums]: https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/camera/drums.html
 [gamepad]: https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/gamepad-studio/
 [piano]: https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/scale-piano/
-[desktop]: https://github.com/Tihulu/Tihulu-Web-Studio/releases/tag/desktop-v0.1.24
+[desktop]: https://github.com/Tihulu/Tihulu-Web-Studio/releases/tag/desktop-v0.1.25
 [stable-dmg]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/releases/download/v0.2.3/Tihulu-Trackpad-M-Mouse-Instrument-macOS.dmg
 [native-preview]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47900109229/artifacts/16098914726
 [native-guide]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/c1a87c4329a3de7e1c5f445abf67d24c89137a75/docs/NATIVE_MAC_STUDIO_PARITY.md

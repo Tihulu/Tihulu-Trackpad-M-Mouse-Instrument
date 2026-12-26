@@ -39,11 +39,11 @@ if [ "${TIHULU_INSTRUMENT_CHANNEL:-desktop}" = desktop ]; then
             if [ "$(sysctl -in sysctl.proc_translated 2>/dev/null || true)" = 1 ]; then chip=AppleSilicon; fi ;;
         *) fail "Unsupported processor." ;;
     esac
-    version=0.1.24
+    version=0.1.25
     previous=
     case "$chip" in
-        AppleSilicon) digest=9f08328d0911a206ad745a0e5ac76a4e88bf82dfab702ee8cf9536f673738ec8 ;;
-        Intel) digest=bf8330322f31989f9bfcb7335bf1a454afc3947ac7c8549afd90aeb7d7c72acf ;;
+        AppleSilicon) digest=68176d47c8b57d60e0e27a2a96553c390fee8054fd39b4f10bb8440a91213da3 ;;
+        Intel) digest=c76f2f2a15be4e45a1369a7f834da2e5b98e4f7ee68be88a526432acf6a82df7 ;;
     esac
     file="Tihulu-Desktop-Studio-$version-Mac-$chip.zip"
     url="https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v$version/$file"
