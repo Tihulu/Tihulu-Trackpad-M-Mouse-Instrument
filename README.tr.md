@@ -1,10 +1,12 @@
 # Tihulu Instrument
 
+**[Desktop Studio 0.1.24][desktop]** · macOS (Apple Silicon & Intel) · Windows x64 · Linux x64
+
 [English](README.md#guide-english) | **Türkçe**
 
-USB MIDI klavyenle makam çalabilir, telefonunu davula çevirebilir ya da klavyede bir akor tutarken Mac’in trackpad’iyle sese vibrato ekleyebilirsin. Tihulu’da tarayıcıdan çalabileceğin altı web stüdyosu, Mac donanımını kullanmak için Swift ile yazılmış bir uygulama ve DAW içinde bir yazılım enstrümanı çalmak için kullanabileceğin eklentiler var.
+USB MIDI klavyenle makam çalabilir, telefonunu davula çevirebilir ya da klavyede bir akor tutarken Mac’in trackpad’iyle sese vibrato ekleyebilirsin. Tihulu’da tarayıcıdan çalabileceğin altı web stüdyosu, Mac, Linux ve Windows için Desktop Studio ve DAW içinde bir yazılım enstrümanı çalmak için kullanabileceğin eklentiler var.
 
-**[Web stüdyolarını aç][catalog] · [Kararlı Mac uygulamasını indir][stable-dmg] · [macOS DAW eklentileri için hızlı kurucuyu indir][mac-quick] · [Linux VST3 paketini indir][linux-plugins]**
+**[Web stüdyolarını aç][catalog] · [Desktop Studio’yu indir][desktop] · [macOS DAW eklentileri için hızlı kurucuyu indir][mac-quick] · [Linux VST3 paketini indir][linux-plugins]**
 
 [Web stüdyoları](#web-studios) · [Telefondan DAW’a MIDI](#phone-to-daw) · [Mac uygulaması](#native-mac) · [DAW eklentileri](#daw-plugins) · [Logic Pro kurulumu](#logic-plugins) · [REAPER kurulumu](#reaper-plugins) · [Hızlı başlangıç](#tr-start)
 
@@ -12,7 +14,7 @@ USB MIDI klavyenle makam çalabilir, telefonunu davula çevirebilir ya da klavye
 | --- | --- |
 | Elindeki cihazla hemen çalmak | [Web kataloğunu aç][catalog], bir çalgı seç ve kendi sesini etkinleştir. |
 | Telefonda pad çalarken el hareketlerini, oyun kolunu ve klavyeyi aynı anda kullanmak | [Performance Studio’yu][performance] veya doğrudan [Stage görünümünü][stage] aç. |
-| Trackpad veya Magic Mouse ile çalmak ya da notaları Force Touch trackpad’de titreşim olarak hissetmek | [Bağımsız Mac uygulamasını (v0.2.3) indir][stable-dmg]. [Swift Studio önizlemesinde][native-preview] ayrıca dört çalgı ve bunları bir araya getiren Stage penceresi var. |
+| Trackpad veya Magic Mouse ile çalmak ya da notaları Force Touch trackpad’de titreşim olarak hissetmek | [Desktop Studio][desktop] → Mac çalgıları → Mini Map |
 | Logic Pro’da makam çalmak ve sese Touch Bar ya da pedalla ifade katmak | [Apple Silicon hızlı kurulum paketini indir][mac-quick] ve içindeki **Install Tihulu.command** dosyasına çift tıkla. |
 | Üç eklentiyi VST3 destekleyen başka bir DAW’da kullanmak | [Apple Silicon Mac][mac-plugins] veya [Linux x86_64][linux-plugins] paketini indir. Her iki ZIP’te de kurulum rehberi, lisanslar ve o sürüme ait kaynak kod var. [Sürüm notları ve sağlama toplamları][plugin-release] |
 
@@ -45,7 +47,15 @@ Pad’leri telefondan çalarsın, aynı Wi-Fi ağına bağlı bilgisayar da nota
 
 ## Mac uygulaması
 
-**Kararlı sürüm v0.2.3**, macOS 13 ve sonrasında çalışan, SwiftUI ile yazılmış bağımsız bir müzik uygulaması. Trackpad ve Magic Mouse’u birbirinden bağımsız kullanabilirsin. Örneğin birinde melodi, diğerinde General MIDI (GM) davulları çalabilirsin. Notaları CoreMIDI’ye gönderebilir, uyumlu bir Force Touch trackpad’de hissedebilir veya iki çıkışı aynı anda kullanabilirsin. **MIDI Helper** ile bir elinle klavyeyi çalarken diğer elinle vibrato, pitch bend, expression ve sustain kontrolü yapabilirsin. Uygulamada ayrıca **Voice** modu, nota ve davul adım dizileyicileri (step sequencer) ve ses dosyası ya da sistem sesini trackpad titreşimine dönüştürme seçenekleri var. Finder’da kararlı uygulamayı **Tihulu Trackpad & M. Mouse Instrument** adıyla görürsün. [Kararlı DMG’yi indir][stable-dmg] · [Kararlı sürümün tüm özellikleri](#stable-features)
+**[Desktop Studio][desktop]** Mac için ana uygulamadır. **Mac çalgıları → Mini Map** üzerinden trackpad, Magic Mouse, kapak pedalı ve Touch Bar’ı birlikte kullanabilirsin. [Windows ve Linux paketleri][desktop] de mevcut. Mac paketi yerel imzalıdır ve Apple noter onayı yoktur. Aşağıdaki komut işlemciyi seçer, SHA-256 değerini kontrol eder ve uygulamayı açar.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/main/install-studio.sh | sh
+```
+
+### Önceki Swift uygulaması
+
+**[Swift v0.2.3][stable-dmg]**, macOS 13 ve sonrasında çalışan, SwiftUI ile yazılmış bağımsız bir müzik uygulaması. Trackpad ve Magic Mouse’u birbirinden bağımsız kullanabilirsin. Örneğin birinde melodi, diğerinde General MIDI (GM) davulları çalabilirsin. Notaları CoreMIDI’ye gönderebilir, uyumlu bir Force Touch trackpad’de hissedebilir veya iki çıkışı aynı anda kullanabilirsin. **MIDI Helper** ile bir elinle klavyeyi çalarken diğer elinle vibrato, pitch bend, expression ve sustain kontrolü yapabilirsin. Uygulamada ayrıca **Voice** modu, nota ve davul adım dizileyicileri (step sequencer) ve ses dosyası ya da sistem sesini trackpad titreşimine dönüştürme seçenekleri var. Finder’da kararlı uygulamayı **Tihulu Trackpad & M. Mouse Instrument** adıyla görürsün. [Kararlı DMG’yi indir][stable-dmg] · [Kararlı sürümün tüm özellikleri](#stable-features)
 
 **Swift Studio önizlemesinde** dört çalgıyı birlikte açmak için **Play Setup → Open Stage → Swift instruments → All four** yolunu izle. Pocket, Hand, Gamepad ve Scale Piano’yu boyutunu ayarlayabileceğin tek bir Stage penceresinde çalabilir veya **Studio → Instrument windows** menüsünden her birini ayrı pencerede açabilirsin. Ek hazır ayarlar, mikserler ve çalma modları için çalgıların tam düzenleyicilerine de erişebilirsin. Trackpad, Magic Mouse, Touch Bar, MIDI Helper ve kapak kontrolleri **Mac controls** bölümünde. [Test edilen önizleme DMG paketi][native-preview] `c1a87c4` revizyonuna ait. Bu GitHub Actions paketini indirmek için GitHub’da oturum açman gerekiyor. [Önizleme rehberi ve cihaz bağlantıları][native-guide] · [Geliştirme dalı][native-pr]
 
@@ -124,7 +134,7 @@ Bir kanalın FX zincirini aç. Sırayla **Tihulu Touch Bar**, **Tihulu Lid Pedal
 
 - **Tarayıcıda çalmak için** [stüdyo kataloğunu aç][catalog]. Telefonda pad veya davul için [Pocket Studio][pocket], kamerayla nota ve akor için [Hand Studio][hand], iki kalemle davul için [Air Drums][drums], Xbox için [Gamepad Studio][gamepad], makamları klavyeden çalmak için [Scale Piano][piano] var. Dört ana çalgıyı aynı pencerede kullanmak için [Performance Studio Stage][stage] seç.
 - **Logic Pro için** [Mac hızlı kurucusunu indir][mac-quick]. ZIP’i açıp **Install Tihulu.command** dosyasına çift tıkla. Üç eklentinin yanında **OK** göründüğünde kurulum tamamdır. Logic zaten açıksa projeni kaydedip Logic’i yeniden aç. Bir **Software Instrument** kanalı aç. **Instrument** yuvasına **Tihulu Scale Piano**, üstündeki **MIDI FX** yuvalarına **Tihulu Touch Bar** ve **Tihulu Lid Pedal** ekle. Bir notayı basılı tutarken Lid Pedal'daki **Position** sürgüsünü oynatınca ses şiddeti değişir.
-- **Trackpad titreşimi ve Magic Mouse için** [bağımsız Mac uygulamasını indir][stable-dmg]. DAW’dan trackpad’e nota göndermek için **NoSpeaker Haptic MIDI In**, trackpad’den DAW’daki synth’e nota göndermek için **NoSpeaker Touch MIDI Out** portunu seç. Dört stüdyolu Swift arayüzü [Mac önizlemesinde][native-preview] yer alıyor.
+- **Trackpad ve Magic Mouse** · [Desktop Studio][desktop] → **MIDI ve titreşim**. DAW’dan titreşim için **Tihulu Haptic In**, DAW’da çalmak için **Tihulu Mac Studio** kullan.
 
 ## Kaynak kodu ve lisanslar
 
@@ -132,7 +142,7 @@ Web çalgılarının yayımlanan sürümleri [Pages kaynak ağacında](https://g
 
 ## Bağımsız Mac uygulaması için başvuru kılavuzu
 
-Aşağıdaki kurulum komutları, özellik listesi, MIDI ayarları ve tanılama adımları Mac uygulamasının kararlı sürümü içindir.
+Aşağıdaki kurulum komutları, özellik listesi, MIDI ayarları ve tanılama adımları önceki Swift uygulaması içindir.
 
 > Uygulama, **Cody Collier** tarafından MIT lisansıyla yayımlanan [os6/nospeaker](https://github.com/os6/nospeaker) projesine dayanır. Özgün kaynak kodu ve geliştirici atfı korunmuştur. TIHULU eklemelerinin sorumluluğu bu projeye aittir. Özgün geliştiricinin bu eklemeleri onayladığı anlamı çıkarılmamalıdır.
 
@@ -143,7 +153,7 @@ Aşağıdaki kurulum komutları, özellik listesi, MIDI ayarları ve tanılama a
 **Tek komutla kurulum.** Aşağıdaki komut yayımlanan en son DMG’yi kullanır. DMG’ye erişilemezse uygulamayı kaynak koddan derler.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/main/install-studio.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/main/install-studio.sh | TIHULU_INSTRUMENT_CHANNEL=release sh
 ```
 
 Komutla kurduktan sonra uygulamayı şöyle açabilirsin.
@@ -271,6 +281,7 @@ Homebrew yüklü bir Mac’te `brew install librsvg` komutu, birlikte verilen **
 [drums]: https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/camera/drums.html
 [gamepad]: https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/gamepad-studio/
 [piano]: https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/scale-piano/
+[desktop]: https://github.com/Tihulu/Tihulu-Web-Studio/releases/tag/desktop-v0.1.24
 [stable-dmg]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/releases/download/v0.2.3/Tihulu-Trackpad-M-Mouse-Instrument-macOS.dmg
 [native-preview]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47900109229/artifacts/16098914726
 [native-guide]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/c1a87c4329a3de7e1c5f445abf67d24c89137a75/docs/NATIVE_MAC_STUDIO_PARITY.md

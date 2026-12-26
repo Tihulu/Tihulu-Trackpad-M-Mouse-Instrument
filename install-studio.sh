@@ -30,6 +30,57 @@ MACOS_MAJOR="$(sw_vers -productVersion | awk -F. '{print $1}')"
 command -v curl >/dev/null 2>&1 || fail "curl is required."
 command -v ditto >/dev/null 2>&1 || fail "ditto is required."
 
+# Desktop Studio is the default. Keep explicit release/source requests on Swift.
+if [ "${TIHULU_INSTRUMENT_CHANNEL:-desktop}" = desktop ]; then
+    case "$(uname -m)" in
+        arm64) chip=AppleSilicon ;;
+        x86_64)
+            chip=Intel
+            if [ "$(sysctl -in sysctl.proc_translated 2>/dev/null || true)" = 1 ]; then chip=AppleSilicon; fi ;;
+        *) fail "Unsupported processor." ;;
+    esac
+    version=0.1.24
+    previous=
+    case "$chip" in
+        AppleSilicon) digest=9f08328d0911a206ad745a0e5ac76a4e88bf82dfab702ee8cf9536f673738ec8 ;;
+        Intel) digest=bf8330322f31989f9bfcb7335bf1a454afc3947ac7c8549afd90aeb7d7c72acf ;;
+    esac
+    file="Tihulu-Desktop-Studio-$version-Mac-$chip.zip"
+    url="https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v$version/$file"
+    dest="$APP_ROOT/Tihulu Desktop Studio.app"
+    printf 'Installing Desktop Studio %s (%s) in %s\n' "$version" "$chip" "$APP_ROOT"
+    if [ -L "$dest" ]; then fail "The destination is a symbolic link."; fi
+    if [ -e "$dest" ]; then
+        [ -f "$dest/Contents/MacOS/Tihulu Desktop Studio" ] || fail "Unexpected destination. Move it aside first."
+        if pgrep -f '/Tihulu Desktop Studio[.]app/Contents/MacOS/Tihulu Desktop Studio' >/dev/null; then
+            fail "Quit Desktop Studio before updating."
+        fi
+    fi
+    curl --proto '=https' --proto-redir '=https' -fL --retry 3 --connect-timeout 15 "$url" -o "$TMP/desktop.zip"
+    actual="$(shasum -a 256 "$TMP/desktop.zip" | awk '{print $1}')"
+    [ "$actual" = "$digest" ] || fail "Desktop Studio checksum mismatch."
+    mkdir -p "$APP_ROOT"
+    stage="$(mktemp -d "$APP_ROOT/.tihulu-desktop.XXXXXX")"
+    trap 'rm -rf "$stage"; cleanup' EXIT
+    trap 'exit 1' INT HUP TERM
+    ditto -x -k "$TMP/desktop.zip" "$stage"
+    bundle="$stage/Tihulu Desktop Studio.app"
+    [ -x "$bundle/Contents/MacOS/Tihulu Desktop Studio" ] || fail "Missing application."
+    codesign --verify --deep --strict "$bundle"
+    if [ -d "$dest" ]; then
+        previous="$(mktemp -d "$APP_ROOT/.tihulu-previous.XXXXXX")"
+        mv "$dest" "$previous/"
+    fi
+    if ! mv "$bundle" "$dest"; then
+        if [ -n "${previous:-}" ]; then mv "$previous/Tihulu Desktop Studio.app" "$dest"; fi
+        fail "Installation failed."
+    fi
+    if [ -n "${previous:-}" ]; then printf 'Previous version kept in %s\n' "$previous"; fi
+    printf 'Installed %s\n' "$dest"
+    open "$dest"
+    exit 0
+fi
+
 mkdir -p "$APP_ROOT" "$BIN_ROOT"
 
 install_app() {
