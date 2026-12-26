@@ -1,6 +1,6 @@
 # Tihulu Instrument
 
-**[Desktop Studio 0.1.25][desktop]** · macOS (Apple Silicon & Intel) · Windows x64 · Linux x64
+**[Desktop Studio 0.1.25][desktop]** · [Mac · Apple Silicon (M serisi)](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.25/Tihulu-Desktop-Studio-0.1.25-Mac-AppleSilicon.zip) · [Mac · Intel](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.25/Tihulu-Desktop-Studio-0.1.25-Mac-Intel.zip) · [Windows x64](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.25/Tihulu-Desktop-Studio-0.1.25-Windows-x64.exe) · [Linux x64](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.25/Tihulu-Desktop-Studio-0.1.25-Linux-x64.AppImage)
 
 [English](README.md#guide-english) | **Türkçe**
 
@@ -47,17 +47,32 @@ Pad’leri telefondan çalarsın, aynı Wi-Fi ağına bağlı bilgisayar da nota
 
 ## Mac uygulaması
 
-**[Desktop Studio][desktop]** Mac için ana uygulamadır. **Mac çalgıları → Mini Map** üzerinden trackpad, Magic Mouse, kapak pedalı ve Touch Bar’ı birlikte kullanabilirsin. [Windows ve Linux paketleri][desktop] de mevcut. Mac paketi yerel imzalıdır ve Apple noter onayı yoktur. **Mac çalgıları → Arka plan → Çalgılar + MIDI** varsayılan seçimdir. **Donanımı başlat** düğmesine bastıktan sonra Logic Pro’ya geçsen de trackpad (Multitouch), Magic Mouse ve kapak pedalı çalışır. Touch Bar ve AppKit için Mac çalgıları penceresi önde olmalıdır. Durdurmak için bu pencereye dönüp **Esc** tuşuna bas.
+**[Desktop Studio 0.1.25][desktop]** için macOS 13 Ventura veya üzeri gerekir. **Apple menüsü → Bu Mac Hakkında** bölümünde çip bilgisine bak. **M2** için diğer M serisi Mac’lerle aynı Apple Silicon paketini indir.
 
-Güncellemeden önce Desktop Studio’dan **⌘Q** ile çık. Aşağıdaki komut işlemciyi seçer, SHA-256 değerini kontrol eder ve uygulamayı açar.
+| Mac’in | Doğrudan indir |
+| --- | --- |
+| Apple Silicon (M1, M2, M3, M4 veya başka bir M serisi çip) | [Apple Silicon ZIP · arm64](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.25/Tihulu-Desktop-Studio-0.1.25-Mac-AppleSilicon.zip) |
+| Intel işlemci | [Intel ZIP · x64](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.25/Tihulu-Desktop-Studio-0.1.25-Mac-Intel.zip) |
+
+[Windows ve Linux paketleri][desktop] · [SHA-256 değerleri](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.25/SHA256SUMS) · [Desktop Studio kılavuzu](https://github.com/Tihulu/Tihulu-Web-Studio/blob/main/desktop/README.md)
+
+**Terminal’den kur veya güncelle.** Önce Desktop Studio’dan **⌘Q** ile çık. [Kurucu](install-studio.sh) Rosetta altında da doğru paketi seçer, indirilen dosyanın SHA-256 değerini ve uygulama imzasını kontrol eder, ardından `~/Applications/Tihulu Desktop Studio.app` uygulamasını açar. Mac paketleri yerel imzalıdır ve Apple noter onayı yoktur.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/main/install-studio.sh | sh
 ```
 
+### Logic Pro öndeyken çalma
+
+1. **Mac çalgıları → Mini Map** bölümünü aç. **Arka plan → Çalgılar + MIDI** varsayılan seçimdir. **Donanımı başlat** düğmesine bas.
+2. Yalnızca Logic’i duymak için **Çıkış → MIDI**, dahili sesi de duymak için **İkisi** seç. **MIDI ve titreşim → MIDI Out** alanını **Tihulu Mac Studio** olarak ayarla. Logic’te yazılım enstrümanının bu portun tüm kanallarından MIDI almasını sağla.
+3. Logic’e geçip çal. Trackpad ve Magic Mouse çalışmaya devam eder. Mac’in kapak açısını okuyabiliyorsa **Kapak pedalı** bölümünde atadığın işlev de etkin kalır. Durdurmak için **Mac çalgıları** penceresine dönüp **Esc** tuşuna bas.
+
+**Trackpad → Aralık, akort ve dokunma → Dokunma kaynağı** bölümünde **Multitouch** seç. Aygıt algılanıyorsa **Otomatik** de çalışır. Touch Bar, AppKit ve elle pedal kontrolü için pencerenin önde olması gerekir. Uygulama değiştirince tıklama kilidi açılır. Normal dokunuşların nota üretmesini istemiyorsan **Yalnızca MIDI girişi**, pencere değişince oturumu bitirmek istiyorsan **Durdur** seç.
+
 ### Önceki Swift uygulaması
 
-**[Swift v0.2.3][stable-dmg]**, macOS 13 ve sonrasında çalışan, SwiftUI ile yazılmış bağımsız bir müzik uygulaması. Trackpad ve Magic Mouse’u birbirinden bağımsız kullanabilirsin. Örneğin birinde melodi, diğerinde General MIDI (GM) davulları çalabilirsin. Notaları CoreMIDI’ye gönderebilir, uyumlu bir Force Touch trackpad’de hissedebilir veya iki çıkışı aynı anda kullanabilirsin. **MIDI Helper** ile bir elinle klavyeyi çalarken diğer elinle vibrato, pitch bend, expression ve sustain kontrolü yapabilirsin. Uygulamada ayrıca **Voice** modu, nota ve davul adım dizileyicileri (step sequencer) ve ses dosyası ya da sistem sesini trackpad titreşimine dönüştürme seçenekleri var. Finder’da kararlı uygulamayı **Tihulu Trackpad & M. Mouse Instrument** adıyla görürsün. [Kararlı DMG’yi indir][stable-dmg] · [Kararlı sürümün tüm özellikleri](#stable-features)
+**[Swift v0.2.3][stable-dmg]**, macOS 13 ve sonrasında çalışan, SwiftUI ile yazılmış bağımsız bir müzik uygulaması. Trackpad ve Magic Mouse’u birbirinden bağımsız kullanabilirsin. Örneğin birinde melodi, diğerinde General MIDI (GM) davulları çalabilirsin. Notaları CoreMIDI’ye gönderebilir, uyumlu bir Force Touch trackpad’de hissedebilir veya iki çıkışı aynı anda kullanabilirsin. **MIDI Helper** ile bir elinle klavyeyi çalarken diğer elinle vibrato, pitch bend, expression ve sustain kontrolü yapabilirsin. Uygulamada ayrıca **Voice** modu, nota ve davul adım dizileyicileri (step sequencer) ve ses dosyası ya da sistem sesini trackpad titreşimine dönüştürme seçenekleri var. Finder’da Swift uygulamasını **Tihulu Trackpad & M. Mouse Instrument** adıyla görürsün. [Swift DMG’yi indir][stable-dmg] · [Swift sürümünün tüm özellikleri](#stable-features)
 
 **Swift Studio önizlemesinde** dört çalgıyı birlikte açmak için **Play Setup → Open Stage → Swift instruments → All four** yolunu izle. Pocket, Hand, Gamepad ve Scale Piano’yu boyutunu ayarlayabileceğin tek bir Stage penceresinde çalabilir veya **Studio → Instrument windows** menüsünden her birini ayrı pencerede açabilirsin. Ek hazır ayarlar, mikserler ve çalma modları için çalgıların tam düzenleyicilerine de erişebilirsin. Trackpad, Magic Mouse, Touch Bar, MIDI Helper ve kapak kontrolleri **Mac controls** bölümünde. [Test edilen önizleme DMG paketi][native-preview] `c1a87c4` revizyonuna ait. Bu GitHub Actions paketini indirmek için GitHub’da oturum açman gerekiyor. [Önizleme rehberi ve cihaz bağlantıları][native-guide] · [Geliştirme dalı][native-pr]
 
@@ -69,6 +84,10 @@ curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Inst
 | Scale Piano | Ekrandaki klavyeyi kendi sesiyle ya da seçtiğin akortla MIDI üzerinden çal. Harici MIDI klavyesi için fiziksel klavye düzenleyicisini aç. | **Tihulu Scale Piano Out**. Notaların bağımsız pitch bend değerlerini korumak için 2–9 arasındaki kanalları açık bırak. |
 
 ### Trackpad titreşimi için hangi MIDI portunu seçmeliyim?
+
+**Desktop Studio** kullanıyorsan **MIDI ve titreşim → MIDI In** alanında **Tihulu Haptic In** seç. **Notaları hisset** seçeneğini aç ve DAW’dan bu porta nota gönder. Trackpad ile DAW’da çalmak için **Tihulu Mac Studio** portunu kullan.
+
+**Swift uygulamasının portları**
 
 - **Mac trackpad’i veya Magic Mouse → DAW’daki synth.** Bağımsız uygulamanın **Touch Instrument** bölümünde MIDI çıkışını etkinleştir. DAW’da bir yazılım enstrümanı yükle, kanalın MIDI girişi olarak **NoSpeaker Touch MIDI Out** seç ve giriş izlemeyi aç.
 - **DAW’daki MIDI notaları → Mac trackpad’i.** Bağımsız uygulamada MIDI/titreşim girişini etkinleştir. DAW’daki MIDI kanalının çıkışını **NoSpeaker Haptic MIDI In** portuna yönlendir. Önce portu, sonra o porttaki MIDI kanalını seç. Menüde yalnızca 1–16 görüyorsan bu menü mevcut bağlantının kanalını belirler.
@@ -140,7 +159,7 @@ Bir kanalın FX zincirini aç. Sırayla **Tihulu Touch Bar**, **Tihulu Lid Pedal
 
 ## Kaynak kodu ve lisanslar
 
-Web çalgılarının yayımlanan sürümleri [Pages kaynak ağacında](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/tree/gh-pages/docs), hepsini bir araya getiren dizin ise [katalog deposunda](https://github.com/Tihulu/Tihulu-Web-Studio) bulunur. Kararlı Mac uygulamasının derleme adımları ve temel aldığı projenin bilgileri aşağıda yer alır. DAW eklentilerinin her ZIP paketinde o sürüme karşılık gelen Tihulu ve JUCE kaynak kodları bulunur. Tihulu’nun eklediği AGPL-3.0-only kapsamındaki kod ve korunan özgün lisanslar için [eklenti sürümünün lisans ve atıf bilgilerine](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/daw-plugins-v0.1.0-preview.1/LICENSING.md) bakabilirsin.
+Web çalgılarının yayımlanan sürümleri [Pages kaynak ağacında](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/tree/gh-pages/docs), hepsini bir araya getiren dizin ise [katalog deposunda](https://github.com/Tihulu/Tihulu-Web-Studio) bulunur. [Desktop Studio kaynak kodu ve derleme adımları](https://github.com/Tihulu/Tihulu-Web-Studio/blob/main/desktop/README.md#build-from-this-checkout) Web Studio deposundadır. Aşağıdaki başvuru kılavuzu önceki Swift uygulamasını anlatır. DAW eklentilerinin her ZIP paketinde o sürüme karşılık gelen Tihulu ve JUCE kaynak kodları bulunur. Tihulu’nun eklediği AGPL-3.0-only kapsamındaki kod ve korunan özgün lisanslar için [eklenti sürümünün lisans ve atıf bilgilerine](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/daw-plugins-v0.1.0-preview.1/LICENSING.md) bakabilirsin.
 
 ## Bağımsız Mac uygulaması için başvuru kılavuzu
 
@@ -172,7 +191,7 @@ TIHULU_INSTRUMENT_CHANNEL=source sh -c 'curl -fsSL https://raw.githubusercontent
 
 Kaynak koddan derleme için Xcode veya Apple Command Line Tools gerekir. Simgeyi yerel olarak oluşturmak için ayrıca `librsvg` gerekir (`brew install librsvg`). Yayımlanan DMG’nin içinde hazır simge bulunur. Kurucu uygulamayı kendi hesabındaki `~/Applications` klasörüne yerleştirir. `sudo` gerekmez.
 
-Uygulamayı kaldırmak için şu komutu çalıştır.
+Aşağıdaki komut yalnızca önceki Swift uygulamasını ve onun komut satırı aracını kaldırır. Desktop Studio kurulumunu korur.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/main/uninstall-studio.sh | sh

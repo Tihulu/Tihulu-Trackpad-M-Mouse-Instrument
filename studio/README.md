@@ -1,5 +1,7 @@
 # Tihulu Trackpad & M. Mouse Instrument — Studio
 
+> This guide covers the legacy **Swift** app. For the current Mac app, including M2 support and background playback, follow the [Desktop Studio setup](../README.md#native-mac-app).
+
 **Turn a Force Touch trackpad and a Magic Mouse into expressive musical controllers for macOS and your DAW.**
 
 ![TIHULU Trackpad & M. Mouse Instrument icon](Resources/TihuluTrackpadMouseIcon.svg)
@@ -12,10 +14,10 @@ A native SwiftUI haptic music workstation with live surface maps, multi-touch MI
 
 **Download a macOS DMG** from [Releases](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/releases/latest) and drag **Tihulu Trackpad & M. Mouse Instrument.app** into Applications.
 
-**One-line install** (latest published DMG, with source-build fallback if unavailable):
+**Install the Swift app in Terminal.** The `release` channel selects the published DMG and falls back to a source build if the DMG is unavailable.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/main/install-studio.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/main/install-studio.sh | TIHULU_INSTRUMENT_CHANNEL=release sh
 ```
 
 Open after installation:
@@ -32,7 +34,7 @@ TIHULU_INSTRUMENT_CHANNEL=source sh -c 'curl -fsSL https://raw.githubusercontent
 
 The source-build fallback requires Xcode or Apple Command Line Tools. The local icon renderer additionally uses `librsvg` (`brew install librsvg`); published DMGs already contain the rendered icon. The installer never requires `sudo` and installs into `~/Applications`.
 
-To uninstall:
+To remove the Swift app and its command-line launcher while keeping Desktop Studio, run the following command.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/main/uninstall-studio.sh | sh
