@@ -952,6 +952,9 @@ const jamRows = [
   [2,"Yokuş",59,"N",140,"1p 4m 7M 3x 6p"],
   [2,"Gri Sabah",55,"P",98,"1m 2b 7a 4m 3M"],
   [2,"Çatı Katı",53,"X",120,"1d 7M 2a 4x 5m"],
+  [2,"İnce Tel",54,"N",136,"1p 3x 4a 7p 1y","Cambaz"],
+  [2,"Gece Bahçesi",50,"D",86,"1n 4h 7b 5a 1s","Sevda Çiçeği"],
+  [2,"Gün Ağarırken",55,"N",112,"1s 6b 4a 3M 1p","Uyan"],
   [3,"Pocket Lime",52,"D",104,"1n 4d 2a 7b 5m"],
   [3,"Sidewalk Snap",57,"X",112,"1d 5a 2n 4h 7M"],
   [3,"Rubber Sole",50,"D",96,"1a 7x 4d 3h 1n"],
@@ -983,7 +986,7 @@ const jamRows = [
   [7,"Crowd Surf",55,"M",156,"1p 4p 6p 5p 2p"],
   [7,"Last Encore",53,"X",114,"1M 7x 4M 2a 1u"]
 ];
-const rockJams = jamRows.map(([group,name,tonicMidi,mode,bpm,pads]) => {
+const rockJams = jamRows.map(([group,name,tonicMidi,mode,bpm,pads,tag]) => {
   const [tradition,tags,en,tr] = jamStyles[group];
   const scaleId = "classical." + jamModes[mode];
   const steps = studioScales[scaleId].steps;
@@ -996,7 +999,7 @@ const rockJams = jamRows.map(([group,name,tonicMidi,mode,bpm,pads]) => {
   }));
   return {
     id, title: name + " · " + tradition + (tradition === "Party jam" ? "" : " Jam"),
-    category:"popular", kind:"study", style:"rock-jam", tradition, aliases:["rock jam",...tags],
+    category:"popular", kind:"study", style:"rock-jam", tradition, aliases:["rock jam",...tags,...(tag ? [tag] : [])],
     tonicMidi, root:pitchNames[tonicMidi % 12], scaleId, meter:"4/4", bpm, tempoKind:"arrangement",
     source:{label:"Tihulu · Original rock jams",url:"https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/gh-pages/docs/camera/song-repertoire.mjs"},
     description:{en:"Original jam. " + en, tr:"Özgün doğaçlama. " + tr}, chords
