@@ -1,6 +1,6 @@
 # Tihulu Instrument
 
-**[Desktop Studio 0.1.25][desktop]** · [Mac · Apple Silicon (M series)](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.25/Tihulu-Desktop-Studio-0.1.25-Mac-AppleSilicon.zip) · [Mac · Intel](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.25/Tihulu-Desktop-Studio-0.1.25-Mac-Intel.zip) · [Windows x64](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.25/Tihulu-Desktop-Studio-0.1.25-Windows-x64.exe) · [Linux x64](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.25/Tihulu-Desktop-Studio-0.1.25-Linux-x64.AppImage)
+**[Desktop Studio 0.1.26][desktop]** · [Mac · Apple Silicon (M series)](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.26/Tihulu-Desktop-Studio-0.1.26-Mac-AppleSilicon.zip) · [Mac · Intel](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.26/Tihulu-Desktop-Studio-0.1.26-Mac-Intel.zip) · [Windows x64](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.26/Tihulu-Desktop-Studio-0.1.26-Windows-x64.exe) · [Linux x64](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.26/Tihulu-Desktop-Studio-0.1.26-Linux-x64.AppImage)
 
 <details>
 <summary><strong>Türkçe</strong></summary>
@@ -50,14 +50,16 @@ Pad’leri telefondan çalarsın, aynı Wi-Fi ağına bağlı bilgisayar da nota
 
 ## Mac uygulaması
 
-**[Desktop Studio 0.1.25][desktop]** için macOS 13 Ventura veya üzeri gerekir. **Apple menüsü → Bu Mac Hakkında** bölümünde çip bilgisine bak. **M2** için diğer M serisi Mac’lerle aynı Apple Silicon paketini indir.
+Hand, Gamepad, Pocket ve Scale Piano’da 75 özgün rock ve metal paleti var. **The Unforgiven**, **AC/DC**, **Iron Maiden** veya **Cambaz** diye aratabilirsin. Her palette düzenlenebilir beş akor bulunur. Parça adları çalışmaya ilham veren kayıtları gösterir.
+
+**[Desktop Studio 0.1.26][desktop]** için macOS 13 Ventura veya üzeri gerekir. **Apple menüsü → Bu Mac Hakkında** bölümünde çip bilgisine bak. **M2** için diğer M serisi Mac’lerle aynı Apple Silicon paketini indir.
 
 | Mac’in | Doğrudan indir |
 | --- | --- |
-| Apple Silicon (M1, M2, M3, M4 veya başka bir M serisi çip) | [Apple Silicon ZIP · arm64](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.25/Tihulu-Desktop-Studio-0.1.25-Mac-AppleSilicon.zip) |
-| Intel işlemci | [Intel ZIP · x64](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.25/Tihulu-Desktop-Studio-0.1.25-Mac-Intel.zip) |
+| Apple Silicon (M1, M2, M3, M4 veya başka bir M serisi çip) | [Apple Silicon ZIP · arm64](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.26/Tihulu-Desktop-Studio-0.1.26-Mac-AppleSilicon.zip) |
+| Intel işlemci | [Intel ZIP · x64](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.26/Tihulu-Desktop-Studio-0.1.26-Mac-Intel.zip) |
 
-[Windows ve Linux paketleri][desktop] · [SHA-256 değerleri](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.25/SHA256SUMS) · [Desktop Studio kılavuzu](https://github.com/Tihulu/Tihulu-Web-Studio/blob/main/desktop/README.md)
+[Windows ve Linux paketleri][desktop] · [SHA-256 değerleri](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.26/SHA256SUMS) · [Desktop Studio kılavuzu](https://github.com/Tihulu/Tihulu-Web-Studio/blob/main/desktop/README.md)
 
 **Terminal’den kur veya güncelle.** Önce Desktop Studio’dan **⌘Q** ile çık. [Kurucu](install-studio.sh) Rosetta altında da doğru paketi seçer, indirilen dosyanın SHA-256 değerini ve uygulama imzasını kontrol eder, ardından `~/Applications/Tihulu Desktop Studio.app` uygulamasını açar. Mac paketleri yerel imzalıdır ve Apple noter onayı yoktur.
 
@@ -339,14 +341,16 @@ The phone can play the pads while a computer on the same Wi-Fi supplies the MIDI
 
 ## Native Mac app
 
-**[Desktop Studio 0.1.25][desktop]** runs on macOS 13 Ventura or later. Check **Apple menu → About This Mac**. If **Chip** says Apple M2, choose the same Apple Silicon ZIP as other M-series Macs.
+Hand, Gamepad, Pocket and Scale Piano include 75 original rock and metal palettes. Search for **The Unforgiven**, **AC/DC**, **Iron Maiden** or **Cambaz**. Each palette contains five editable chords. Track names identify the inspiration for each exercise.
+
+**[Desktop Studio 0.1.26][desktop]** runs on macOS 13 Ventura or later. Check **Apple menu → About This Mac**. If **Chip** says Apple M2, choose the same Apple Silicon ZIP as other M-series Macs.
 
 | Your Mac | Direct download |
 | --- | --- |
-| Apple Silicon (M1, M2, M3, M4 or another M-series chip) | [Apple Silicon ZIP · arm64](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.25/Tihulu-Desktop-Studio-0.1.25-Mac-AppleSilicon.zip) |
-| Intel processor | [Intel ZIP · x64](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.25/Tihulu-Desktop-Studio-0.1.25-Mac-Intel.zip) |
+| Apple Silicon (M1, M2, M3, M4 or another M-series chip) | [Apple Silicon ZIP · arm64](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.26/Tihulu-Desktop-Studio-0.1.26-Mac-AppleSilicon.zip) |
+| Intel processor | [Intel ZIP · x64](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.26/Tihulu-Desktop-Studio-0.1.26-Mac-Intel.zip) |
 
-[Windows and Linux downloads][desktop] · [SHA-256 checksums](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.25/SHA256SUMS) · [Desktop guide](https://github.com/Tihulu/Tihulu-Web-Studio/blob/main/desktop/README.md)
+[Windows and Linux downloads][desktop] · [SHA-256 checksums](https://github.com/Tihulu/Tihulu-Web-Studio/releases/download/desktop-v0.1.26/SHA256SUMS) · [Desktop guide](https://github.com/Tihulu/Tihulu-Web-Studio/blob/main/desktop/README.md)
 
 **Install or update in Terminal.** Quit Desktop Studio with **⌘Q** first. The [installer](install-studio.sh) detects your processor, even under Rosetta, checks the download and app signature, then opens `~/Applications/Tihulu Desktop Studio.app`. The Mac builds use ad hoc signatures and have no Apple notarization.
 
@@ -585,7 +589,7 @@ Original `nospeaker` v1.0, Cody Collier · [MIT license](LICENSE), upstream [os6
 [drums]: https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/camera/drums.html
 [gamepad]: https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/gamepad-studio/
 [piano]: https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/scale-piano/
-[desktop]: https://github.com/Tihulu/Tihulu-Web-Studio/releases/tag/desktop-v0.1.25
+[desktop]: https://github.com/Tihulu/Tihulu-Web-Studio/releases/tag/desktop-v0.1.26
 [stable-dmg]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/releases/download/v0.2.3/Tihulu-Trackpad-M-Mouse-Instrument-macOS.dmg
 [native-preview]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47900109229/artifacts/16098914726
 [native-guide]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/c1a87c4329a3de7e1c5f445abf67d24c89137a75/docs/NATIVE_MAC_STUDIO_PARITY.md
