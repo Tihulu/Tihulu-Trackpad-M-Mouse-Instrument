@@ -913,16 +913,20 @@ const georgianSongs = [
   tr: "Belirtilen Batı notasyonundaki diyatonik ses kümesinde özgün aralık-cevap eşliği. Kök ses, bu küme için klavye referansıdır. Tempo notada basılı dörtlük metronom işaretini izler. Bu 12-TET karşılaştırması Gürcü vokal çoksesliliğindeki değişken entonasyonu yeniden üretmez; söylenen geleneği dinle ve kaynaktaki armoni çizimlerini karşılaştır."
 }));
 
-// Original, unordered pad sets. Artist and track references are search tags only.
+// Original, unordered pad sets. Track names identify the inspiration for each study.
 const jamStyles = [
-  ["Thrash metal", ["Metallica","Metallica One"], "Switch between ringing clean chords and tightly muted fifths.", "Temiz akorları uzat, sert beşlileri avuç içiyle sustur."],
-  ["Industrial metal", ["Rammstein","Sonne"], "Cut the low chords together with the kick. Leave room for a synth.", "Kalın akorları kick ile birlikte kes. Synth için boşluk bırak."],
+  ["Thrash metal", ["Metallica"], "Switch between ringing clean chords and tightly muted fifths.", "Temiz akorları uzat, sert beşlileri avuç içiyle sustur."],
+  ["Industrial metal", ["Rammstein"], "Cut the low chords together with the kick. Leave room for a synth.", "Kalın akorları kick ile birlikte kes. Synth için boşluk bırak."],
   ["Türkçe rock", ["mor ve ötesi","Turkish rock"], "Keep the verse sparse and let the upper voices ring in the chorus.", "Kıtada seyrek çal, nakaratta üst sesleri uzat."],
   ["Funk rock", ["RHCP","Red Hot Chili Peppers"], "Answer the bass with clipped chords between snare hits.", "Trampet vuruşları arasında basa kısa akorlarla cevap ver."],
   ["Space rock", ["Muse"], "Double the lowest note with fuzz bass and leave the high notes clean.", "En kalın sesi fuzz basla katla, tizleri temiz bırak."],
   ["Art rock", ["Radiohead"], "Let the delay fade before changing chords. Listen for shared notes.", "Akor değiştirirken yankının sönmesini bekle. Ortak sesleri dinle."],
   ["Classic rock", ["klasik rock","blues rock"], "Trade solos over a lightly overdriven rhythm guitar.", "Hafif kırılan bir ritim gitar tonuyla sırayla solo atın."],
-  ["Party jam", ["party rock","parti","singalong"], "Split into two groups. Answer each guitar hit with a clap.", "İki gruba ayrılın. Her gitar vuruşuna alkışla cevap verin."]
+  ["Party rock", ["party jam","party rock","parti","singalong"], "Split into two groups. Answer each guitar hit with a clap.", "İki gruba ayrılın. Her gitar vuruşuna alkışla cevap verin."],
+  ["Hard rock",["AC/DC","ACDC"],"Keep the guitar dry and leave space for the snare.","Gitarı yankısız çal, trampete yer bırak."],
+  ["Heavy metal",["Iron Maiden"],"Use two lead voices over a steady bass.","Sabit bas üzerine iki solo ses ekle."],
+  ["Doom metal",["Black Sabbath"],"Let the low notes decay into silence.","Kalın seslerin tamamen sönmesini bekle."],
+  ["Hard rock",["Guns N’ Roses","Guns N Roses"],"Trade clean guitar chords with a sustained lead.","Temiz gitar akorlarına uzun solo sesleriyle cevap ver."]
 ];
 
 // Each row selects a mode, register and five scale degrees with a voicing per pad.
@@ -934,13 +938,13 @@ const jamShapes = {
 };
 const jamModes = {N:"Natural Minor",P:"Phrygian",D:"Dorian",X:"Mixolydian",M:"Major"};
 const jamRows = [
-  [0,"Frost Wire",52,"N",78,"1y 4s 3M 6b 1p"],
+  [0,"Frost Wire",52,"N",78,"1y 4s 3M 6b 1p","One"],
   [0,"Copper Teeth",50,"P",158,"1p 2p 4p 7m 6M"],
   [0,"Loose Rivets",57,"N",174,"1p 5p 3p 7p 4m"],
   [0,"Glass Barricade",55,"D",96,"1s 4M 7M 2m 1p"],
   [0,"Split Anvil",53,"N",146,"1m 6p 4p 5p 3M"],
   [0,"Cold Fuse",59,"P",132,"1p 3M 6p 2M 4m"],
-  [1,"Kiln Door",48,"P",84,"1p 4m 2M 6p 7p"],
+  [1,"Kiln Door",48,"P",84,"1p 4m 2M 6p 7p","Sonne"],
   [1,"Red Valve",50,"N",108,"1p 3p 4p 6M 1s"],
   [1,"Static Press",52,"P",94,"1m 7p 4p 2p 1p"],
   [1,"Night Factory",49,"N",116,"1s 6p 5m 7p 1p"],
@@ -984,7 +988,31 @@ const jamRows = [
   [7,"Open Mic",48,"M",106,"1x 6m 2a 5d 4M"],
   [7,"Clap Relay",52,"X",132,"1p 4h 7M 5m 1d"],
   [7,"Crowd Surf",55,"M",156,"1p 4p 6p 5p 2p"],
-  [7,"Last Encore",53,"X",114,"1M 7x 4M 2a 1u"]
+  [7,"Last Encore",53,"X",114,"1M 7x 4M 2a 1u"],
+  [0,"Ash Window",50,"N",80,"1y 4a 6b 5p 1m","The Unforgiven"],
+  [0,"Iron Hills",57,"P",142,"1m 2p 4m 6p 3M","Enter Sandman"],
+  [0,"Chain Drive",52,"D",172,"1p 2p 4M 7x 5m","Master of Puppets"],
+  [0,"Black Rail",55,"N",154,"1p 4s 3M 5p 6p","Seek & Destroy"],
+  [5,"Red Map",50,"D",92,"1n 7b 3h 5m 4d","Karma Police"],
+  [5,"Snow Globe",55,"M",84,"1b 4x 5u 6a 2n","No Surprises"],
+  [5,"Soft Focus",57,"N",76,"1y 3b 4n 7d 6x","Fake Plastic Trees"],
+  [5,"Grey Mirror",52,"D",106,"1s 2a 4d 7b 1n","Paranoid Android"],
+  [8,"Hot Wire",55,"X",118,"1p 2m 4h 7M 1d","Back in Black"],
+  [8,"Dry Heat",50,"M",128,"1M 4p 5d 6p 1u","Highway to Hell"],
+  [8,"Power Cut",52,"X",144,"1d 7p 4p 2a 1p","Thunderstruck"],
+  [8,"Heavy Bell",57,"N",98,"1p 4m 6M 3p 7M","Hells Bells"],
+  [9,"North Wind",50,"D",160,"1p 3M 4d 5p 7M","The Trooper"],
+  [9,"Iron Feather",52,"N",166,"1m 4p 5a 6p 7x","Run to the Hills"],
+  [9,"Distant Beacon",55,"N",100,"1y 3p 5m 6b 4p","Fear of the Dark"],
+  [9,"Night Watch",59,"N",130,"1s 3M 4m 7p 1p","Hallowed Be Thy Name"],
+  [3,"Sun Terrace",55,"D",96,"1n 3h 4d 7b 2a","Californication"],
+  [3,"Wide Awake",50,"M",90,"1x 2n 4b 5d 6a","Under the Bridge"],
+  [4,"Red Giant",53,"N",126,"1p 3b 5p 6M 4a","Hysteria"],
+  [4,"Deep Orbit",57,"P",116,"1p 2M 3p 4m 7a","Supermassive Black Hole"],
+  [10,"Cold Steel",52,"P",136,"1p 2M 4m 6p 7m","Paranoid"],
+  [10,"Slow Coil",50,"N",82,"1p 3p 5m 7M 4p","Iron Man"],
+  [11,"Rosewood",55,"M",108,"1x 2a 5p 6m 4b","Sweet Child O’ Mine"],
+  [11,"Westbound",57,"X",134,"1d 4p 5m 7M 1u","Welcome to the Jungle"]
 ];
 const rockJams = jamRows.map(([group,name,tonicMidi,mode,bpm,pads,tag]) => {
   const [tradition,tags,en,tr] = jamStyles[group];
@@ -998,11 +1026,11 @@ const rockJams = jamRows.map(([group,name,tonicMidi,mode,bpm,pads,tag]) => {
     return [pitchNames[base % 12] + suffix, ...intervals.map(n => base + n)];
   }));
   return {
-    id, title: name + " · " + tradition + (tradition === "Party jam" ? "" : " Jam"),
-    category:"popular", kind:"study", style:"rock-jam", tradition, aliases:["rock jam",...tags,...(tag ? [tag] : [])],
+    id, title: tag ? tag + " · " + tags[0] + " · Palette" : name + " · " + tradition,
+    category:"popular", kind:"study", style:"rock-jam", tradition, aliases:[name,"rock jam",...tags,...(tag ? [tag] : [])],
     tonicMidi, root:pitchNames[tonicMidi % 12], scaleId, meter:"4/4", bpm, tempoKind:"arrangement",
-    source:{label:"Tihulu · Original rock jams",url:"https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/gh-pages/docs/camera/song-repertoire.mjs"},
-    description:{en:"Original jam. " + en, tr:"Özgün doğaçlama. " + tr}, chords
+    source:{label:"Tihulu · Original rock palettes",url:"https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/gh-pages/docs/camera/song-repertoire.mjs"},
+    description:{en:"Original chord palette. " + en, tr:"Özgün akor paleti. " + tr}, chords
   };
 });
 
