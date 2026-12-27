@@ -45,7 +45,7 @@ async function run(url,stageURL) {
       if(!response.ok)throw Error('Sound catalogue HTTP '+response.status);
       return response.json();
     });
-    assert.equal(catalog.presets.length,140);assert.equal(catalog.groups.length,15);
+    assert.equal(catalog.presets.length,141);assert.equal(catalog.groups.length,15);
     assert.deepEqual(catalog.presets.slice(0,50).map(p=>p.id),legacy,'existing sound IDs and order remain stable');
     assert.equal(await page.locator('#soundBank option').count(),16);
     assert.equal(await page.inputValue('#preset'),'grand-piano');
@@ -60,7 +60,8 @@ async function run(url,stageURL) {
       const {warmInstrument}=await import('../shared/studio-bank.mjs');
       const result=[];
       for(const [id,pitch,v] of [['grand-piano',60.25,44],['grand-piano',60.25,87],['grand-piano',60.25,116],
-        ['baglama',55.15,105],['ney',66,90],['violin',67.2,96],['nylon-guitar',57,94]]){
+        ['baglama',55.15,105],['ney',66,90],['violin',67.2,96],['nylon-guitar',57,94],
+        ['cumbus',80.75,100],['turkish-oud',62.15,96]]){
         const ctx=new OfflineAudioContext(2,24000,48000);
         Object.defineProperty(ctx,'state',{get:()=>'running'});
         const engine=new PianoEngine({createContext:()=>ctx});
@@ -77,7 +78,7 @@ async function run(url,stageURL) {
       }
       return result;
     });
-    assert.equal(recordings.length,7);
+    assert.equal(recordings.length,9);
     await page.locator('.studio-mode').first().click();
     assert.match(await page.innerText('#soundInfo'),/Instrument model/);
     // Every visible choice resolves to its stable saved ID and correct acoustic description.
@@ -106,9 +107,14 @@ async function run(url,stageURL) {
     assert.equal(await page.locator('html').getAttribute('lang'),'tr');
     // Search works across banks and languages, even with an ASCII keyboard.
     await page.click('#openSoundFinder');
-    assert.equal(await page.locator('[data-sound]').count(),140);
+    assert.equal(await page.locator('[data-sound]').count(),catalog.presets.length);
     assert.equal(await page.locator('#soundSearch').evaluate(n=>n===document.activeElement),true);
-    for(const [query,count] of [['turk',24],['Turkish',24],['selpe',1],['cogur',1],['studio-synth',12],['studio-current',1],['sol klarnet',1],['tongue drum',1],['KAYIT',1],['zzzxxx',0],['yayli tanbur',1],['CUMBUS',1]]){
+    await page.fill('#soundSearch','TurK uDu');
+    assert.equal(await page.locator('[data-sound]').count(),1);
+    assert.equal(await page.innerText('[data-sound="turkish-oud"] strong'),'Türk Udu');
+    await page.fill('#soundSearch','Oud');
+    assert.deepEqual(await page.locator('[data-sound]').evaluateAll(nodes=>nodes.map(n=>n.dataset.sound).sort()),['oud','turkish-oud']);
+    for(const [query,count] of [['turk',25],['Turkish',25],['selpe',1],['cogur',1],['studio-synth',12],['studio-current',1],['sol klarnet',1],['tongue drum',1],['KAYIT',1],['zzzxxx',0],['yayli tanbur',1],['CUMBUS',1]]){
       await page.fill('#soundSearch',query);
       assert.equal(await page.locator('[data-sound]').count(),count,query);
     }
@@ -200,7 +206,7 @@ async function run(url,stageURL) {
       assert.equal(await reloaded.inputValue('#preset'),selected,'Stage restores the stable selected sound');
     }
     assert.deepEqual(errors,[],'no application exceptions');
-    console.log('Scale sound banks passed: 140 named sounds, 15 filters, auditions, favorites and search, recorded/model behavior, saved IDs, TR/EN, MIDI-only routing and 320–1280 px'+(stageURL?', embedded Stage and reload.':'.'));
+    console.log('Scale sound banks passed: '+catalog.presets.length+' named sounds, 15 filters, auditions, favorites and search, recorded/model behavior, saved IDs, TR/EN, MIDI-only routing and 320–1280 px'+(stageURL?', embedded Stage and reload.':'.'));
     await context.close();
   } finally {await browser.close();}
 }

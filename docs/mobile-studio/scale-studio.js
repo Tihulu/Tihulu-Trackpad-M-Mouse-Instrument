@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {WORLD_SCALES,getScale,groupLabel,scaleLabel} from '../shared/world-scales.js';
+import {warmRange} from '../shared/studio-bank.mjs';
 import {songRhythm} from '../camera/song-rhythm.mjs';
 import {songProfile,trackpadSongs,songTitle,songEditKey} from './trackpad-songs.js';
 import {mountSongKey,songKeyCaption} from '../camera/song-key-control.mjs';
@@ -221,7 +222,7 @@ export function mountScaleStudio({language,profile,preview,stopPreview,roundedMi
       button.setAttribute('aria-pressed',String(score?.song.id===song.id));
       const info=songProfile(prefs,song);
       text.textContent=songTitle(song,language());
-      const rhythm=songRhythm(song),meter=rhythm?.meter;
+      const rhythm=songRhythm(song.trackpadBacking??song),meter=rhythm?.meter;
       detail.textContent=[songKeyCaption(song,language()),
         rhythm && rhythm.bpm+' BPM',meter && meter.numerator+'/'+meter.denominator].filter(Boolean).join(' · ');
       const extras=info.extraNotes.map(pc=>{
@@ -275,7 +276,7 @@ export function mountScaleStudio({language,profile,preview,stopPreview,roundedMi
       dialog.querySelector('.sounding')?.classList.remove('sounding');
       const row=sequence[next++];
       row.button?.classList.add('sounding');
-      preview(row.pitch,prefs.sound);
+      preview(row.pitch,score?.sound??prefs.sound);
       timer=setTimeout(step,sequence.length>24?170:390);
     }
     step();
@@ -284,7 +285,7 @@ export function mountScaleStudio({language,profile,preview,stopPreview,roundedMi
   const pitch=row=>row.base+cents(row)/100;
   function listen(){
     stop();
-    if(!el('tune-listen').disabled)preview(pitch(selected),prefs.sound);
+    if(!el('tune-listen').disabled)preview(pitch(selected),score?.sound??prefs.sound);
   }
 
   function update(typing=false){
@@ -335,7 +336,8 @@ export function mountScaleStudio({language,profile,preview,stopPreview,roundedMi
     draft=drafts.get(key);
     el('tune-name').textContent=score?songTitle(score.song,language()):scaleLabel(scale,language());
     el('tune-group').textContent=score?scaleLabel(scale,language()):groupLabel(scale.group,language());
-    el('tune-apply').textContent=score?t('Use notes','Notaları aç'):t('Apply','Uygula');
+    el('tune-apply').textContent=score?.sound?t('Use notes and voice','Notaları ve sesi aç')
+      :score?t('Use notes','Notaları aç'):t('Apply','Uygula');
     el('tune-root').disabled=!!score;
     el('tune-root').closest('label').hidden=!!score;
     el('tune-root').value=root;
@@ -343,6 +345,7 @@ export function mountScaleStudio({language,profile,preview,stopPreview,roundedMi
     const grid=el('tune-degrees');
     grid.replaceChildren();
     const base=reference(scale);
+    if(score?.sound)warmRange(null,score.sound,base);
     rows=scale.steps.map((step,index)=>({kind:'degree',index,base:base+Math.round(step),original:degreeCents(scale,index),limit:100}));
     for(const pc of score?.extraNotes??prefs.extrasByScale?.[key]??[]){
       rows.push({kind:'extra',index:pc,base:base+((pc-root+12)%12),original:score?.originalCents[pc]??0,limit:50});
@@ -360,7 +363,9 @@ export function mountScaleStudio({language,profile,preview,stopPreview,roundedMi
     }
     selected=rows.find(row=>Object.hasOwn(draft[row.kind],row.index)) ??
       rows.find(row=>Math.abs(row.original)>.01) ?? rows[0];
-    el('tune-context').textContent=score
+    el('tune-context').textContent=score?.sound
+      ? t('This preset is a Tihulu interpretation. Free play restores your previous notes and sound.','Bu preset bir Tihulu yorumudur. Serbest çalımda önceki notaların ve sesin geri gelir.')
+      : score
       ? t('Tuning is saved for this song only. Free play keeps your previous notes.','İnce ayar bu şarkı için kaydedilir. Serbest çalımda önceki notaların korunur.')
       : part==='trackpad'
       ? t('Saved for this root and scale on Trackpad.','Trackpad’de bu kök ve dizi için kaydedilir.')

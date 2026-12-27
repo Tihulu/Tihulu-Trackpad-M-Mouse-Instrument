@@ -19,9 +19,9 @@ function memoryStorage() {
   };
 }
 
-test('all 154 pad voices survive Gamepad note, chord and individual button recall',()=>{
+test('all pad voices survive Gamepad note, chord and individual button recall',()=>{
   const player=applyRepertoire(createPlayer(3),SONG_REPERTOIRE[1]);
-  assert.equal(PAD_SOUNDS.length,154);
+  assert.equal(PAD_SOUNDS.length,155);
   for(const {id} of PAD_SOUNDS){
     const storage=memoryStorage();
     player.noteSound=id;

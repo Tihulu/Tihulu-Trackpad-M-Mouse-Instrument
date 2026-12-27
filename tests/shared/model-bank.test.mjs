@@ -10,7 +10,7 @@ import {drumBanks,drumKit,drumVoices,resolveDrumHit} from '../../docs/camera/dru
 
 const models=PIANO_PRESETS.filter(p=>p.kind!=='sample');
 test('the offline Hand catalog matches every playable model and preserves its own basic waves',()=>{
-  assert.equal(handTones.length,142);
+  assert.equal(handTones.length,143);
   assert.deepEqual(handTones.slice(0,3).map(p=>p.id),['triangle','sine','sawtooth']);
   assert.deepEqual(handToneGroups.slice(1),PIANO_GROUPS);
   assert.deepEqual(handTones.slice(3),models);

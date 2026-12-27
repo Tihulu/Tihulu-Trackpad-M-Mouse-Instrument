@@ -25,8 +25,8 @@ test('all mapped FLAC ranges are local, ordered, lossless and content-addressed'
       count++;
     }
   }
-  assert.equal(count,645);
-  assert.equal(Object.keys(banks).length,46);
+  assert.equal(count,695);
+  assert.equal(Object.keys(banks).length,47);
   assert.equal(banks['grand-piano'].zones.length,87);
   assert.equal(banks.baglama.zones.length,30);
 });
@@ -49,4 +49,27 @@ test('new sessions use recorded velocity layers without delaying an attack or re
     }
     assert.equal(studioSample(ctx,'triangle',60,87),null);
   }finally{delete globalThis.tihuluReadStudioAsset;setStudioMode(true,false);}
+});
+
+test('both Turkish plucks cover the upper Trackpad at two pick strengths',async()=>{
+  const ctx={decodeAudioData:async data=>({numberOfChannels:1,length:64000,data})};
+  globalThis.tihuluReadStudioAsset=async p=>new Uint8Array(readFileSync(new URL(p,root))).buffer;
+  try{
+    for(const id of ['cumbus','turkish-oud']){
+      for(const [velocity,layer] of [[65,0],[107,1]]){
+        const zones=banks[id].zones.filter(z=>z.layer===layer);
+        assert.equal(zones.length,14);
+        for(const z of zones){
+          assert.ok(await warmInstrument(ctx,id,z.midi,velocity));
+          assert.equal(studioSample(ctx,id,z.midi,velocity).layer,layer);
+        }
+        for(let pitch=55.125;pitch<=81.125;pitch+=.25){
+          const sample=studioSample(ctx,id,pitch,velocity);
+          assert.ok(Math.abs(pitch-sample.midi)<=1.5,id+' excessive transposition at '+pitch);
+        }
+      }
+      assert.notEqual(studioSample(ctx,id,69,65).buffer,studioSample(ctx,id,69,107).buffer);
+    }
+    assert.notEqual(banks['turkish-oud'].zones[0].file,banks.oud.zones[0].file);
+  }finally{delete globalThis.tihuluReadStudioAsset;}
 });

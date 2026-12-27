@@ -257,8 +257,12 @@ def check_new_kit_audio(page):
 
 def check_hand(page, base, shared_song):
     page.goto(base + "/camera/")
-    expect(page.locator("#tone option")).to_have_count(142)
+    expect(page.locator("#tone option")).to_have_count(143)
     expect(page.locator("#tone optgroup")).to_have_count(16)
+    page.fill("#toneSearch", "TurK uDu")
+    page.click('#toneMatches button[data-tone="turkish-oud"]')
+    expect(page.locator("#tone")).to_have_value("turkish-oud")
+    expect(page.locator("#tone option:checked")).to_have_text("Turkish Oud")
     page.fill("#toneSearch", "selpe")
     page.click('#toneMatches button[data-tone="selpe-baglama"]')
     expect(page.locator("#tone")).to_have_value("selpe-baglama")

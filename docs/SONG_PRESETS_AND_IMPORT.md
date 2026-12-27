@@ -83,6 +83,19 @@ match the current score-tuned pads. Individual user tuning profiles stay
 saved. Reload **Ayriliq · 53-EDO score tuning** to replace a previously copied
 pad bank; saved or edited personal banks are not silently rewritten.
 
+## Microtonal Cümbüş on Pocket Trackpad
+
+Open **Trackpad → Songs** and search for **Cambaz**. The existing palette
+keeps its natural minor setting. Choose **Cambaz · Microtonal Cümbüş** and
+**Use notes and voice** for a separate F♯ Nihâvend layout with 53-EDO tuning.
+This is an editable Tihulu interpretation of the palette. The tuning has not
+been measured from a recording. The layout contains no automatic melody.
+
+The preset selects Cümbüş for the Trackpad. Choose **Turkish Oud** for a
+different attack. **Free play** restores the previous notes and voice.
+**Built-in** or **Both** plays these sounds locally. For an external synth,
+enable **Per-note MIDI tuning** in Mixer and set its bend range to ±2 semitones.
+
 ## Import a link or chord text
 
 **Import song** opens an editable preview of the title, artist, chords, key,

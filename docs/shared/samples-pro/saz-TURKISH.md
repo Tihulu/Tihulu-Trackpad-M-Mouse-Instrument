@@ -103,3 +103,17 @@ Ney master Yavuz Akalin, Izmir, 26 February 2011.
 | `ney/ney-70.flac` | 2.7000 | 2.800 |
 | `ney/ney-75.flac` | 66.9700 | 1.600 |
 
+
+## Cümbüş and Turkish Oud in Studio
+
+The new Cümbüş uses the 52, 53 and 57 plucks from **cumbus-2.wav** (115395).
+Turkish Oud uses the 48, 51, 65 and 67 plucks from **oud.wav** (115399).
+Both use the xserra recordings and CC BY 4.0 attribution above. The original
+Oud remains available separately.
+
+[The offline builder](../../../tools/build-turkish-plucks.py) keeps the
+recorded pick transient, shifts the harmonic envelopes to 14 pitches from
+MIDI 45 to 84 and mixes in a second string and short bridge resonances.
+The two velocity layers use different pick brightness and damping. They are
+derived from the same recorded plucks. Neither bank contains a song excerpt.
+The original cümbüş packet remains available for rebuilding and older clients.

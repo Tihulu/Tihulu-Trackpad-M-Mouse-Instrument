@@ -7,12 +7,14 @@ import {PIANO_PRESETS} from '../../docs/scale-piano/sound-bank.js';
 
 test('Pocket and Gamepad keep all original chord sounds distinct from the expanded piano models',()=>{
   const models=PIANO_PRESETS.filter(p=>p.kind!=='sample');
-  assert.equal(models.length,139);
+  assert.equal(models.length,140);
   assert.equal(CHORD_PATCHES.length,11);
-  assert.equal(PAD_SOUNDS.length,154);
-  assert.equal(new Set(PAD_SOUNDS.map(p=>p.id)).size,154);
+  assert.equal(PAD_SOUNDS.length,155);
+  assert.equal(new Set(PAD_SOUNDS.map(p=>p.id)).size,PAD_SOUNDS.length);
   assert.equal(PAD_SOUND_GROUPS.length,17);
-  assert.equal(PAD_SOUNDS.filter(p=>p.group==='turkish').length,23);
+  assert.equal(PAD_SOUNDS.filter(p=>p.group==='turkish').length,24);
+  assert.deepEqual(['en','tr','de'].map(lang=>soundName('turkish-oud',lang)),['Turkish Oud','Türk Udu','Türkische Oud']);
+  assert.notDeepEqual(padModel('turkish-oud').partials,padModel('oud').partials);
   for(const group of PAD_SOUND_GROUPS)assert.ok(PAD_SOUNDS.some(p=>p.group===group.id),group.id);
   for(const language of ['en','tr','de']){
     const names=PAD_SOUNDS.map(p=>soundName(p.id,language));

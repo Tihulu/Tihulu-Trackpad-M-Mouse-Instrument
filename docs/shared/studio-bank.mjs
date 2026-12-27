@@ -143,6 +143,14 @@ export async function warmInstrument(ctx,id,pitch=middle(id),velocity=86) {
 }
 export function warmRange(ctx,id,pitch=middle(id)) {
   if(!enabled || !library(id))return;
+  // Warm both pick strengths before the first touch. A six-semitone
+  // spacing puts a decoded neighbour within three semitones across the pad.
+  if(id==='cumbus' || id==='turkish-oud'){
+    for(const n of [0,6,-6,12,-12,18]){
+      for(const velocity of [100,65])void warmInstrument(ctx,id,pitch+n,velocity);
+    }
+    return;
+  }
   for(const n of [0,6,-6,12,-12])void warmInstrument(ctx,id,pitch+n);
 }
 export function studioSample(ctx,id,pitch,velocity) {

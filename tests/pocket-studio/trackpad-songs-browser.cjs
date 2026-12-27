@@ -71,8 +71,61 @@ async function check(url) {
     await tap('#trackpad-free');
     assert.deepEqual(await pitches(),free,'The free G major layout must not inherit the song');
 
+    // The solo preset has its own pitches and local voice. Capture actual
+    // auditions and strikes so a selector-only change can't pass this test.
+    const solo='rock-jam-ince-tel-cumbus';
+    await page.evaluate(async()=>{
+      const {SoundEngine}=await import('./audio.js');
+      const on=SoundEngine.prototype.noteOn;
+      SoundEngine.prototype.noteOn=function(...args){
+        window.lastSound=args[4];
+        return on.apply(this,args);
+      };
+    });
+    await page.selectOption('#trackpad-sound','oud');
+    await tap('#trackpad-songs');
+    await page.fill('#trackpad-song-search','cambaz');
+    assert.deepEqual(await page.locator('#trackpad-song-results [data-song]').evaluateAll(items=>items.map(el=>el.dataset.song)),
+      ['rock-jam-ince-tel',solo]);
+    await page.check('#trackpad-song-micro');
+    assert.equal(await page.locator('#trackpad-song-results [data-song]').count(),1);
+    await choose('mor ve otesi cumbus',solo);
+    assert.match(await page.textContent('#tune-name'),/Microtonal Cümbüş/);
+    assert.ok(await page.locator('#scale-studio').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await tap('#tune-listen');
+    await page.waitForFunction(()=>window.lastSound==='cumbus');
+    await tap('#tune-cancel');
+    assert.equal(await page.inputValue('#trackpad-sound'),'oud');
+    assert.deepEqual(await pitches(),free);
+    await page.selectOption('#trackpad-output-mode','midi');
+    await tap('#trackpad-songs');
+    await choose('cambaz',solo);
+    await tap('#tune-apply');
+    assert.equal(await page.inputValue('#trackpad-output-mode'),'midi');
+    assert.equal(await page.inputValue('#trackpad-sound'),'cumbus');
+    assert.equal(await page.inputValue('#trackpad-scale'),'tr.nihavend');
+    assert.equal(await page.inputValue('#trackpad-root'),'6');
+    assert.equal(await page.inputValue('#tempo'),'136');
+    assert.deepEqual(await pitches(),[0,9,13,22,31,35,44,53].map(i=>+(66+i*12/53).toFixed(4)));
+    await page.selectOption('#trackpad-output-mode','internal');
+    await page.evaluate(()=>window.lastSound=null);
+    await surface.press('Space');
+    await page.waitForFunction(()=>window.lastSound==='cumbus');
+    await page.selectOption('#trackpad-sound','turkish-oud');
+    await tap('#trackpad-tune-scale');
+    await page.selectOption('#trackpad-song-key [data-song-key-root]','9');
+    await tap('#tune-apply');
+    await page.reload();
+    await surface.waitFor();
+    assert.equal(await page.inputValue('#trackpad-sound'),'turkish-oud');
+    assert.ok(Math.abs((await pitches())[1]-(69+9*12/53))<.0002);
+    await tap('#trackpad-free');
+    assert.equal(await page.inputValue('#trackpad-sound'),'oud');
+    assert.deepEqual(await pitches(),free);
+
     await tap('#lang');
     await tap('#trackpad-songs');
+    assert.match(await page.textContent('[data-song="'+solo+'"]'),/Mikrotonal Cümbüş/);
     await choose('gulnihal','yine-bir-gulnihal');
     await tap('#tune-apply');
     assert.equal(await page.inputValue('#trackpad-scale'),'tr.rast');
@@ -100,7 +153,7 @@ async function check(url) {
     assert.deepEqual(await pitches(),free);
     await tap('#backing-stop');
     assert.deepEqual(errors,[]);
-    console.log('PASS Pocket Trackpad song search, Creep E♭ tuning, Rast, free layout and live backing.',engine);
+    console.log('PASS Pocket Trackpad song search, Cümbüş preview and voice recall, Creep E♭ tuning, Rast, free layout and live backing.',engine);
   } finally {
     await browser.close();
   }

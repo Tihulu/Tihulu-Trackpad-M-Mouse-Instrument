@@ -4,11 +4,22 @@ import {SONG_REPERTOIRE} from './pad-library.js';
 import {songNotes} from './song-notes.js';
 import {cleanTuning} from './scale-tuning.js';
 import {normalizeExtraNotes} from './trackpad.js';
+import {isPadSound} from './pad-sounds.js';
 import {adaptSongKey,normalizeSongKey,songKeySource} from '../camera/song-key.mjs';
 
-export const trackpadSongs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
+// Keep the solo layout beside the existing palette in Trackpad only. Reuse
+// its key and rhythm, but don't add tempered chord tones to the tuned frets.
+const byId=new Map();
+for(const song of SONG_REPERTOIRE){
+  byId.set(song.id,song);
+  if(song.id==='rock-jam-ince-tel'){
+    const id=song.id+'-cumbus';
+    byId.set(id,{...song,id,title:'Cambaz · Microtonal Cümbüş',titleTR:'Cambaz · Mikrotonal Cümbüş',
+      scaleId:'tr.nihavend',chords:[],trackpadSound:'cumbus',trackpadBacking:song});
+  }
+}
+export const trackpadSongs=()=>[...byId.values(),...readImportedSongs()];
 export const songTitle=(song,lang)=>lang==='tr'?song.titleTR||song.title:song.title;
-const byId=new Map(SONG_REPERTOIRE.map(song=>[song.id,song]));
 function findSong(id){
   if(typeof id!=='string'||!id)return;
   return byId.get(id)??readImportedSongs().find(song=>song.id===id);
@@ -60,13 +71,15 @@ export function restoreSongSettings(raw){
     }
   }
   const song=findSong(raw?.songId);
-  return {songId:song?.id??'',songEdits,...(song?{songKey:normalizeSongKey(song,raw?.songKey)}:{})};
+  return {songId:song?.id??'',songEdits,...(song?{songKey:normalizeSongKey(song,raw?.songKey)}:{}),
+    ...(song?.trackpadSound && isPadSound(raw.songSound)?{songSound:raw.songSound}:{})};
 }
 
 export function songProfile(prefs,song){
   const original=defaults(song),edits=prefs.songEdits?.[songEditKey(song)]??{};
   return {
     song,scale:original.scale,root:original.root,
+    sound:song.id===prefs.songId ? prefs.songSound??song.trackpadSound : song.trackpadSound,
     extraNotes:edits.extraNotes??original.extraNotes,
     originalCents:original.extraCents,extraCents:edits.extraCents??{},tuning:edits.tuning??{},
     edited:Object.keys(edits).length>0,
@@ -84,6 +97,7 @@ export function trackpadProfile(prefs){
 }
 
 export function useSongNotes(prefs,song,changes){
+  if(prefs.songId!==song?.id)delete prefs.songSound;
   prefs.songId=song?.id??'';
   if(song)prefs.songKey=normalizeSongKey(songKeySource(song),song.songKey);
   else delete prefs.songKey;

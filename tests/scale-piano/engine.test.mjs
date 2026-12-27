@@ -240,14 +240,15 @@ test('new sounds append after the original 128 stable IDs in host program order'
     'suitcase-ep','toy-piano','harmonium','combo-organ','duduk','shakuhachi','tape-strings','sul-tasto',
     'tongue-drum','bonang','crotales','xylophone','celeste-pad','sync-lead','ribbon-lead','dark-poly');
   assert.deepEqual(PIANO_PRESETS.slice(0,legacy.length).map(p=>p.id),legacy);
-  assert.equal(PIANO_PRESETS.length,140);
-  assert.equal(new Set(PIANO_PRESETS.map(p=>p.id)).size,140);
+  assert.equal(PIANO_PRESETS.length,141);
+  assert.equal(PIANO_PRESETS[140].id,'turkish-oud');
+  assert.equal(new Set(PIANO_PRESETS.map(p=>p.id)).size,PIANO_PRESETS.length);
   assert.equal(PIANO_GROUPS.length,15);
   assert.deepEqual(new Set(PIANO_PRESETS.map(p=>p.group)),new Set(PIANO_GROUPS.map(g=>g.id)));
   for(const lang of ['en','tr']){
     const labels=PIANO_PRESETS.map(p=>p.name[lang].trim());
     assert.ok(labels.every(Boolean));
-    assert.equal(new Set(labels).size,140,lang+' sound names must be distinct');
+    assert.equal(new Set(labels).size,PIANO_PRESETS.length,lang+' sound names must be distinct');
   }
 });
 
@@ -257,11 +258,11 @@ test('Turkish instruments keep their EN and TR labels attached to the correct so
     tanbur:'Tanbur',kemence:'Kemençe',mey:'Mey',cura:'Cura','divan-sazi':'Divan sazı',cumbus:'Cümbüş',
     'kabak-kemane':'Kabak kemane','yayli-tanbur':'Yaylı tanbur',kaval:'Kaval',zurna:'Zurna',tulum:'Tulum',
     'selpe-baglama':'Şelpe bağlama','lavta':'Lavta','elektro-saz':'Elektro saz','cogur':'Çöğür',
-    'g-clarinet':'Sol klarnet','bas-kaval':'Bas kaval','sipsi':'Sipsi','rebap':'Rebap',
+    'g-clarinet':'Sol klarnet','bas-kaval':'Bas kaval','sipsi':'Sipsi','rebap':'Rebap','turkish-oud':'Türk Udu',
   };
   const english={...expected,oud:'Oud','kanun-sampled':'Kanun · recorded',kanun:'Kanun · modeled',
     'selpe-baglama':'Bağlama · şelpe','lavta':'Lavta','elektro-saz':'Electric saz','cogur':'Çöğür',
-    'g-clarinet':'G clarinet','bas-kaval':'Bass kaval','sipsi':'Sipsi','rebap':'Rebap'};
+    'g-clarinet':'G clarinet','bas-kaval':'Bass kaval','sipsi':'Sipsi','rebap':'Rebap','turkish-oud':'Turkish Oud'};
   const turkish=PIANO_PRESETS.filter(p=>p.group==='turkish');
   assert.deepEqual(Object.fromEntries(turkish.map(p=>[p.id,p.name.tr])),expected);
   assert.deepEqual(Object.fromEntries(turkish.map(p=>[p.id,p.name.en])),english);

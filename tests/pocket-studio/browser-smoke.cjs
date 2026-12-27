@@ -241,7 +241,8 @@ async function verifyPadPresets(browser,url) {
     assert.match(await page.innerText('#library-description'),/Nihavend/i);
     await page.click('#library-load');assert.equal(await page.inputValue('#scale'),'tr.nihavend-song53');
     assert.equal(await page.locator('#chord-sound optgroup').count(),17);
-    assert.equal(await page.locator('#chord-sound option').count(),154);
+    assert.equal(await page.locator('#chord-sound option').count(),155);
+    assert.equal(await page.locator('#chord-sound option[value="turkish-oud"]').textContent(),'Türk Udu');
     assert.equal(await page.locator('#chord-sound option[value="bouzouki-warm"]').textContent(),'Sıcak buzuki');
     assert.equal(await page.locator('#chord-sound option[value="kalimba-bright"]').textContent(),'Parlak kalimba');
     assert.equal(await page.locator('#chord-sound option[value="felt-grand"]').textContent(),'Keçeli kuyruklu piyano');
@@ -457,6 +458,9 @@ async function main(url) {
     assert.equal(await page.locator('[data-chord="3"] strong').innerText(),'My voicing');
     await page.click('#mixer-open'); await page.click('#midi-connect');
     assert.equal(await page.locator('#tuned-chords').isChecked(),true); await page.click('#mixer-close');
+    // This probe reads OscillatorNode frequencies. The default piano may
+    // already be a decoded sample and use playbackRate instead.
+    await page.selectOption('#chord-sound','keys');
     await page.keyboard.down('f');
     await page.waitForFunction(()=>[148,149,150].every(status=>probe.packets.some(b=>b[0]===status&&b[2]>0)));
     await page.waitForFunction(()=>[60.2,63.87,67.08].every(pitch=>{

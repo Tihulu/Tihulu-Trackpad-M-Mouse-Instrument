@@ -421,7 +421,7 @@ function selectTrackpadSong(song,changes){
   if(song && song.id!==settings.trackpad.songId && !held.has(autoOwners[0]) &&
      !held.has(autoOwners[1]) && !engine.seq.scores.size && !engine.seq.pendingScores.size &&
      engine.loop.state==='idle' && engine.seq.origin===null && !latched.some(i=>i!=null)){
-    applySongRhythm(song,0);
+    applySongRhythm(song.trackpadBacking??song,0);
   }
   useSongNotes(settings.trackpad,song,changes);
   save();renderTrackpad();midiPanel?.refresh();
@@ -435,7 +435,7 @@ const scaleStudio=mountScaleStudio({
     if(part==='trackpad'){
       if(score)return selectTrackpadSong(score.song,{extraNotes:score.extraNotes,tuning,extraCents});
       const prefs=settings.trackpad;
-      prefs.songId='';delete prefs.songKey;prefs.scale=scale.id;prefs.root=root;
+      useSongNotes(prefs,null);prefs.scale=scale.id;prefs.root=root;
       storeEdits(prefs.tunings,key,tuning);
       storeEdits(prefs.extraCentsByScale,key,extraCents);
       save();renderTrackpad();midiPanel?.refresh();
@@ -528,7 +528,7 @@ window.addEventListener('tihulu-song-import-changed',({detail})=>{
   if(detail?.deleted){
     for(const id of detail.ids??[detail.id]){
       for(const key of Object.keys(prefs.songEdits))if(key===id || key.startsWith(id+'@'))delete prefs.songEdits[key];
-      if(prefs.songId===id){prefs.songId='';delete prefs.songKey;}
+      if(prefs.songId===id)useSongNotes(prefs,null);
     }
     save();
   }
@@ -615,7 +615,9 @@ function renderTrackpad(languageOnly=false) {
   $('#trackpad-tone').closest('label').hidden=!drums;
   if(drums)fillTones($('#trackpad-tone'),settings.drumTone);
   else {
-    soundOptions($('#trackpad-sound'),prefs.sound,displayLanguage);
+    const sound=prefs.score?.sound??prefs.sound;
+    engine.setPartSound('trackpad',sound);
+    soundOptions($('#trackpad-sound'),sound,displayLanguage);
     $('#trackpad-sound').title=t('localSoundInfo');
   }
   selectOptions($('#trackpad-root'),[...Array(12).keys()],prefs.root,n=>noteNames[displayLanguage][n]);
@@ -681,8 +683,10 @@ vibratoLabel.addEventListener('click',event=>{
 $('#trackpad-controls').addEventListener('change',event=>{
   if(event.target.id==='trackpad-tone') {setKitTone(event.target.value);return;}
   if(event.target.id==='trackpad-sound') {
-    settings.trackpad.sound=partSound('trackpad',event.target.value);
-    engine.setPartSound('trackpad',settings.trackpad.sound);save();
+    const sound=partSound('trackpad',event.target.value);
+    if(currentTrackpad().score?.sound)settings.trackpad.songSound=sound;
+    else settings.trackpad.sound=sound;
+    engine.setPartSound('trackpad',sound);save();
     return;
   }
   if(event.target.id==='trackpad-note-low' || event.target.id==='trackpad-note-high') {
@@ -699,7 +703,7 @@ $('#trackpad-controls').addEventListener('change',event=>{
   }
   trackpad.release();
   if(event.target.id==='trackpad-root' || event.target.id==='trackpad-scale'){
-    settings.trackpad.songId='';delete settings.trackpad.songKey;
+    useSongNotes(settings.trackpad,null);
     settings.trackpad.root=Number($('#trackpad-root').value);
     settings.trackpad.scale=$('#trackpad-scale').value;
   }
@@ -1312,7 +1316,7 @@ for(const group of [0,1]){
   }
   engine.setDirectChords(pads.directChords,group);
 }
-engine.setPartSound('trackpad',settings.trackpad.sound);
+engine.setPartSound('trackpad',currentTrackpad().score?.sound??settings.trackpad.sound);
 $('#table-bank-group').onchange=e=>{settings.tabletop.editGroup=Number(e.target.value)===1?1:0;save();renderInstrument();renderLanes();};
 function setTempo(bpm) {
   settings.tempo=bpm;
