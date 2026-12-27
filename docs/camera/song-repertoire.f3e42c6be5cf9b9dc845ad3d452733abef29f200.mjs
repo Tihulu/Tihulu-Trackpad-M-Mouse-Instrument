@@ -913,6 +913,96 @@ const georgianSongs = [
   tr: "Belirtilen Batı notasyonundaki diyatonik ses kümesinde özgün aralık-cevap eşliği. Kök ses, bu küme için klavye referansıdır. Tempo notada basılı dörtlük metronom işaretini izler. Bu 12-TET karşılaştırması Gürcü vokal çoksesliliğindeki değişken entonasyonu yeniden üretmez; söylenen geleneği dinle ve kaynaktaki armoni çizimlerini karşılaştır."
 }));
 
+// Original, unordered pad sets. Artist and track references are search tags only.
+const jamStyles = [
+  ["Thrash metal", ["Metallica","Metallica One"], "Switch between ringing clean chords and tightly muted fifths.", "Temiz akorları uzat, sert beşlileri avuç içiyle sustur."],
+  ["Industrial metal", ["Rammstein","Sonne"], "Cut the low chords together with the kick. Leave room for a synth.", "Kalın akorları kick ile birlikte kes. Synth için boşluk bırak."],
+  ["Türkçe rock", ["mor ve ötesi","Turkish rock"], "Keep the verse sparse and let the upper voices ring in the chorus.", "Kıtada seyrek çal, nakaratta üst sesleri uzat."],
+  ["Funk rock", ["RHCP","Red Hot Chili Peppers"], "Answer the bass with clipped chords between snare hits.", "Trampet vuruşları arasında basa kısa akorlarla cevap ver."],
+  ["Space rock", ["Muse"], "Double the lowest note with fuzz bass and leave the high notes clean.", "En kalın sesi fuzz basla katla, tizleri temiz bırak."],
+  ["Art rock", ["Radiohead"], "Let the delay fade before changing chords. Listen for shared notes.", "Akor değiştirirken yankının sönmesini bekle. Ortak sesleri dinle."],
+  ["Classic rock", ["klasik rock","blues rock"], "Trade solos over a lightly overdriven rhythm guitar.", "Hafif kırılan bir ritim gitar tonuyla sırayla solo atın."],
+  ["Party jam", ["party rock","parti","singalong"], "Split into two groups. Answer each guitar hit with a clap.", "İki gruba ayrılın. Her gitar vuruşuna alkışla cevap verin."]
+];
+
+// Each row selects a mode, register and five scale degrees with a voicing per pad.
+const jamShapes = {
+  p:["5",0,7,12], s:["sus2",0,7,12,14], u:["sus4",0,7,12,17],
+  m:["m",0,7,12,15], M:["",0,7,12,16], a:["m7",0,7,10,15],
+  b:["maj7",0,7,11,16], d:["7",0,7,10,16], n:["m9",0,3,7,10,14],
+  x:["add9",0,4,7,14], y:["m(add9)",0,3,7,14], h:["6",0,4,7,9]
+};
+const jamModes = {N:"Natural Minor",P:"Phrygian",D:"Dorian",X:"Mixolydian",M:"Major"};
+const jamRows = [
+  [0,"Frost Wire",52,"N",78,"1y 4s 3M 6b 1p"],
+  [0,"Copper Teeth",50,"P",158,"1p 2p 4p 7m 6M"],
+  [0,"Loose Rivets",57,"N",174,"1p 5p 3p 7p 4m"],
+  [0,"Glass Barricade",55,"D",96,"1s 4M 7M 2m 1p"],
+  [0,"Split Anvil",53,"N",146,"1m 6p 4p 5p 3M"],
+  [0,"Cold Fuse",59,"P",132,"1p 3M 6p 2M 4m"],
+  [1,"Kiln Door",48,"P",84,"1p 4m 2M 6p 7p"],
+  [1,"Red Valve",50,"N",108,"1p 3p 4p 6M 1s"],
+  [1,"Static Press",52,"P",94,"1m 7p 4p 2p 1p"],
+  [1,"Night Factory",49,"N",116,"1s 6p 5m 7p 1p"],
+  [1,"Arc Furnace",55,"P",102,"1p 6M 3p 7m 2p"],
+  [1,"Black Conveyor",51,"N",124,"1p 5p 4m 7M 3p"],
+  [2,"Kıyı Lambaları",57,"N",92,"1y 3x 4a 6b 7M"],
+  [2,"Son Vapur",52,"D",110,"1a 4d 2m 7x 1s"],
+  [2,"Boş Peron",50,"N",82,"1s 5m 6b 3M 4a"],
+  [2,"Yokuş",59,"N",140,"1p 4m 7M 3x 6p"],
+  [2,"Gri Sabah",55,"P",98,"1m 2b 7a 4m 3M"],
+  [2,"Çatı Katı",53,"X",120,"1d 7M 2a 4x 5m"],
+  [3,"Pocket Lime",52,"D",104,"1n 4d 2a 7b 5m"],
+  [3,"Sidewalk Snap",57,"X",112,"1d 5a 2n 4h 7M"],
+  [3,"Rubber Sole",50,"D",96,"1a 7x 4d 3h 1n"],
+  [3,"Orange Cable",55,"X",119,"1h 4b 5m 7x 1d"],
+  [3,"Backyard Relay",48,"D",126,"1n 3M 5a 2m 4d"],
+  [3,"Poolside Brake",59,"N",88,"1a 6b 3h 4n 7d"],
+  [4,"Lunar Motor",50,"N",132,"1p 6b 3x 4m 5p"],
+  [4,"Orbit Leak",54,"P",114,"1m 3M 2b 6p 1p"],
+  [4,"Solar Flare",57,"D",150,"1p 4d 7x 5m 1y"],
+  [4,"White Dwarf",48,"N",86,"1y 5a 7M 6b 4s"],
+  [4,"Escape Burn",52,"P",162,"1p 7m 3M 2M 4p"],
+  [4,"High Voltage Sky",55,"N",124,"1s 4m 6M 5p 1p"],
+  [5,"Rain on Film",52,"N",72,"1n 4y 6b 3x 5m"],
+  [5,"Soft Errors",50,"M",88,"1b 2n 6a 4b 5u"],
+  [5,"Empty Arcade",57,"D",102,"1y 7b 4d 3M 5a"],
+  [5,"Paper Satellites",53,"M",76,"1x 4b 3a 6n 2m"],
+  [5,"Blue Pixels",59,"N",94,"1s 3b 5a 4n 6M"],
+  [5,"Signal Fog",48,"X",116,"1u 7x 4b 2n 1d"],
+  [6,"Roadhouse Keys",57,"X",108,"1d 4M 7M 5p 1h"],
+  [6,"Velvet Amp",52,"D",90,"1a 3M 4d 5p 7M"],
+  [6,"Sunset Highway",55,"M",118,"1M 4x 5d 6m 1u"],
+  [6,"Garage Doors",50,"X",138,"1p 7p 4M 2m 1d"],
+  [6,"Dusty Stage",48,"M",80,"1h 2a 4M 6m 5d"],
+  [6,"Midnight Van",53,"N",128,"1m 3M 7p 4p 6M"],
+  [7,"Roof Party",50,"M",124,"1M 5p 4x 2m 6p"],
+  [7,"Dance Floor Riot",57,"D",122,"1a 4d 7M 3p 1p"],
+  [7,"Open Mic",48,"M",106,"1x 6m 2a 5d 4M"],
+  [7,"Clap Relay",52,"X",132,"1p 4h 7M 5m 1d"],
+  [7,"Crowd Surf",55,"M",156,"1p 4p 6p 5p 2p"],
+  [7,"Last Encore",53,"X",114,"1M 7x 4M 2a 1u"]
+];
+const rockJams = jamRows.map(([group,name,tonicMidi,mode,bpm,pads]) => {
+  const [tradition,tags,en,tr] = jamStyles[group];
+  const scaleId = "classical." + jamModes[mode];
+  const steps = studioScales[scaleId].steps;
+  const id = "rock-jam-" + name.toLowerCase().replace(/ı/g,"i").normalize("NFD")
+    .replace(/\p{M}/gu,"").replace(/ +/g,"-");
+  const chords = bank(concert, pads.split(" ").map(([degree,shape]) => {
+    const base = tonicMidi - 12 + steps[Number(degree)-1];
+    const [suffix,...intervals] = jamShapes[shape];
+    return [pitchNames[base % 12] + suffix, ...intervals.map(n => base + n)];
+  }));
+  return {
+    id, title: name + " · " + tradition + (tradition === "Party jam" ? "" : " Jam"),
+    category:"popular", kind:"study", style:"rock-jam", tradition, aliases:["rock jam",...tags],
+    tonicMidi, root:pitchNames[tonicMidi % 12], scaleId, meter:"4/4", bpm, tempoKind:"arrangement",
+    source:{label:"Tihulu · Original rock jams",url:"https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/gh-pages/docs/camera/song-repertoire.mjs"},
+    description:{en:"Original jam. " + en, tr:"Özgün doğaçlama. " + tr}, chords
+  };
+});
+
 export const SONG_REPERTOIRE = [
   ...originalSongs.map(song => ({
     ...song, kind: "song", tradition: originalTraditions[song.id] ?? studioScales[song.scaleId].group
@@ -927,7 +1017,8 @@ export const SONG_REPERTOIRE = [
     source: {label: "TIHULU custom ney preset", url: "https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/gh-pages/docs/camera/scale-catalog.mjs"},
     en: "Compare C and C♯ on pads 3 and 4. Return to A on pad 1.",
     tr: "3. ve 4. padlerde Do ile Do♯ seslerini karşılaştır. İlk padde La'ya dön."
-  })
+  }),
+  ...rockJams
 ];
 
 const tempoLabels = {
